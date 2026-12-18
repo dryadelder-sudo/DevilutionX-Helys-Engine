@@ -1,0 +1,7256 @@
+#include "engine/render/first_person.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <chrono>
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+#include <fstream>
+#include <limits>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "automap.h"
+#include "control/control.hpp"
+#include "controls/control_mode.hpp"
+#include "controls/game_controls.h"
+#include "game_mode.hpp"
+#ifdef __ANDROID__
+#include <jni.h>
+#include <android/native_window_jni.h>
+#ifdef USE_SDL3
+#include <SDL3/SDL_system.h>
+#else
+#include <SDL_system.h>
+#endif
+#endif
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+#include "controls/touch/gamepad.h"
+#include "controls/touch/renderers.h"
+#include "controls/controller_motion.h"
+#include "controls/padmapper.hpp"
+#endif
+#ifdef FP_WIN32_DIRECT
+#include "engine/render/first_person_win32_window.hpp"
+#endif
+#include "controls/plrctrls.h"
+#include "cursor.h"
+#include "dead.h"
+#include "diablo.h"
+#include "doom.h"
+#include "engine/palette.h"
+#include "engine/assets.hpp"
+#include "engine/dx.h"
+#include "engine/backbuffer_state.hpp"
+#include "engine/render/clx_render.hpp"
+#include "engine/render/dun_render.hpp"
+#include "engine/render/first_person_math.hpp"
+#include "engine/render/first_person_architecture.hpp"
+#include "engine/render/first_person_wall_materials.hpp"
+#include "engine/render/first_person_free_motion.hpp"
+#include "game_mode.hpp"
+#include "engine/render/first_person_geometry.hpp"
+#include "engine/render/first_person_world.hpp"
+#include "engine/render/first_person_procedural_props.hpp"
+#include "engine/render/first_person_prop_layout.hpp"
+#include "engine/render/first_person_auto_props.hpp"
+#include "engine/render/first_person_douglas_identity.hpp"
+#include "engine/render/first_person_douglas_vegetation.hpp"
+#include "engine/render/first_person_prop_material.hpp"
+#include "engine/render/first_person_architecture_catalog.hpp"
+#include "engine/render/first_person_architecture_editor.hpp"
+#include "engine/render/first_person_scene.hpp"
+#include "engine/render/first_person_vulkan_probe.hpp"
+#include "engine/render/first_person_direct_contract.hpp"
+#include "engine/render/first_person_native_ui.hpp"
+#include "engine/render/indexed_video_frame.hpp"
+#include "engine/render/first_person_geometry_lab.hpp"
+#include <future>
+#include "engine/render/first_person_auto_diagnostics.hpp"
+#include "utils/palette_blending.hpp"
+#include "engine/render/first_person_capture_material.hpp"
+#include "engine/render/first_person_qa_grid.hpp"
+#include "engine/render/first_person_software_mesh.hpp"
+#include "engine/render/first_person_modules.hpp"
+#include "utils/endian_swap.hpp"
+#include "engine/render/primitive_render.hpp"
+#include "engine/render/scrollrt.h"
+#include "engine/render/text_render.hpp"
+#include "gmenu.h"
+#include "gamemenu.h"
+#include "help.h"
+#include "hwcursor.hpp"
+#include "inv.h"
+#include "init.hpp"
+#include "items.h"
+#include "levels/dun_tile_data.hpp"
+#include "levels/tile_properties.hpp"
+#include "levels/trigs.h"
+#include "lighting.h"
+#include "loadsave.h"
+#include "minitext.h"
+#include "missiles.h"
+#include "msg.h"
+#include "monster.h"
+#include "objects.h"
+#include "options.h"
+#include "panels/quest_log.hpp"
+#include "player.h"
+#include "qol/chatlog.h"
+#include "qol/stash.h"
+#include "qol/visual_store.h"
+#include "quests.h"
+#include "stores.h"
+#include "spells.h"
+#include "towners.h"
+#include "utils/display.h"
+#include "utils/file_util.h"
+#include "utils/paths.h"
+#include "utils/format.hpp"
+#include "utils/log.hpp"
+#include "utils/ui_fwd.h"
+
+namespace devilution {
+extern int pcurstrig;
+extern Missile *pcursmissile;
+extern quest_id pcursquest;
+namespace {
+using namespace first_person;
+constexpr double EyeHeight = 1.15;
+constexpr double RoomHeight = 2.6;
+constexpr int WallArtHeight = 90;
+
+#ifdef __ANDROID__
+bool Enabled = false; // Start in known-good 2D; use the on-screen toggle.
+#endif
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+bool TouchCaptured = false, GamepadCaptured = false;
+bool LookFingerActive = false;
+SDL_FingerID LookFinger = 0;
+bool ToggleFingerActive = false;
+SDL_FingerID ToggleFinger = 0;
+constexpr int ToggleX = 8, ToggleY = 36, ToggleW = 72, ToggleH = 32;
+constexpr int FovX = ToggleX + ToggleW + 4, FovW = 92;
+constexpr int CaptureX = FovX + FovW + 4, CaptureW = 64;
+constexpr int QaX = CaptureX + CaptureW + 4, QaW = 100;
+constexpr int AutoQaX = QaX + QaW + 4, AutoQaW = 108;
+constexpr int ReportX=AutoQaX+AutoQaW+4,ReportW=132;
+// One compact strip in the left half, above the virtual gamepad.
+constexpr int VkProbeX=8, DiagnosticY=150, VkProbeW=112;
+constexpr int VkWorldX=VkProbeX+VkProbeW+4, VkWorldW=112;
+constexpr int ShotX=VkWorldX+VkWorldW+4, ShotW=76;
+std::string VkProbeLabel = "VK TEST", VkProbeDetail;
+bool VkWorldPending=false;
+VulkanWorldResult VkWorldPreview;
+std::string VkWorldLabel="VK WORLD";
+SceneView VkWorldView{};
+// The backend switch occupies the original, device-proven VK TEST slot.
+constexpr int BackendX=VkProbeX,BackendY=DiagnosticY,BackendW=VkProbeW,BackendH=ToggleH;
+constexpr int ExtraProbeX=ShotX+ShotW+4;
+bool LiveGpuShown=false,LiveGpuCapture=false;
+GraphicsRenderer LastRendererRequest=GraphicsRenderer::Vulkan;
+std::string LiveGpuError;
+VulkanWorldResult LiveGpuFrame;
+VulkanDirectInput DirectInput;
+bool DirectPrepared=false,DirectShown=false,DirectSurfaceRequested=false;
+uint32_t DirectSurfaceLastRequest=0, DirectRetryAt=0;
+bool CrashRecoveryChecked=false;
+std::string LastLoggedVulkanError;
+uint32_t LastVulkanErrorTick=0, VulkanTroubleSince=0, ManualChoicePoll=0;
+bool VulkanTroubleActive=false, VulkanChoiceOffered=false, ManualChoicePending=false;
+RendererFrameState RenderState;
+bool DirectUnportedReported=false;
+enum class IndexedPresentation { None, Video, Menu, Loading };
+IndexedPresentation ActiveIndexedPresentation=IndexedPresentation::None;
+NativeUiFrame VideoCommands;
+SceneFrame VideoScene;
+SceneFrame IsometricScene;
+bool IsometricDirectPrepared=false;
+
+#ifdef __ANDROID__
+JNIEnv *DirectEnv()
+{
+#ifdef USE_SDL3
+    return static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+#else
+    return static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+#endif
+}
+jobject DirectActivity()
+{
+#ifdef USE_SDL3
+    return static_cast<jobject>(SDL_GetAndroidActivity());
+#else
+    return static_cast<jobject>(SDL_AndroidGetActivity());
+#endif
+}
+#endif
+bool GeometryLabMenu=false, GeometryLabRunning=false, GeometryLabCull=true;
+bool GeometryLabPending=false, GeometryLabSustained=false;
+
+bool LiveGpuRequested()
+{
+    return GeometryLabRunning || GeometryLabPending
+        || *GetOptions().Graphics.renderer != GraphicsRenderer::Cpu;
+}
+unsigned GeometryLabModeIndex=2, GeometryLabCountIndex=0, GeometryLabCapIndex=0;
+uint32_t GeometryLabStart=0, GeometryLabLastPressure=0;
+int GeometryLabThermal=-1;
+std::shared_ptr<const LabGeometry> GeometryLabMesh;
+std::future<std::shared_ptr<const LabGeometry>> GeometryLabLoad;
+#ifdef __ANDROID__
+template<class Invoke> void GeometryLabActivity(const char *methodName,const char *signature,Invoke invoke)
+{
+    auto *env=DirectEnv();
+    if (!env) return;
+    auto activity=DirectActivity();
+    if (!activity) return;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls ? env->GetMethodID(cls,methodName,signature) : nullptr;
+    if (method && !env->ExceptionCheck()) invoke(env,activity,method);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
+void ReadGeometryLabPressure()
+{
+    GeometryLabThermal=-1;
+    GeometryLabActivity("geometryLabPressure","()I",[](JNIEnv *env,jobject activity,jmethodID method){
+        const auto pressure=env->CallIntMethod(activity,method);
+        if (!env->ExceptionCheck()) GeometryLabThermal=pressure;
+    });
+}
+
+bool RequestDirectSurface(bool wanted)
+{
+    auto *env=DirectEnv();
+    if(!env)return false;
+    auto activity=DirectActivity();
+    if(!activity)return false;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"requestVulkanSurface","(Z)V"):nullptr;
+    if(method&&!env->ExceptionCheck())env->CallVoidMethod(activity,method,jboolean(wanted));
+    const bool success=method&&!env->ExceptionCheck();
+    if(env->ExceptionCheck())env->ExceptionClear();
+    if(cls)env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return success;
+}
+ANativeWindow *GetDirectWindow()
+{
+    auto *env=DirectEnv();
+    if(!env)return nullptr;
+    auto activity=DirectActivity();
+    if(!activity)return nullptr;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"getVulkanSurface","()Landroid/view/Surface;"):nullptr;
+    jobject surface=nullptr;
+    if(method&&!env->ExceptionCheck())surface=env->CallObjectMethod(activity,method);
+    ANativeWindow *window=nullptr;
+    if(surface&&!env->ExceptionCheck())window=ANativeWindow_fromSurface(env,surface);
+    if(env->ExceptionCheck()) {env->ExceptionClear();if(window)ANativeWindow_release(window);window=nullptr;}
+    if(surface)env->DeleteLocalRef(surface);
+    if(cls)env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return window;
+}
+void ReleaseNativeDirectWindow(void *window)
+{
+    if(window)ANativeWindow_release(static_cast<ANativeWindow *>(window));
+}
+#else
+Win32DirectWindow WindowsDirectWindow;
+void ReleaseNativeDirectWindow(void *) {} // HWND remains owned by the adapter.
+bool RequestDirectSurface(bool wanted)
+{
+    if (!wanted) WindowsDirectWindow.Destroy();
+    return !wanted || ghMainWnd != nullptr;
+}
+void ReadGeometryLabPressure() {}
+#endif
+void ReleaseDirectInput()
+{
+    NativeUiCapture.Reset();
+    ReleaseNativeDirectWindow(DirectInput.window);
+    DirectInput.window=nullptr;DirectInput.nativeUi=nullptr;DirectInput.blendLut=nullptr;DirectInput.uiQuads.clear();DirectInput.weapons.clear();DirectInput.weaponTriangles.clear();DirectPrepared=false;IsometricDirectPrepared=false;
+}
+void StopDirectPresentation()
+{
+    ReleaseDirectInput();
+    ResetVulkanDirectFrame();
+    DirectShown=false;
+#ifdef FP_WIN32_DIRECT
+    RequestDirectSurface(false);
+#else
+    if(DirectSurfaceRequested)RequestDirectSurface(false);
+#endif
+    DirectSurfaceRequested=false;
+    RenderState.ResetSurface();
+}
+void *PrepareDirectWindow()
+{
+#ifdef FP_WIN32_DIRECT
+    if (WindowsDirectWindow.HostLost(ghMainWnd)) {
+        ResetVulkanDirectFrame();
+        WindowsDirectWindow.Destroy();
+        DirectShown=LiveGpuShown=false;
+        DirectSurfaceRequested=false;
+    }
+    auto window=WindowsDirectWindow.Get(ghMainWnd);
+    if (window) DirectSurfaceRequested=true;
+    return window;
+#else
+    const uint32_t now=SDL_GetTicks();
+    if (!DirectSurfaceRequested) {
+        if (!RequestDirectSurface(true)) return nullptr;
+        DirectSurfaceRequested=true;
+        DirectSurfaceLastRequest=now;
+    }
+    auto *window=GetDirectWindow();
+    if (window && (ANativeWindow_getWidth(window)<=0 || ANativeWindow_getHeight(window)<=0)) {
+        ANativeWindow_release(window);
+        window=nullptr;
+    }
+    if (!window && uint32_t(now-DirectSurfaceLastRequest)>=250) {
+        // Never time out into CPU. Re-request only on a bounded cadence.
+        RequestDirectSurface(true);
+        DirectSurfaceLastRequest=now;
+    }
+    return window;
+#endif
+}
+using LiveProfileClock=std::chrono::steady_clock;
+double LiveElapsed(LiveProfileClock::time_point start)
+{
+    return std::chrono::duration<double,std::milli>(LiveProfileClock::now()-start).count();
+}
+struct LiveFrameProfile {
+    bool valid=false;
+    uint64_t sequence=0;
+    int level=0;
+    double setup=0,objects=0,terrain=0,scene=0,copy=0,world=0,surfaceMs=0;
+    double draw=0,view=0,blit=0,present=0,interval=0;
+    VulkanFrameTiming gpu{};
+};
+LiveFrameProfile LiveProfileCurrent{},LiveProfileLast{};
+LiveProfileClock::time_point LiveProfileLastEnd{};
+uint32_t LiveProfileLogTick=0;
+AutoDiagnostics PassiveDiagnostics;
+bool PassiveGpuObserved = false;
+DiagBackend PassiveGpuBackend = DiagBackend::Cpu2D;
+int PassiveGpuLevel = -1;
+LiveProfileClock::time_point PassiveLevelChangeStart {};
+LiveProfileClock::time_point PassiveLevelResetDone {};
+LiveProfileClock::time_point PassiveLevelLoadDone {};
+LiveProfileClock::time_point PassiveLevelSurfaceRequested {}, PassiveLevelSurfaceReady {};
+uint64_t PassiveLevelSurfaceMisses = 0;
+DiagFrame PassiveFrame{};
+ReadbackTotals PassiveReadbackStart{};
+bool PassiveFrameActive=false,PassiveFrameDropped=false,PassivePathReady=false;
+uint32_t PassiveLastFlush=0;
+LiveProfileClock::time_point PassiveLastFrameEnd{};
+std::string PassiveRoot;
+std::future<bool> PassiveWrite;
+bool PassiveExportQueued=false, PassiveExportWriting=false, PassiveRotatePending=true;
+uint32_t MinimalOverlayTick=0;
+DiagBackend MinimalOverlayBackend=DiagBackend::Cpu2D;
+std::array<char,96> MinimalOverlayText{};
+
+bool GeometryLabShowOverlay=false;
+uint32_t GeometryLabWarmupMs=1000, GeometryLabDurationMs=12000;
+bool GeometryLabClockStarted=false;
+uint32_t GeometryLabRequestedAt=0;
+
+DiagnosticsOverlay EffectiveDiagnosticsOverlay()
+{
+    if (GeometryLabRunning && GeometryLabClockStarted && !GeometryLabShowOverlay && uint32_t(SDL_GetTicks()-GeometryLabStart)>=GeometryLabWarmupMs)
+        return DiagnosticsOverlay::Off;
+    return *GetOptions().Graphics.diagnosticsOverlay;
+}
+const char *PassiveBridgeReason=nullptr,*PassiveLastBridgeReason=nullptr;
+
+
+void ClearLiveProfile()
+{
+    LiveProfileCurrent={};LiveProfileLast={};LiveProfileLastEnd={};LiveProfileLogTick=0;
+}
+constexpr std::array<int, 6> TouchFovPresets { 60, 81, 95, 110, 125, 140 };
+size_t TouchFovIndex = 3;
+#endif
+#ifndef __ANDROID__
+bool Enabled = true;
+#endif
+bool Captured = false;
+bool AttackHeld = false;
+bool SpellHeld = false;
+bool CursorReleased = false;
+bool CameraReady = false;
+bool VerticalLook = false;
+bool PickingInteraction = false;
+double Yaw = Pi / 4;
+double Pitch = 0;
+Vec2 Camera { 0, 0 };
+bool FreeValid = false;
+Vec2 FreePosition { 0, 0 };
+Vec2 FreePrevious { 0, 0 };
+uint32_t FreeTickTime = 0;
+
+bool FreeBlocked(int x, int y)
+{
+    const Point tile { x, y };
+    return !InDungeonBounds(tile) || dPiece[x][y] == 0
+        || !IsTileWalkable(tile)
+        || (leveltype == DTYPE_TOWN && !PosOkPlayer(*MyPlayer, tile));
+}
+
+bool FreeMatchesPlayer()
+{
+    return FreeValid && !gbIsMultiplayer && MyPlayer != nullptr
+        && !MyPlayer->isWalking() && !MyPlayer->_pLvlChanging
+        && !MyPlayer->hasNoLife()
+        && Tile(FreePosition.x) == MyPlayer->position.tile.x
+        && Tile(FreePosition.y) == MyPlayer->position.tile.y;
+}
+uint32_t FrameTime = 0;
+uint32_t HitTime = 0;
+int TargetHP = 0;
+int PreviousTarget = -1;
+std::array<bool, 6> Keys {}; // forward, backward, left, right, turn left/right
+std::array<bool, 4> PendingSteps {};
+Vec2 MovementError { 0, 0 };
+Vec2 PreviousMovement { 0, 0 };
+int DiagnosticLevel = -1;
+int DiagnosticEndLevel = 16;
+int DiagnosticFirstLevel = 0;
+int DiagnosticTownView = -1;
+int DiagnosticObjectMap = -1;
+int DiagnosticQuest = 0;
+bool DiagnosticGameplay = false;
+bool GameplayTownDone = false;
+bool GameplayDungeonDone = false;
+int GameplayStage = 0;
+int GameplayObject = -1;
+int GameplayMonster = -1;
+int GameplayValue = 0;
+int GameplayItem = -1;
+uint32_t GameplayTime = 0;
+uint32_t GameplayActionTime = 0;
+std::string GameplayShot;
+uint32_t DiagnosticTourDwell = 4000;
+double DiagnosticEntryYaw = Pi / 4;
+int DiagnosticFrame = 0;
+bool DiagnosticAdvance = false;
+bool DiagnosticTour = false;
+uint32_t DiagnosticStart = 0;
+uint32_t DiagnosticStageTime = 0;
+std::string DiagnosticDirectory;
+bool DiagnosticMovementStarted = false;
+bool DiagnosticMovementChecked = false;
+Point DiagnosticMovementDestination;
+
+struct Texture {
+	std::array<uint8_t, 64 * 64> floor {};
+	std::array<std::array<uint8_t, 64 * 128>, 2> wall {};
+	std::array<uint8_t, 64 * 256> iso {};
+    std::array<uint8_t, 64 * 224> upperCoverage {}; // explicit painted texels, including index zero
+	std::array<uint8_t, 64 * 32> foliage {};
+	std::array<double, 2> wallCoverage {};
+	std::array<double, 2> panelThickness { 0.12, 0.12 };
+	std::array<PanelBounds, 2> panelBounds {};
+	std::array<bool, 2> completeWallFace {};
+	bool hasUpperArt = false;
+};
+std::map<int, Texture> TileTextures;
+std::array<Texture *, MAXTILES> TileTextureLookup {};
+std::map<int, Texture> ArchTextures;
+int FloorPiece = 0;
+int WallPiece = 0;
+std::array<int, 2> WallMaterialPiece {};
+std::array<uint8_t, 64 * 64> CeilingMaterial {};
+std::array<uint8_t, 64 * 128> PlainWallMaterial {};
+int PlainWallPiece = 0;
+int PlainWallFace = 0;
+std::array<std::array<int8_t, MAXDUNY>, MAXDUNX> StairTiles {};
+
+struct Stairway {
+	int minX, minY, maxX, maxY;
+	bool up;
+	bool alongY;
+	bool reverse;
+	bool spiral = false;
+};
+std::vector<Stairway> Stairways;
+std::vector<Point> StairRails;
+uint16_t WallFrame = 0;
+
+struct SpritePixels {
+	int width;
+	int height;
+	std::vector<uint8_t> pixels;
+	int bottomPadding = 0;
+};
+struct StaticProp {
+    Vec2 position;
+    SpritePixels art;
+    double elevation;
+    PropVolume procedural {};
+    uint64_t architectureOwner=0;
+    std::vector<size_t> architectureOwnerCells{}; // only owned automatic architecture
+};
+std::vector<StaticProp> TerrainProps;
+ArchitectureCatalog ActiveArchitectureCatalog;
+std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
+std::vector<ArchitectureEdit> ArchitectureEdits;
+std::vector<PropVolume> ArchitectureEditedMeshes;
+std::vector<ArchitectureDeletion> ArchitectureDeletedOrigins;
+std::vector<uint8_t> ArchitectureDeletedCells;
+bool ArchitectureDeletionsLoaded=false,ArchitectureDeletionStoreReady=false;
+std::string ArchitectureDeletionFile;
+bool ArchitectureEditorOpen=false,ArchitectureEditsLoaded=false,ArchitectureDirty=false;
+uint32_t ArchitectureSelectedId=0;
+uint64_t ArchitectureSelectedOwner=0;
+size_t ArchitectureNextModel=0;
+unsigned ArchitectureScaleAxis=0;
+unsigned ArchitecturePrecision=0;
+bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
+Vec2 ArchitectureBlankCamera{};
+#ifdef __ANDROID__
+bool CompactMenuOpen=false,CompactDevOpen=false,CompactHud=false;
+Vec2 ArchitectureMapCenter{},ArchitecturePin{};
+bool ArchitectureMapReady=false,ArchitecturePinValid=false,ArchitectureMapCollision=false;
+ArchitectureCategory ArchitectureBrowseCategory=ArchitectureCategory::All;
+unsigned ArchitecturePickScope=0; // 0 all, 1 automatic, 2 new, 3 hidden
+bool ArchitectureMapGround=true;
+double ArchitectureMapZoom=4.;
+bool ArchitectureMapFingerActive=false,ArchitectureMapDragged=false;
+SDL_FingerID ArchitectureMapFinger=0;
+Point ArchitectureMapStart{};
+Vec2 ArchitectureMapDragOrigin{};
+#endif
+std::string ArchitectureEditorStatus;
+std::string ArchitectureEditFile;
+
+// Separate config-path transaction: loading an older native save (or a
+// stale transform record) never reinstates a deleted automatic origin.
+void LoadArchitectureDeletions()
+{
+    if(ArchitectureDeletionsLoaded)return;
+    ArchitectureDeletionsLoaded=true;
+    ArchitectureDeletionFile=paths::ConfigPath();
+    if(ArchitectureDeletionFile.empty())return;
+    if(ArchitectureDeletionFile.back()!='/'&&ArchitectureDeletionFile.back()!='\\')ArchitectureDeletionFile+='/';
+    ArchitectureDeletionFile+="architecture-deleted-origins-v1.txt";
+    std::ifstream in(ArchitectureDeletionFile);
+    if(in) {
+        if(!ReadArchitectureDeletions(in,ArchitectureDeletedOrigins,size_t(MAXDUNX)*MAXDUNY)) {
+            LogError("Invalid architecture deletion file, preserving it");return;
+        }
+    } else if(FileExists(ArchitectureDeletionFile)) {
+        LogError("Cannot read architecture deletion file");return;
+    }
+    ArchitectureDeletedCells=ArchitectureDeletionMask(ArchitectureDeletedOrigins,size_t(MAXDUNX)*MAXDUNY);
+    ArchitectureDeletionStoreReady=true;
+}
+bool SaveArchitectureDeletions(const std::vector<ArchitectureDeletion> &candidate)
+{
+    if(!ArchitectureDeletionStoreReady||ArchitectureDeletionFile.empty())return false;
+    return WriteDiagnosticReportAtomically(ArchitectureDeletionFile,[&](std::ostream &out){WriteArchitectureDeletions(out,candidate);});
+}
+
+// Construct only on load or user interaction, not on each frame.
+bool BuildArchitectureEditMeshes(const std::vector<ArchitectureEdit> &edits,std::vector<PropVolume> &meshes)
+{
+    size_t triangles=0;
+    std::vector<PropVolume> result;
+    for(const auto &e:edits) {
+        if(!ArchitectureEditValid(e,ActiveArchitectureCatalog.size(),MAXDUNX,MAXDUNY))return false;
+        if(e.hidden){result.emplace_back();continue;}
+        auto mesh=InstantiateArchitectureTransform(ActiveArchitectureCatalog,e.model,e.root,e.z,e.yaw,e.scale,
+            PropPrimitive::Authored,ActiveArchitectureMaterials);
+        if(mesh.faces.empty()||mesh.faces.size()>ArchitectureEditTriangleLimit-triangles)return false;
+        triangles+=mesh.faces.size();result.push_back(std::move(mesh));
+    }
+    meshes=std::move(result);return true;
+}
+void LoadArchitectureEdits()
+{
+    if(ArchitectureEditsLoaded||ActiveArchitectureCatalog.empty())return;
+    ArchitectureEditsLoaded=true;
+    ArchitectureEditFile=paths::ConfigPath();
+    if(ArchitectureEditFile.empty()){ArchitectureEditorStatus="No storage path";return;}
+    if(ArchitectureEditFile.back()!='/'&&ArchitectureEditFile.back()!='\\')ArchitectureEditFile+='/';
+    ArchitectureEditFile+=ArchitectureBlankMode?"architecture-blank-v1.txt":"architecture-edits-v1.txt";
+    std::ifstream in(ArchitectureEditFile);
+    if(!in)return;
+    std::vector<ArchitectureEdit> edits;
+    if(!ReadArchitectureEdits(in,edits,ActiveArchitectureCatalog.size(),MAXDUNX,MAXDUNY)
+        ||(ArchitectureBlankMode&&std::any_of(edits.begin(),edits.end(),[](const auto &e){return e.owner!=0;}))) {
+        ArchitectureEditorStatus="Invalid saved edits; ignored";return;
+    }
+    if(!ArchitectureBlankMode)edits.erase(std::remove_if(edits.begin(),edits.end(),[](const auto &e){
+        return ArchitectureOriginDeleted(ArchitectureDeletedOrigins,e.owner);
+    }),edits.end());
+    if(!BuildArchitectureEditMeshes(edits,ArchitectureEditedMeshes)) {
+        ArchitectureEditorStatus="Invalid saved meshes; ignored";return;
+    }
+    ArchitectureEdits=std::move(edits);
+    ArchitectureEditorStatus="Saved edits loaded";
+}
+bool SaveArchitectureEdits()
+{
+    if(ArchitectureEditFile.empty())return false;
+    const bool saved=WriteDiagnosticReportAtomically(ArchitectureEditFile,[&](std::ostream &out){WriteArchitectureEdits(out,ArchitectureEdits);});
+    if(saved)ArchitectureDirty=false;
+    ArchitectureEditorStatus=saved?"Saved locally":"Save failed; edits still in memory";
+    return saved;
+}
+bool ArchitectureOwnerPresent(uint64_t owner)
+{
+    if(!owner)return true;
+    if(ArchitectureOriginDeleted(ArchitectureDeletedOrigins,owner))return false;
+    return std::any_of(TerrainProps.begin(),TerrainProps.end(),[&](const auto &p){return p.architectureOwner==owner;});
+}
+std::optional<size_t> ArchitectureOverrideIndex(uint64_t owner)
+{
+    if(!owner)return std::nullopt;
+    for(size_t i=0;i<ArchitectureEdits.size();++i)
+        if(ArchitectureEdits[i].owner==owner&&i<ArchitectureEditedMeshes.size())return i;
+    return std::nullopt;
+}
+std::array<unsigned,static_cast<size_t>(PropPrimitive::Count)> PropGeneratorCounts {};
+unsigned PropGeneratorCandidates = 0;
+std::array<unsigned,5> PropGeneratorRejects {}; // no anchor, connected, special, elevation, shape
+// CPU play must not depend on diagnostic scene capture. Capture is opt-in;
+// only already-decoded terrain is inspected, after a successful CPU frame.
+std::shared_ptr<SceneFrame> CapturingScene;
+std::shared_ptr<const SceneFrame> LastScene;
+bool CaptureEveryFrame=false, CaptureNextFrame=false;
+// Collection-only traversal uses existing builders, never rasterizes pixels.
+bool CollectOnly=false;
+bool CaptureFailed=false;
+// Temporary, opt-in single-player QA aid. Never serialized.
+bool QaMode = false;
+// Once an automatic QA session starts, all save IO stays in its own directory
+// until process exit. Never switch back to the original live-save directory.
+bool AutoQaSession = false;
+// Interactive lab uses the same process-lifetime save isolation.
+bool QaSandboxSession=false, QaSandboxGod=true, QaSandboxFrozen=false, QaSandboxStep=false;
+bool QaSandboxMenuOpen=false;
+bool ArchitectureDeletionScope()
+{
+    return leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
+}
+bool ArchitectureBlankActive()
+{
+    return ArchitectureBlankMode&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
+}
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+int QaSandboxLevel=1, QaSandboxSpellLevel=5, QaSandboxItem=0;
+size_t QaSandboxMonster=0;
+std::string QaSandboxMessage;
+
+void FinishGeometryLab(const char *reason)
+{
+    if (!GeometryLabRunning && !GeometryLabPending) return;
+    const uint32_t now=SDL_GetTicks();
+    const uint32_t elapsed=GeometryLabClockStarted ? now-GeometryLabStart : 0;
+    QaSandboxMessage=reason;
+    PassiveDiagnostics.Event(now,currlevel,uint64_t(1)<<19,
+        std::string(reason)+"; stage_elapsed_ms="+std::to_string(elapsed));
+    GeometryLabMesh.reset();
+    GeometryLabPending=GeometryLabRunning=GeometryLabClockStarted=false;
+    QaSandboxMenuOpen=QaSandboxSession;
+}
+
+void StartGeometryLabClock()
+{
+    if (!GeometryLabRunning || GeometryLabClockStarted) return;
+    GeometryLabClockStarted=true;
+    GeometryLabStart=SDL_GetTicks();
+    PassiveDiagnostics.Event(GeometryLabStart,currlevel,uint64_t(1)<<19,
+        "Geometry Lab started; warmup_ms="+std::to_string(GeometryLabWarmupMs)+
+        " measurement_ms="+std::to_string(GeometryLabDurationMs)+
+        " timed_overlay="+(GeometryLabShowOverlay?"configured":"off"));
+}
+#endif
+std::array<char, 96> CaptureError {};
+uint64_t SceneSequence=0;
+
+// CAP diagnostics are independent of mouse capture and weapon/UI drawing.
+void DrawSceneCaptureStatus(const Surface &out)
+{
+    if ((!CaptureFailed && !LastScene) || out.w() <= 16 || out.h() < 108)
+        return;
+    const int reportWidth = std::min(out.w(), 560);
+    const int reportX = (out.w() - reportWidth) / 2;
+    std::string first, second;
+    if (CaptureFailed) {
+        const std::string error(CaptureError.data());
+        const auto separator = error.find(": ");
+        first = error.substr(0, separator);
+        if (separator != std::string::npos)
+            second = error.substr(separator + 2);
+    } else {
+        const auto &scene = *LastScene;
+        first = std::string(scene.Complete() ? "CAP OK" : "CAP PARTIAL")
+            + " M " + std::to_string(scene.materials.Images().size())
+            + " T " + std::to_string(scene.triangles.size())
+            + " B " + std::to_string(scene.billboards.size());
+        second = "P " + std::to_string(scene.panels.size())
+            + " Missing " + std::to_string(scene.missingTerrainMaterials + scene.missingPanelMaterials + scene.invalidTiles)
+            + " Mesh skipped " + std::to_string(scene.invalidMeshTriangles);
+    }
+    DrawHalfTransparentRectTo(out, reportX, 70, reportWidth, 36);
+    DrawString(out, first, Rectangle { { reportX + 4, 71 }, { reportWidth - 8, 17 } },
+        { .flags = UiFlags::ColorWhite | UiFlags::AlignCenter });
+    if (!second.empty())
+        DrawString(out, second, Rectangle { { reportX + 4, 88 }, { reportWidth - 8, 17 } },
+            { .flags = UiFlags::ColorWhite | UiFlags::AlignCenter });
+}
+
+void AbortSceneCapture(const char *stage, const char *reason)
+{
+    CapturingScene.reset();
+    LastScene.reset();
+    CaptureEveryFrame=false;
+    CaptureNextFrame=false;
+    CaptureFailed=true;
+    std::snprintf(CaptureError.data(), CaptureError.size(), "CAP ERR %s: %s", stage, reason);
+    LogError("Core2 scene capture disabled at {}: {}", stage, reason);
+}
+
+template<class Fn>
+void RecordScene(const char *stage, Fn &&record)
+{
+    if(!CapturingScene)return;
+    try {
+        record(*CapturingScene);
+    } catch(const std::exception &error) {
+        AbortSceneCapture(stage, error.what());
+    } catch(...) {
+        AbortSceneCapture(stage, "unknown error");
+    }
+}
+bool TerrainPropsReady = false,TownPropsDeletionApplied=false;
+std::map<const uint8_t *, SpritePixels> SpriteCache;
+// Cache the live native town tile IDs, including quest-driven updates.
+std::array<uint16_t, MAXDUNX * MAXDUNY> TownPropPieces {};
+std::array<uint8_t, MAXDUNX * MAXDUNY> TownPropSpecials {}, TownVegetationSpecialClaimed {};
+
+struct Billboard {
+	Vec2 position;
+	ClxSprite sprite;
+	const uint8_t *translation;
+	int light;
+	double scale;
+	double elevation;
+	bool floorContact = false;
+	SceneEntityId entity {};
+};
+
+bool Modal()
+{
+	return InGameMenu() || invflag || CharFlag || SpellbookFlag || QuestLogIsOpen
+	    || SpellSelectFlag || IsStashOpen || IsVisualStoreOpen || DoomFlag || DropGoldFlag
+	    || IsWithdrawGoldOpen || !MyPlayer->HoldItem.isEmpty() || !gbActive
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+	    || IsPlayerInStore() || qtextflag || HelpFlag || ChatLogFlag || PauseMode != 0
+#endif
+	    ;
+}
+
+int WorldHeight()
+{
+	return std::max(64, std::min(static_cast<int>(GetViewportHeight()), GetMainPanel().position.y));
+}
+
+Vec2 ActorLocation(Point tile, const AnimationInfo &anim, Direction direction, bool walking)
+{
+	Vec2 position { tile.x + 0.5, tile.y + 0.5 };
+	if (walking) {
+		// Avoid converting the fractional walking animation to integer
+		// isometric pixel offsets and then converting those pixels back.
+		const Displacement step(direction);
+		const double progress = std::clamp(static_cast<double>(anim.getAnimationProgress()) / AnimationInfo::baseValueFraction, 0.0, 1.0);
+		position = position + Vec2 { static_cast<double>(step.deltaX), static_cast<double>(step.deltaY) } * progress;
+	}
+	return position;
+}
+
+bool WallAt(int x, int y)
+{
+	const Point tile { x, y };
+	if (!InDungeonBounds(tile) || dPiece[x][y] == 0)
+		return true;
+	// Closed doors have their own sprites. Their native SOL/collision data remains authoritative.
+	const Object *object = FindObjectAtPosition(tile);
+	if (object != nullptr && object->_oDoorFlag)
+		return false;
+	return IsTileSolid(tile);
+}
+
+bool VisualWallAt(int x, int y)
+{
+	if (leveltype == DTYPE_TOWN)
+		return false;
+	if (InDungeonBounds({ x, y }) && StairTiles[x][y] != 0)
+		return false;
+	// Lava, pools, gravestones and other small obstacles stop walking but
+	// do not block light or missiles. They are not room-height walls.
+	if (InDungeonBounds({ x, y }) && TileHasAny({ x, y }, TileProperties::Solid)
+	    && !TileHasAny({ x, y }, TileProperties::BlockLight | TileProperties::BlockMissile))
+		return false;
+	return WallAt(x, y);
+}
+
+int StairKind(int piece)
+{
+	switch (leveltype) {
+	case DTYPE_CATHEDRAL:
+		if (piece >= 126 && piece <= 139) return 1;
+		if (piece >= 105 && piece <= 117) return -1;
+		break;
+	case DTYPE_CATACOMBS:
+		if ((piece >= 265 && piece <= 267) || (piece >= 557 && piece <= 559)) return 1;
+		if (piece >= 268 && piece <= 271) return -1;
+		break;
+	case DTYPE_CAVES:
+		if ((piece >= 169 && piece <= 182) || (piece >= 547 && piece <= 559)) return 1;
+		if (piece >= 161 && piece <= 168) return -1;
+		break;
+	case DTYPE_HELL:
+		if (piece == 81 || piece == 82 || piece == 89 || (piece >= 420 && piece <= 428)) return 1;
+		if (piece == 119 || (piece >= 129 && piece <= 132)) return -1;
+		break;
+	default: break;
+	}
+	return 0;
+}
+
+void BuildStairways()
+{
+	for (int i = 0; i < numtrigs; ++i) {
+		const Point trigger = trigs[i].position;
+		const int kind = StairKind(dPiece[trigger.x][trigger.y]);
+		if (kind == 0) continue;
+		// Connected stair pieces belong to this entrance. A rectangular
+		// neighbourhood can accidentally merge a nearby town-warp staircase.
+		std::vector<Point> pieces { trigger };
+		std::array<std::array<bool, MAXDUNY>, MAXDUNX> visited {};
+		visited[trigger.x][trigger.y] = true;
+		for (size_t index = 0; index < pieces.size(); ++index)
+			for (int dx = -1; dx <= 1; ++dx)
+				for (int dy = -1; dy <= 1; ++dy) {
+					const Point next = pieces[index] + Displacement { dx, dy };
+					if (!InDungeonBounds(next) || visited[next.x][next.y]
+					    || std::abs(next.x - trigger.x) > 5 || std::abs(next.y - trigger.y) > 5
+					    || StairKind(dPiece[next.x][next.y]) != kind) continue;
+					visited[next.x][next.y] = true;
+					pieces.push_back(next);
+				}
+		Stairway stairs { MAXDUNX, MAXDUNY, -1, -1, kind > 0, true, true };
+		for (const Point piece : pieces) {
+				const int x = piece.x, y = piece.y;
+				// Suppress the native flat stair fragments on the landing too.
+				// Some are walkable but carry upper art or BlockMissile and would
+				// otherwise become a stretched vertical plane beside the new flight.
+				StairTiles[x][y] = static_cast<int8_t>(kind);
+				// Preserve the original side columns. The upward flight replaces
+				// only its blocked step cells; its landing/trigger stays at floor level.
+				if (kind > 0 && (!IsTileSolid({ x, y }) || TileHasAny({ x, y }, TileProperties::TransparentLeft | TileProperties::TransparentRight))) continue;
+				stairs.minX = std::min(stairs.minX, x);
+				stairs.maxX = std::max(stairs.maxX, x + 1);
+				stairs.minY = std::min(stairs.minY, y);
+				stairs.maxY = std::max(stairs.maxY, y + 1);
+			}
+		if (stairs.maxX < 0 && kind > 0) {
+			// Catacombs stair backs are solid transparent-face pieces. They
+			// still need a flight when no opaque stair-back cell exists.
+			for (const Point piece : pieces) {
+					const int x = piece.x, y = piece.y;
+					if (!IsTileSolid({ x, y })) continue;
+					stairs.minX = std::min(stairs.minX, x); stairs.maxX = std::max(stairs.maxX, x + 1);
+					stairs.minY = std::min(stairs.minY, y); stairs.maxY = std::max(stairs.maxY, y + 1);
+				}
+		}
+		if (stairs.maxX < 0) continue;
+		if (kind > 0)
+			for (const Point piece : pieces) {
+					const int x = piece.x, y = piece.y;
+					if (IsTileSolid({ x, y }) && TileHasAny({ x, y }, TileProperties::TransparentLeft | TileProperties::TransparentRight)
+					    && (x < stairs.minX || x >= stairs.maxX || y < stairs.minY || y >= stairs.maxY)) {
+						StairTiles[x][y] = 1;
+						StairRails.push_back({ x, y });
+					}
+			}
+		double best = -1e9;
+		for (int edge = 0; edge < 4; ++edge) {
+			int score = 0;
+			const bool alongY = edge >= 2;
+			const bool reverse = (edge & 1) != 0;
+			const int coordinate = alongY ? (reverse ? stairs.maxY : stairs.minY - 1) : (reverse ? stairs.maxX : stairs.minX - 1);
+			for (int side = alongY ? stairs.minX : stairs.minY; side < (alongY ? stairs.maxX : stairs.maxY); ++side) {
+				const Point tile = alongY ? Point { side, coordinate } : Point { coordinate, side };
+				if (InDungeonBounds(tile) && !TileHasAny(tile, TileProperties::Solid | TileProperties::BlockMissile)) ++score;
+			}
+			// The landing's native trigger identifies the front of the flight.
+			// Counting open neighbours alone can choose a side corridor and
+			// present a tall slab to the player arriving at the actual entrance.
+			const double side = alongY
+			    ? std::clamp(trigger.x + 0.5, static_cast<double>(stairs.minX), static_cast<double>(stairs.maxX))
+			    : std::clamp(trigger.y + 0.5, static_cast<double>(stairs.minY), static_cast<double>(stairs.maxY));
+			const double front = alongY ? (reverse ? stairs.maxY : stairs.minY) : (reverse ? stairs.maxX : stairs.minX);
+			const Vec2 entrance = alongY ? Vec2 { side, front } : Vec2 { front, side };
+			const double distance = std::hypot(entrance.x - trigger.x - 0.5, entrance.y - trigger.y - 0.5);
+			const double quality = (score > 0 ? 100.0 : 0.0) - distance * 10 + score * 0.1;
+			if (quality > best) { best = quality; stairs.alongY = alongY; stairs.reverse = reverse; }
+		}
+		// The native isometric art can put an entire flight into one cell.
+		// Give it a usable visual run inside the solid backing, keeping the
+		// landing and every walkable cell unchanged.
+		// Catacombs up entrances use the native round stair tower, not a
+		// straight flight compressed into its single blocked cell.
+		stairs.spiral = stairs.up && leveltype == DTYPE_CATACOMBS && stairs.maxX - stairs.minX == 1 && stairs.maxY - stairs.minY == 1;
+		if (stairs.up && !stairs.spiral)
+			while ((stairs.alongY ? stairs.maxY - stairs.minY : stairs.maxX - stairs.minX) < 3) {
+				const int back = stairs.alongY ? (stairs.reverse ? stairs.minY - 1 : stairs.maxY) : (stairs.reverse ? stairs.minX - 1 : stairs.maxX);
+				const int sideLow = stairs.alongY ? stairs.minX : stairs.minY;
+				const int sideHigh = stairs.alongY ? stairs.maxX : stairs.maxY;
+				bool solid = true;
+				for (int side = sideLow; side < sideHigh; ++side) {
+					const Point tile = stairs.alongY ? Point { side, back } : Point { back, side };
+					if (!InDungeonBounds(tile) || !IsTileSolid(tile)) { solid = false; break; }
+				}
+				if (!solid) break;
+				for (int side = sideLow; side < sideHigh; ++side)
+					if (stairs.alongY) StairTiles[side][back] = 1; else StairTiles[back][side] = 1;
+				if (stairs.alongY) {
+					if (stairs.reverse) --stairs.minY; else ++stairs.maxY;
+				} else {
+					if (stairs.reverse) --stairs.minX; else ++stairs.maxX;
+				}
+			}
+		Stairways.push_back(stairs);
+		LogVerbose("First person: stairs {} trigger {},{}, bounds {},{} to {},{}, alongY={}, reverse={}", kind, trigger.x, trigger.y, stairs.minX, stairs.minY, stairs.maxX, stairs.maxY, stairs.alongY, stairs.reverse);
+	}
+}
+
+bool TargetBlocked(int x, int y)
+{
+	if (!InDungeonBounds({ x, y }) || dPiece[x][y] == 0
+	    || TileHasAny({ x, y }, TileProperties::BlockLight | TileProperties::BlockMissile))
+		return true;
+	const Object *object = FindObjectAtPosition({ x, y });
+	return object != nullptr && object->_oDoorFlag && object->_oSolidFlag;
+}
+
+void UpdateCamera()
+{
+	if (MyPlayer == nullptr)
+		return;
+	Camera = ActorLocation(MyPlayer->position.tile, MyPlayer->AnimInfo, MyPlayer->_pdir, MyPlayer->isWalking());
+    if (FreeMatchesPlayer()) {
+        const double alpha = std::min(1.0, double(SDL_GetTicks() - FreeTickTime) / std::max(1, int(gnTickDelay)));
+        const Vec2 interpolated = FreePrevious + (FreePosition - FreePrevious) * alpha;
+        Camera = FreeCircleFits(interpolated, FreeBlocked) ? interpolated : FreePosition;
+    } else {
+        FreeValid = false;
+    }
+    if(ArchitectureBlankActive()) {
+        if(!ArchitectureBlankCameraReady) {
+            ArchitectureBlankCamera=Camera;ArchitectureBlankCameraReady=true;
+        }
+        Camera=ArchitectureBlankCamera;
+    }
+	if (!CameraReady) {
+		const Displacement dir(MyPlayer->_pdir);
+		Yaw = std::atan2(static_cast<double>(dir.deltaY), static_cast<double>(dir.deltaX));
+		// A level arrival should face the playable part of the map, rather than a stairwell wall.
+		if (CastRay(Camera, Forward(Yaw), WallAt).distance < (leveltype == DTYPE_TOWN ? 8 : 4)) {
+			double best = 0;
+			for (int i = 0; i < 8; ++i) {
+				const double yaw = i * Pi / 4;
+				const double distance = CastRay(Camera, Forward(yaw), WallAt).distance;
+				if (distance > best) {
+					Yaw = yaw;
+					best = distance;
+				}
+			}
+		}
+		Pitch = 0;
+		// The new-game landing is beside a cottage. Face the open lane, rather
+		// than aiming diagonally through its nearby facade toward the smithy.
+		if (leveltype == DTYPE_TOWN && Camera.x > 74 && Camera.y > 65 && Camera.y < 74)
+			Yaw = -Pi / 2;
+		CameraReady = true;
+	}
+}
+
+Direction ViewDirection(Direction direction, Vec2 position)
+{
+	const Displacement facing(direction);
+	const double angle = std::atan2(static_cast<double>(facing.deltaY), static_cast<double>(facing.deltaX))
+	    - std::atan2(Camera.y - position.y, Camera.x - position.x);
+	const int sector = static_cast<int>(std::lround(angle / (Pi / 4)));
+	return static_cast<Direction>((sector % 8 + 8) % 8);
+}
+
+ClxSprite MonsterSprite(const Monster &monster, Vec2 position)
+{
+	MonsterGraphic graphic = MonsterGraphic::Stand;
+	switch (monster.getVisualMonsterMode()) {
+	case MonsterMode::MoveNorthwards: case MonsterMode::MoveSouthwards: case MonsterMode::MoveSideways:
+		graphic = MonsterGraphic::Walk; break;
+	case MonsterMode::MeleeAttack: case MonsterMode::RangedAttack: case MonsterMode::Charge:
+		graphic = MonsterGraphic::Attack; break;
+	case MonsterMode::HitRecovery: graphic = MonsterGraphic::GotHit; break;
+	case MonsterMode::Death: graphic = MonsterGraphic::Death; break;
+	case MonsterMode::SpecialMeleeAttack: case MonsterMode::FadeIn: case MonsterMode::FadeOut:
+	case MonsterMode::SpecialStand: case MonsterMode::SpecialRangedAttack: case MonsterMode::Heal:
+		graphic = MonsterGraphic::Special; break;
+	default: break;
+	}
+	const auto sprites = monster.type().getAnimData(graphic).spritesForDirection(ViewDirection(monster.direction, position));
+	if (!sprites)
+		return monster.animInfo.currentSprite();
+	return (*sprites)[std::clamp(static_cast<int>(monster.animInfo.getFrameToUseForRendering()), 0, static_cast<int>(sprites->numSprites()) - 1)];
+}
+
+int LightAt(int x, int y, double distance, bool side = false)
+{
+	if (leveltype == DTYPE_TOWN)
+		return SceneLight(true,0,distance,side,NumLightingLevels);
+	if (!InDungeonBounds({ x, y }))
+		return NumLightingLevels - 1;
+	return SceneLight(false,dLight[x][y],distance,side,NumLightingLevels);
+}
+
+uint8_t Shade(uint8_t color, int light)
+{
+	// Tristram's first 128 colors are not arranged as dungeon lighting ramps.
+	// Its native artwork already includes shadows; dungeon tables corrupt them.
+	if (leveltype == DTYPE_TOWN) return color;
+	return LightTables[std::clamp(light, 0, static_cast<int>(NumLightingLevels) - 1)][color];
+}
+
+Texture &GetTexture(int piece)
+{
+	if (piece <= 0 || piece >= MAXTILES)
+		piece = FloorPiece;
+	if (TileTextureLookup[piece] != nullptr)
+		return *TileTextureLookup[piece];
+	auto [entry, inserted] = TileTextures.try_emplace(piece);
+	Texture &texture = entry->second;
+	TileTextureLookup[piece] = &texture;
+	if (!inserted || pDungeonCels == nullptr)
+		return texture;
+
+	auto &iso = texture.iso;
+	auto pixel = [&](int x, int y) -> uint8_t & { return iso[std::clamp(y, 0, 255) * 64 + std::clamp(x, 0, 63)]; };
+    const auto writePixel=[&](int x,int y,uint8_t c) {
+        pixel(x,y)=c;
+        if(y>=0&&y<224&&x>=0&&x<64)texture.upperCoverage[size_t(y)*64+x]=1;
+    };
+	for (int i = 0; i < static_cast<int>(MicroTileLen); ++i) {
+		const LevelCelBlock block = DPieceMicros[piece].mt[i];
+		if (!block.hasValue())
+			continue;
+		if (i >= 2) texture.hasUpperArt = true;
+		const uint8_t *src = GetDunFrame(pDungeonCels.get(), block.frame());
+		// The native loader extracts floor foliage and writes triangle pixels at the
+		// start of these frames while retaining the original TransparentSquare tag.
+		const bool floorBlock = i < 2 && !HasAnyOf(SOLData[piece], TileProperties::Solid | TileProperties::BlockMissile);
+		const TileType type = floorBlock ? (i == 0 ? TileType::LeftTriangle : TileType::RightTriangle) : block.type();
+		const bool triangle = type == TileType::LeftTriangle || type == TileType::RightTriangle;
+		const bool trapezoid = type == TileType::LeftTrapezoid || type == TileType::RightTrapezoid;
+		const bool left = type == TileType::LeftTriangle || type == TileType::LeftTrapezoid;
+		for (int row = 0; row < (triangle ? 31 : 32); ++row) {
+			const int y = 255 - (i / 2) * 32 - row;
+			const int base = (i % 2) * 32;
+			if (type == TileType::TransparentSquare) {
+				for (int x = 0, runs = 0; x < 32 && runs < 64; ++runs) {
+					const int run = static_cast<int8_t>(*src++);
+					if (run <= 0) {
+						x -= run;
+					} else {
+						for (int n = 0; n < run; ++n, ++x)
+							if (x < 32) writePixel(base + x, y, *src++);
+					}
+				}
+			} else {
+				const int count = triangle ? (row < 16 ? 2 * (row + 1) : 2 * (31 - row))
+				    : trapezoid && row < 16 ? 2 * (row + 1) : 32;
+				const int start = left ? 32 - count : 0;
+				for (int x = 0; x < count; ++x)
+					writePixel(base + start + x, y, *src++);
+			}
+		}
+		if (floorBlock && block.type() == TileType::TransparentSquare) {
+			const uint8_t *foliage = GetDunFrameFoliage(pDungeonCels.get(), block.frame());
+			for (int row = 0; row < 16; ++row) {
+				for (int x = 0, runs = 0; x < 32 && runs < 64; ++runs) {
+					const int run = static_cast<int8_t>(*foliage++);
+					if (run <= 0) x -= run;
+					else for (int n = 0; n < run; ++n, ++x) {
+						const uint8_t color = *foliage++;
+						if (x < 32) texture.foliage[(15 - row) * 64 + (i % 2) * 32 + x] = color;
+					}
+				}
+			}
+		}
+	}
+	// Invert the isometric diamond to recover a square floor texture from the original art.
+	for (int y = 0; y < 64; ++y) {
+		for (int x = 0; x < 64; ++x) {
+			const double u = (x + 0.5) / 64;
+			const double v = (y + 0.5) / 64;
+			const int sx = std::clamp(static_cast<int>(32 + (u - v) * 31), 0, 63);
+			const int sy = std::clamp(static_cast<int>(225 + (u + v) * 15), 225, 255);
+			texture.floor[y * 64 + x] = pixel(sx, sy);
+		}
+	}
+	// Rectify the two complete isometric wall faces, retaining mortar, baseboards,
+	// carvings and vertical continuity instead of repeating one 32-pixel fragment.
+	for (int face = 0; face < 2; ++face) {
+		for (int y = 0; y < 128; ++y)
+			for (int x = 0; x < 64; ++x) {
+				const int localX = x / 2;
+				// Walls rise from the far edges of the floor diamond. Its near
+				// edges slope the other way and leave diagonal mortar after rectification.
+				const int ground = face == 0 ? 240 - localX / 2 : 225 + localX / 2;
+				const int sy = ground - (127 - y) * WallArtHeight / 128;
+				texture.wall[face][y * 64 + x] = pixel(face * 32 + localX, sy);
+			}
+		texture.wallCoverage[face] = static_cast<double>(std::count_if(texture.wall[face].begin(), texture.wall[face].end(), [](uint8_t color) { return color != 0; })) / texture.wall[face].size();
+		texture.panelThickness[face] = PanelThickness(texture.wall[face]);
+		texture.panelBounds[face] = FindPanelBounds(texture.wall[face]);
+		texture.completeWallFace[face] = IsCompleteWallFace(texture.wall[face]);
+	}
+	return texture;
+}
+
+void FindTerrainDefaults()
+{
+	if (FloorPiece != 0)
+		return;
+	std::map<uint16_t, int> wallFrames;
+	std::map<int, int> floorFrequency;
+	std::map<int, int> wallFrequency;
+	for (int x = 0; x < MAXDUNX; ++x) {
+		for (int y = 0; y < MAXDUNY; ++y) {
+			const int piece = dPiece[x][y];
+			if (piece == 0)
+				continue;
+			if (!TileHasAny({ x, y }, TileProperties::Solid | TileProperties::BlockMissile))
+				++floorFrequency[piece];
+			if (IsTileSolid({ x, y }))
+				++wallFrequency[piece];
+			if (IsTileSolid({ x, y })) {
+				for (int i = 2; i < std::min(6, static_cast<int>(MicroTileLen)); ++i) {
+					const LevelCelBlock block = DPieceMicros[piece].mt[i];
+					if (block.hasValue() && block.type() == TileType::Square)
+						++wallFrames[block.frame()];
+				}
+			}
+		}
+	}
+	int most = 0;
+	for (const auto &[piece, count] : floorFrequency)
+		if (count > most) { most = count; FloorPiece = piece; }
+	most = 0;
+	for (const auto &[piece, count] : wallFrequency)
+		if (count > most) { most = count; WallPiece = piece; }
+	most = 0;
+	for (const auto &[frame, count] : wallFrames)
+		if (count > most) { most = count; WallFrame = frame; }
+	for (int face = 0; face < 2; ++face) {
+		double bestScore = 0;
+		for (const auto &[piece, count] : wallFrequency) {
+			if (leveltype != DTYPE_TOWN && !HasAnyOf(SOLData[piece], face == 0 ? TileProperties::TransparentLeft : TileProperties::TransparentRight))
+				continue;
+			const double coverage = GetTexture(piece).wallCoverage[face];
+			if (coverage < 0.55)
+				continue;
+			const double score = count * coverage * coverage;
+			if (score > bestScore) { bestScore = score; WallMaterialPiece[face] = piece; }
+		}
+		if (WallMaterialPiece[face] == 0) WallMaterialPiece[face] = WallPiece;
+	}
+	double plainCoverage = 0;
+	for (int face = 0; face < 2; ++face) {
+		const Texture &texture = GetTexture(WallMaterialPiece[face]);
+		if (texture.wallCoverage[face] > plainCoverage) {
+			plainCoverage = texture.wallCoverage[face];
+			PlainWallPiece = WallMaterialPiece[face];
+			PlainWallFace = face;
+		}
+	}
+	// The original art has no top-down ceiling. Rectify its stone masonry
+	// into a matching overhead material, independently from the floor.
+	const Texture &masonry = GetTexture(PlainWallPiece);
+	PlainWallMaterial = masonry.wall[PlainWallFace];
+	// Seal transparent padding at the top/bottom of a solid wall's material.
+	// Actual open arches keep their separate alpha mask.
+	for (int pass = 0; pass < 16; ++pass) {
+		const auto previous = PlainWallMaterial;
+		for (int y = 0; y < 128; ++y)
+			for (int x = 0; x < 64; ++x) {
+				const int index = y * 64 + x;
+				if (previous[index] != 0) continue;
+				for (const int neighbor : { index - 64, index + 64, index - 1, index + 1 })
+					if (neighbor >= 0 && neighbor < 64 * 128 && previous[neighbor] != 0) { PlainWallMaterial[index] = previous[neighbor]; break; }
+			}
+	}
+	for (int y = 0; y < 64; ++y)
+		for (int x = 0; x < 64; ++x) {
+			uint8_t color = leveltype == DTYPE_HELL ? GetTexture(FloorPiece).floor[y * 64 + x] : PlainWallMaterial[(24 + y) * 64 + x];
+			if (color == 0) color = GetTexture(FloorPiece).floor[y * 64 + x];
+			CeilingMaterial[y * 64 + x] = color;
+		}
+	LogVerbose("First person: materials floor={}, walls={}/{}", FloorPiece, WallMaterialPiece[0], WallMaterialPiece[1]);
+	BuildStairways();
+}
+
+void ExportDungeonModules()
+{
+    if (leveltype == DTYPE_TOWN || DiagnosticDirectory.empty()) return;
+    std::ofstream csv(DiagnosticDirectory + "/modules-" + std::to_string(currlevel) + ".csv");
+    csv << "leveltype,mx,my,x,y,id,p0,p1,p2,p3,s0,s1,s2,s3,solidMask,specialMask,doorMask\n";
+    for (int mx = 0; mx < DMAXX; ++mx) for (int my = 0; my < DMAXY; ++my) {
+        const auto m = ReadDungeonModule(mx, my, dungeon[mx][my], [](int x, int y) {
+            const Point tile { x, y };
+            const Object *object = FindObjectAtPosition(tile);
+            return ModuleCell { dPiece[x][y], dSpecial[x][y], IsTileSolid(tile),
+                object != nullptr && object->_oDoorFlag };
+        });
+        csv << static_cast<int>(leveltype) << ',' << mx << ',' << my << ',' << m.x << ',' << m.y << ',' << m.id;
+        for (const auto &c : m.cells) csv << ',' << c.piece;
+        for (const auto &c : m.cells) csv << ',' << c.special;
+        csv << ',' << m.solidMask << ',' << m.specialMask << ',' << m.doorMask << '\n';
+    }
+}
+
+void ExportTerrainAtlas()
+{
+    ExportDungeonModules();
+	std::map<int, int> frequencies;
+	for (int x = 0; x < MAXDUNX; ++x)
+		for (int y = 0; y < MAXDUNY; ++y)
+			if (dPiece[x][y] != 0) ++frequencies[dPiece[x][y]];
+	std::vector<std::pair<int, int>> pieces(frequencies.begin(), frequencies.end());
+	std::sort(pieces.begin(), pieces.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
+	const int count = std::min(64, static_cast<int>(pieces.size()));
+	OwnedSurface atlas(8 * 192, ((count + 7) / 8) * 280);
+	std::memset(atlas.begin(), 0, static_cast<size_t>(atlas.pitch()) * atlas.h());
+	SDLC_SetSurfacePalette(atlas.surface, Palette.get());
+	std::ofstream metadata(DiagnosticDirectory + "/terrain-" + std::to_string(currlevel) + ".csv");
+	metadata << "piece,count,properties,frames\n";
+	std::ofstream map(DiagnosticDirectory + "/map-" + std::to_string(currlevel) + ".csv");
+	map << "x,y,piece,properties,light,special,object,monster\n";
+	for (int x = 0; x < MAXDUNX; ++x)
+		for (int y = 0; y < MAXDUNY; ++y)
+			map << x << ',' << y << ',' << dPiece[x][y] << ',' << static_cast<int>(SOLData[dPiece[x][y]]) << ',' << static_cast<int>(dLight[x][y]) << ',' << static_cast<int>(dSpecial[x][y]) << ',' << static_cast<int>(dObject[x][y]) << ',' << static_cast<int>(dMonster[x][y]) << '\n';
+	for (const auto &[piece, frequency] : pieces) {
+		metadata << piece << ',' << frequency << ',' << static_cast<int>(SOLData[piece]) << ',';
+		for (int block = 0; block < static_cast<int>(MicroTileLen); ++block) metadata << DPieceMicros[piece].mt[block].data << ';';
+		metadata << '\n';
+	}
+	for (int n = 0; n < count; ++n) {
+		const auto [piece, frequency] = pieces[n];
+		const Texture &texture = GetTexture(piece);
+		const int ox = (n % 8) * 192;
+		const int oy = (n / 8) * 280;
+		for (int y = 0; y < 256; ++y)
+			for (int x = 0; x < 64; ++x) atlas[{ ox + x, oy + y }] = texture.iso[y * 64 + x];
+		for (int y = 0; y < 128; ++y)
+			for (int x = 0; x < 64; ++x) {
+				atlas[{ ox + 64 + x, oy + y }] = texture.wall[0][y * 64 + x];
+				atlas[{ ox + 128 + x, oy + y }] = texture.wall[1][y * 64 + x];
+			}
+		for (int y = 0; y < 64; ++y)
+			for (int x = 0; x < 64; ++x) atlas[{ ox + 64 + x, oy + 160 + y }] = texture.floor[y * 64 + x];
+		DrawString(atlas, std::to_string(piece) + ": " + std::to_string(frequency), Point { ox + 4, oy + 260 });
+	}
+	const std::string name = DiagnosticDirectory + "/terrain-" + std::to_string(currlevel) + ".bmp";
+	SDL_SaveBMP(atlas.surface, name.c_str());
+	if (pSpecialCels) {
+		OwnedSurface specialAtlas(static_cast<int>(pSpecialCels->numSprites()) * 128, 256);
+		std::memset(specialAtlas.begin(), 0, static_cast<size_t>(specialAtlas.pitch()) * specialAtlas.h());
+		SDLC_SetSurfacePalette(specialAtlas.surface, Palette.get());
+		for (size_t i = 0; i < pSpecialCels->numSprites(); ++i)
+			RenderClxSprite(specialAtlas, (*pSpecialCels)[i], { static_cast<int>(i) * 128, 0 });
+		SDL_SaveBMP(specialAtlas.surface, (DiagnosticDirectory + "/special-" + std::to_string(currlevel) + ".bmp").c_str());
+	}
+	if (leveltype == DTYPE_TOWN) {
+		OwnedSurface townAtlas(6144, 3328);
+		std::memset(townAtlas.begin(), 0, static_cast<size_t>(townAtlas.pitch()) * townAtlas.h());
+		SDLC_SetSurfacePalette(townAtlas.surface, Palette.get());
+		for (int diagonal = 0; diagonal < 192; ++diagonal)
+			for (int tx = 0; tx < 96; ++tx) {
+				const int ty = diagonal - tx;
+				if (ty < 0 || ty >= 96 || dPiece[tx][ty] == 0) continue;
+				const Texture &texture = GetTexture(dPiece[tx][ty]);
+				const int ox = (tx - ty + 96) * 32;
+				const int oy = diagonal * 16;
+				for (int y = 0; y < 256 && oy + y < townAtlas.h(); ++y)
+					for (int x = 0; x < 64 && ox + x < townAtlas.w(); ++x)
+						if (texture.iso[y * 64 + x] != 0) townAtlas[{ ox + x, oy + y }] = texture.iso[y * 64 + x];
+			}
+		SDL_SaveBMP(townAtlas.surface, (DiagnosticDirectory + "/town-native-art.bmp").c_str());
+	}
+}
+
+const SpritePixels &DecodeSprite(ClxSprite sprite)
+{
+	if (SpriteCache.size() > 2048)
+		SpriteCache.clear();
+	auto it = SpriteCache.find(sprite.pixelData());
+	if (it != SpriteCache.end())
+		return it->second;
+	OwnedSurface buffer(sprite.width(), sprite.height());
+	std::memset(buffer.begin(), 0, static_cast<size_t>(buffer.pitch()) * buffer.h());
+	RenderClxSprite(buffer, sprite, { 0, 0 });
+	SpritePixels pixels { buffer.w(), buffer.h(), std::vector<uint8_t>(static_cast<size_t>(buffer.w()) * buffer.h()) };
+	for (int y = 0; y < buffer.h(); ++y)
+		std::memcpy(pixels.pixels.data() + y * buffer.w(), buffer.at(0, y), buffer.w());
+	for (int y = pixels.height - 1; y >= 0; --y) {
+		const auto row = pixels.pixels.begin() + y * pixels.width;
+		if (std::any_of(row, row + pixels.width, [](uint8_t color) { return color != 0; })) break;
+		++pixels.bottomPadding;
+	}
+	return SpriteCache.emplace(sprite.pixelData(), std::move(pixels)).first->second;
+}
+
+void SubmitSceneTriangle(const Surface &out,std::vector<float> &depths,const SoftwareMeshView &view,const WorldTriangle &triangle,uint32_t visualKey=0)
+{
+    RecordScene("mesh", [&](SceneFrame &scene){scene.AddTriangle(triangle,visualKey);});
+    if(CollectOnly)return;
+    RasterizeWorldTriangle(out,depths,view,triangle,
+        [](uint8_t color,int shadeLevel){return Shade(color,shadeLevel);});
+}
+
+void DrawMeshQuad(const Surface &out, std::vector<float> &depths, const std::array<MeshVertex, 4> &vertices, const uint8_t *texture, int textureWidth, int textureHeight, double horizon, double focal, int height, int light)
+{
+    const WorldQuad quad{vertices,{texture,textureWidth,textureHeight,light}};
+    const SoftwareMeshView view{Camera,Yaw,EyeHeight,horizon,focal,height};
+    EmitWorldQuad(quad,[&](const WorldTriangle &triangle){
+        SubmitSceneTriangle(out,depths,view,triangle);
+    });
+}
+
+bool GeometryReview()
+{
+	return !DiagnosticDirectory.empty() && std::getenv("DEVILUTIONX_FP_OBJECT_VIEW") != nullptr;
+}
+
+// Render the original equipped item's inventory artwork in a screen-space
+// overlay. It deliberately does not alter native weapon or blocking logic.
+void DrawViewItem(const Surface &out, const Item &item, double centerX, double bottomY,
+    double maxWidth, double maxHeight, double angle, int light, bool shieldPose = false)
+{
+	const SpritePixels &art = DecodeSprite(GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
+	if (art.width <= 0 || art.height <= 0 || maxWidth <= 0 || maxHeight <= 0)
+		return;
+	// Inventory frames may contain transparent padding. Fit the actual item,
+	// not its inventory cell rectangle. For shields use a center pivot.
+	int x0 = art.width, y0 = art.height, x1 = 0, y1 = 0;
+	for (int y = 0; y < art.height; ++y)
+		for (int x = 0; x < art.width; ++x)
+			if (art.pixels[y * art.width + x] != 0) {
+				x0 = std::min(x0, x); x1 = std::max(x1, x + 1);
+				y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
+			}
+	if (x0 >= x1 || y0 >= y1) return;
+	const int itemWidth = x1 - x0, itemHeight = y1 - y0;
+	const double scale = std::min(maxWidth / itemWidth, maxHeight / itemHeight);
+	const double cs = std::cos(angle), sn = std::sin(angle);
+	const double half = itemWidth * scale * 0.5;
+	const double tall = itemHeight * scale;
+	const double pivotY = shieldPose ? bottomY - tall * 0.5 : bottomY;
+	const double sourcePivotY = shieldPose ? itemHeight * 0.5 : itemHeight;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    // Only the source-sized artwork is prepared here. The GPU rasterizes
+    // the animated item quad; the native CPU renderer below remains intact.
+    if(DirectPrepared) {
+        VulkanDirectWeapon q;
+        q.corners=DirectItemCorners(centerX,pivotY,itemWidth,itemHeight,scale,angle,sourcePivotY);
+        q.texWidth=unsigned(itemWidth);q.texHeight=unsigned(itemHeight);
+        q.clipBottom=unsigned(out.h());
+        q.rgba.resize(size_t(itemWidth)*itemHeight);
+        for(int y=0;y<itemHeight;++y)for(int x=0;x<itemWidth;++x) {
+            const uint8_t c=art.pixels[(y0+y)*art.width+x0+x];
+            if(c==0)continue;
+            const uint8_t shaded=Shade(c,light);
+            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(shieldPose&&shaded==0?c:shaded,0,0);
+        }
+        DirectInput.weapons.push_back(std::move(q));
+        return;
+    }
+#endif
+	const double radius = std::hypot(half, shieldPose ? tall * 0.5 : tall);
+	const int left = std::max(0, static_cast<int>(std::floor(centerX - radius)));
+	const int right = std::min(out.w(), static_cast<int>(std::ceil(centerX + radius)));
+	const int top = std::max(0, static_cast<int>(std::floor(pivotY - radius)));
+	const int bottom = std::min(out.h(), static_cast<int>(std::ceil(pivotY + radius)));
+	for (int y = top; y < bottom; ++y) {
+		for (int x = left; x < right; ++x) {
+			const double dx = x + 0.5 - centerX, dy = y + 0.5 - pivotY;
+			const double u = (dx * cs + dy * sn) / scale + itemWidth * 0.5;
+			const double v = (-dx * sn + dy * cs) / scale + sourcePivotY;
+			if (u < 0 || v < 0 || u >= itemWidth || v >= itemHeight)
+				continue;
+			const uint8_t c = art.pixels[(y0 + static_cast<int>(v)) * art.width + x0 + static_cast<int>(u)];
+			if (c != 0) {
+				// Alpha test only: no blending with the dungeon behind the item.
+				const uint8_t shaded = Shade(c, light);
+				out[{ x, y }] = shieldPose && shaded == 0 ? c : shaded;
+			}
+		}
+	}
+}
+
+void DrawViewWeapon(const Surface &output, int viewHeight)
+{
+	if (Modal() || MyPlayer->hasNoLife() || leveltype == DTYPE_TOWN) return;
+	const Surface out = output.subregionY(0, std::min(viewHeight, output.h()));
+	const Item *weapon = &MyPlayer->InvBody[INVLOC_HAND_LEFT];
+	if (weapon->isEmpty() || weapon->_itype == ItemType::Shield) weapon = &MyPlayer->InvBody[INVLOC_HAND_RIGHT];
+	const ItemType type = weapon->isEmpty() ? ItemType::None : weapon->_itype;
+	const bool attacking = MyPlayer->_pmode == PM_ATTACK || MyPlayer->_pmode == PM_RATTACK;
+	const double progress = MyPlayer->AnimInfo.getAnimationProgress() / static_cast<double>(AnimationInfo::baseValueFraction);
+	const double swing = attacking ? std::sin(progress * Pi) : 0;
+	const double angle = -0.20 - (type == ItemType::Bow ? 0.12 : 1.15) * swing;
+	const double bob = MyPlayer->isWalking() ? std::sin(progress * 2 * Pi) * viewHeight * 0.008 : 0;
+	const int weaponLight = std::clamp(LightAt(MyPlayer->position.tile.x, MyPlayer->position.tile.y, 0), 2, 6);
+	const Item *shield = nullptr;
+	for (const auto slot : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+		const Item &item = MyPlayer->InvBody[slot];
+		if (!item.isEmpty() && item._itype == ItemType::Shield)
+			shield = &item;
+	}
+	// Keep the equipped shield low on the left at rest and raise it smoothly
+	// towards the center during the native block animation. It is an opaque
+	// foreground item, independent of world geometry/depth and gameplay rolls.
+	static double shieldRaise = 0.0;
+	static uint32_t shieldLastTick = 0;
+	const uint32_t shieldNow = SDL_GetTicks();
+	const double dt = std::min(0.10, double(shieldNow - shieldLastTick) / 1000.0);
+	shieldLastTick = shieldNow;
+	const double goal = shield != nullptr && MyPlayer->_pmode == PM_BLOCK ? 1.0 : 0.0;
+	shieldRaise += std::clamp(goal - shieldRaise, -dt * 9.0, dt * 13.0);
+	if (shield != nullptr) {
+		const double pose = shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
+		DrawViewItem(out, *shield, out.w() * (0.18 + 0.19 * pose),
+		    out.h() * (1.06 - 0.18 * pose) + bob * (1.0 - pose),
+		    out.w() * (0.32 + 0.11 * pose), out.h() * (0.62 + 0.17 * pose),
+		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
+	} else {
+		shieldRaise = 0.0;
+	}
+	if (!weapon->isEmpty() && type != ItemType::Shield) {
+		DrawViewItem(out, *weapon, out.w() * (0.80 - swing * 0.12),
+		    out.h() * (1.04 - swing * 0.08) + bob,
+		    out.w() * 0.30, out.h() * 0.65, angle, weaponLight);
+		return;
+	}
+}
+
+// Read decoded native inputs at runtime; no game art is included in our
+// source or APK. Use separate coverage for the special sprites as well,
+// so an opaque zero is distinguished from untouched background.
+PropSourceImage DecodePropSpecial(int frame)
+{
+    if(!pSpecialCels||frame<0||frame>=int(pSpecialCels->numSprites()))return {};
+    const auto sprite=(*pSpecialCels)[frame];
+    const int w=sprite.width(),h=sprite.height();
+    if(w<=0||h<=0||w>512||h>512)return {};
+    OwnedSurface paint(w,h),mask(w,h);
+    std::memset(paint.begin(),0,size_t(paint.pitch())*paint.h());
+    std::memset(mask.begin(),255,size_t(mask.pitch())*mask.h());
+    RenderClxSprite(paint,sprite,{0,0});RenderClxSprite(mask,sprite,{0,0});
+    PropSourceImage out{0,0,w,h,{},{}};
+    out.pixels.resize(size_t(w)*h);out.coverage.resize(out.pixels.size());
+    for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+        const auto i=size_t(y)*w+x;
+        const auto a=paint[{x,y}],b=mask[{x,y}];
+        out.pixels[i]=a;out.coverage[i]=a==b;
+    }
+    return out;
+}
+
+PropSourceImage ComposeOwnedPropMaterial(const std::vector<size_t> &owned,Vec2 root,
+    bool special,std::map<int,PropSourceImage> &specialCache)
+{
+    if(owned.empty()||owned.size()>128||!DouglasRoot(root))return {};
+    std::vector<size_t> sorted=owned;
+    std::sort(sorted.begin(),sorted.end(),[](size_t a,size_t b) {
+        const size_t ax=a/MAXDUNY,ay=a%MAXDUNY,bx=b/MAXDUNY,by=b%MAXDUNY;
+        return ax+ay!=bx+by?ax+ay<bx+by:ax<bx;
+    });
+    std::vector<PropSourceLayer> layers,specials;
+    for(auto idx:sorted) {
+        const int x=int(idx/MAXDUNY),y=int(idx%MAXDUNY);
+        if(!InDungeonBounds({x,y})||dPiece[x][y]==0)continue;
+        const auto &texture=GetTexture(dPiece[x][y]);
+        const double dx=x+.5-root.x,dy=y+.5-root.y;
+        const int left=int(std::lround(32*(dx-dy)))-32;
+        const int foot=int(std::lround(16*(dx+dy)));
+        // Exactly the upper-art band already owned by the generated prop.
+        // Ground floor and independent foliage stay in their native pass.
+        layers.push_back({left,foot-240,64,224,texture.iso.data(),texture.upperCoverage.data(),64});
+        if(special&&dSpecial[x][y]>0&&VegetationSpecial(unsigned(dPiece[x][y]))==unsigned(dSpecial[x][y])) {
+            const int frame=dSpecial[x][y]-1;
+            auto [it,inserted]=specialCache.try_emplace(frame);
+            if(inserted)it->second=DecodePropSpecial(frame);
+            const auto &art=it->second;
+            if(!art.Valid())return {}; // never report a partial special input as a complete material
+            specials.push_back({left,foot-art.height+1,art.width,art.height,art.pixels.data(),art.coverage.data(),art.width});
+        }
+    }
+    // Decorations are painted after all their base contributions, exactly
+    // once, and only the already verified special association is admitted.
+    layers.insert(layers.end(),specials.begin(),specials.end());
+    return ComposePropSource(layers);
+}
+
+uint8_t OpaquePropZero()
+{
+    // Geometry's existing indexed sampler reserves zero for transparency.
+    // Preserve opaque zero as closely as possible in the active native palette.
+    const auto zero=logical_palette[0];
+    unsigned best=32;int distance=std::numeric_limits<int>::max();
+    for(unsigned i=32;i<256;++i) {
+        const auto c=logical_palette[i];
+        const int r=int(c.r)-zero.r,g=int(c.g)-zero.g,b=int(c.b)-zero.b;
+        const int d=r*r+g*g+b*b;
+        if(d<distance){distance=d;best=i;}
+    }
+    return uint8_t(best);
+}
+
+void BuildTerrainProps()
+{
+    if(ArchitectureDeletionScope())LoadArchitectureDeletions();
+    const bool deleteOrigins=ArchitectureDeletionScope()&&ArchitectureDeletionStoreReady&&!ArchitectureDeletedOrigins.empty();
+    if (leveltype == DTYPE_TOWN) {
+        static_assert(sizeof(TownPropPieces) == sizeof(dPiece));
+        static_assert(sizeof(TownPropSpecials) == sizeof(dSpecial));
+        if (TerrainPropsReady && (TownPropsDeletionApplied!=deleteOrigins
+            ||std::memcmp(TownPropPieces.data(), dPiece, sizeof(dPiece)) != 0
+            || std::memcmp(TownPropSpecials.data(), dSpecial, sizeof(dSpecial)) != 0)) {
+            TerrainProps.clear();
+            TerrainPropsReady = false;
+        }
+        if (!TerrainPropsReady) {
+            std::memcpy(TownPropPieces.data(), dPiece, sizeof(dPiece));
+            std::memcpy(TownPropSpecials.data(), dSpecial, sizeof(dSpecial));
+        }
+    }
+    if (TerrainPropsReady) return;
+    TerrainPropsReady = true;
+    TownPropsDeletionApplied=deleteOrigins;
+    TownVegetationSpecialClaimed.fill(0);
+    // Select generic props independently of the fixed native render groups.
+    // Only claim upper-art contributors after a complete volume succeeds;
+    // keep the exact old fallback grouping for every unclaimed contributor,
+    // including the independent native foliage layer.
+    PropGeneratorCounts.fill(0);
+    PropGeneratorCandidates = 0;
+    PropGeneratorRejects.fill(0);
+    const bool town=leveltype==DTYPE_TOWN;
+    const auto cellIndex=[](int x,int y){return size_t(x)*MAXDUNY+y;};
+    std::vector<PropOwnershipCell> ownership(size_t(MAXDUNX)*MAXDUNY);
+    std::vector<uint8_t> claimed(ownership.size());
+    std::map<int,bool> upperArtCache;
+    [[maybe_unused]] unsigned artCells=0,artAnchors=0,solidAnchors=0,claimedCells=0;
+    [[maybe_unused]] unsigned presentCells=0,blockerCells=0,nonSolidCells=0,stairCells=0,noArtCells=0;
+    [[maybe_unused]] unsigned objectCells=0,specialCells=0,structureRejects=0,oversizedRejects=0;
+    [[maybe_unused]] std::array<unsigned,static_cast<size_t>(PropShapeReason::Count)> shapeReasons {};
+    for(int x=0;x<MAXDUNX;++x) for(int y=0;y<MAXDUNY;++y) {
+        const Point tile{x,y};
+        const auto idx=cellIndex(x,y);
+        const bool deleted=deleteOrigins&&ArchitectureDeletedCells[idx]!=0;
+        if(deleted)claimed[idx]=1;
+        const int piece=dPiece[x][y];
+        if(piece==0)continue;
+        ++presentCells;
+        auto &cell=ownership[cellIndex(x,y)];
+        cell.solid=IsTileSolid(tile);
+        cell.special=dObject[x][y]!=0 || dSpecial[x][y]!=0 || StairTiles[x][y]!=0;
+        objectCells += dObject[x][y]!=0;
+        specialCells += dSpecial[x][y]!=0;
+        const bool blocker=TileHasAny(tile,TileProperties::BlockLight|TileProperties::BlockMissile);
+        if(!town && blocker) {++blockerCells;cell.structural=true;continue;}
+        if(!town && !cell.solid) {++nonSolidCells;continue;}
+        if(!town && StairTiles[x][y]!=0) {++stairCells;continue;}
+        const Texture &texture=GetTexture(piece);
+        if(town && cell.solid && (texture.completeWallFace[0] || texture.completeWallFace[1]))cell.structural=true;
+        // Same upper-art range as the native fallback, not floor/foliage.
+        const auto [it,inserted]=upperArtCache.try_emplace(piece,false);
+        if(inserted)it->second=std::any_of(texture.iso.begin(),texture.iso.begin()+224*64,[](uint8_t c){return c!=0;});
+        cell.contributes=it->second;
+        if(town) {
+            if(const auto *tag=FindPropIdentity(unsigned(piece))) {
+                cell.semantic=tag->family;
+                cell.token=tag->token;
+            }
+        }
+        artCells+=cell.contributes;
+        noArtCells+=!cell.contributes;
+        if(deleted) {
+            claimedCells+=cell.contributes;
+            cell.contributes=false;cell.semantic=0;
+        }
+    }
+    // One immutable generated atlas per successful volume, built once in
+    // this existing static cache. Keep explicit old material fallback if
+    // pixels are absent or a bounded level budget cannot admit a new atlas.
+    constexpr size_t PropMaterialBudget=4U*1024U*1024U;
+    size_t propMaterialBytes=0;
+    [[maybe_unused]] unsigned materialTried=0,materialBuilt=0,materialEmpty=0,materialBudget=0,
+        materialMulticolor=0,materialProjected=0,materialSurface=0,materialRejected=0;
+    [[maybe_unused]] std::array<unsigned,size_t(PropPrimitive::Count)> materialKinds{};
+    [[maybe_unused]] uint64_t materialInput=0,materialCovered=0;
+    std::map<int,PropSourceImage> propSpecialCache;
+    // Standalone licensed geometry is packed in mesh-local coordinates only.
+    // The existing active scene still chooses every anchor and owns collisions.
+    ArchitectureCatalog architectureCatalog;
+    std::shared_ptr<const ArchitectureMaterials> architectureMaterials;
+    [[maybe_unused]] unsigned archState=0,archBuildings=0,archHalls=0,archWalls=0,archRejected=0,archWallFallback=0,archCandidates=0;
+    [[maybe_unused]] size_t archTriangles=0;
+    constexpr size_t ArchitectureTriangleBudget=65000;
+    if(town) {
+        size_t bytes=0;
+        auto file=OpenAsset("architecture\\local-models.arc",bytes);
+        if(file.ok()) {
+            archState=2;
+            if(bytes>0 && bytes<=2U*1024U*1024U) {
+                std::vector<uint8_t> data(bytes);
+                if(file.read(data.data(),data.size())&&ParseArchitectureCatalog(data,architectureCatalog)) {
+                    archState=1;
+                    TownVolumePalette palette{};
+                    for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+                    architectureMaterials=MakeArchitectureMaterials(palette);
+                }
+            }
+        }
+    }
+    const auto materializeWall=[&](PropVolume &mesh) {
+        if(mesh.kind!=PropPrimitive::Linear||!architectureMaterials)return false;
+        auto model=ReplaceLinearArchitecture(architectureCatalog,mesh,architectureMaterials);
+        if(model.kind==PropPrimitive::Native||model.faces.size()>ArchitectureTriangleBudget-archTriangles){++archWallFallback;return false;}
+        archTriangles+=model.faces.size();++archWalls;
+        mesh=std::move(model);return true;
+    };
+    const auto zero=OpaquePropZero();
+    const auto materialize=[&](PropVolume &mesh,const std::vector<size_t>& indices,bool special) {
+        ++materialTried;
+        const size_t bytes=mesh.kind==PropPrimitive::Tree?96U*96U:64U*64U;
+        if(bytes>PropMaterialBudget-propMaterialBytes){++materialBudget;return;}
+        const auto source=ComposeOwnedPropMaterial(indices,mesh.center,special,propSpecialCache);
+        if(!source.Valid()){++materialEmpty;return;}
+        PropMaterialStats stats;
+        if(!GeneratePropMaterial(mesh,source,zero,&stats)){++materialRejected;return;}
+        ++materialBuilt;++materialKinds[size_t(mesh.kind)];materialMulticolor+=stats.colors>1;
+        materialProjected+=stats.projected;materialSurface+=stats.surface;
+        materialInput+=stats.sourcePixels;materialCovered+=stats.coveredPixels;
+        propMaterialBytes+=stats.bytes;
+    };
+    // Author-provided exact layout semantics take precedence over heuristic
+    // art grouping. The complete bounded catalog is optional and loaded once
+    // per level cache generation; no stock game-specific layout is bundled.
+    [[maybe_unused]] unsigned layoutState=0,layoutMatches=0,layoutBuilt=0;
+    std::vector<LayoutRecipe> catalog;
+    {
+        std::ifstream input(paths::PrefPath()+"prop-layouts-v1.txt",std::ios::binary);
+        if(input) {
+            std::string bytes(65537,'\0');
+            input.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));
+            bytes.resize(static_cast<size_t>(input.gcount()));
+            layoutState=(!input.bad()&&ParseLayoutCatalog(bytes,catalog))?1:2;
+            if(layoutState==1&&!catalog.empty()) {
+                std::vector<LayoutSceneCell> cells(ownership.size());
+                for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
+                    const auto idx=cellIndex(x,y);
+                    cells[idx]={dPiece[x][y],ownership[idx].contributes,ownership[idx].special,ownership[idx].structural};
+                }
+                const auto matches=MatchLayoutCatalog(catalog,cells,MAXDUNX,MAXDUNY,int(leveltype),int(currlevel));
+                layoutMatches=static_cast<unsigned>(matches.size());
+                for(const auto &m:matches) {
+                    const Vec2 root{m.x+.5,m.y+.5};
+                    auto volume=GenerateLayoutVolume(catalog[m.recipe],root,uint32_t(cellIndex(m.x,m.y)));
+                    if(volume.kind==PropPrimitive::Native)continue;
+                    // Authored recipes explicitly supply their own palette;
+                    // only automatically generated scenery takes this new material path.
+                    TerrainProps.push_back({root,{},0,std::move(volume)});
+                    // Commit ownership only after a complete mesh exists.
+                    for(auto idx:m.owned) {
+                        claimed[idx]=1;
+                        ownership[idx].contributes=false;
+                        ownership[idx].semantic=0;
+                        ++claimedCells;
+                    }
+                    ++layoutBuilt;
+                    ++PropGeneratorCounts[size_t(PropPrimitive::Authored)];
+                }
+            }
+        }
+    }
+    [[maybe_unused]] unsigned treesTagged=0,treesAnchors=0,treesBuilt=0,treesClaimed=0;
+    [[maybe_unused]] unsigned treesSpecials=0,treesAmbiguous=0,treesUnowned=0,treesGround=0,treesMesh=0,treesOrphan=0,treesAttached=0,treesFragments=0,treesProtected=0;
+    if(town) {
+        std::vector<VegetationCell> cells(ownership.size());
+        for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
+            const auto idx=cellIndex(x,y);
+            // Verified vegetation identity supersedes the visual wall heuristic,
+            // but never owns interactive objects, stairs or unknown special art.
+            cells[idx]={unsigned(dPiece[x][y]),unsigned(uint8_t(dSpecial[x][y])),
+                ownership[idx].solid,claimed[idx]!=0||dObject[x][y]!=0||StairTiles[x][y]!=0};
+        }
+        const auto vegetation=IdentifyVegetation(cells,MAXDUNX,MAXDUNY);
+        treesTagged=vegetation.tagged;treesAnchors=unsigned(vegetation.groups.size());
+        treesAmbiguous=vegetation.ambiguous;treesUnowned=vegetation.unowned;treesOrphan=vegetation.orphanRecovered;
+        treesAttached=vegetation.attached;treesFragments=vegetation.fragmentGroups;treesProtected=vegetation.unownedProtected;
+        for(const auto &group:vegetation.groups) {
+            if(!group.grounded){++treesGround;continue;}
+            std::array<unsigned,256> trunk{},leaves{};
+            for(auto idx:group.cells) {
+                const auto &texture=GetTexture(cells[idx].token);
+                auto &hist=cells[idx].solid?trunk:leaves;
+                for(auto it=texture.iso.begin();it!=texture.iso.begin()+224*64;++it)if(*it>=32)++hist[*it];
+            }
+            const auto peak=[](const auto &hist,unsigned fallback) {
+                const auto it=std::max_element(hist.begin()+32,hist.end());
+                return *it?unsigned(it-hist.begin()):fallback;
+            };
+            auto volume=GenerateVegetationVolume(group,peak(trunk,68),peak(leaves,peak(trunk,68)));
+            if(volume.kind==PropPrimitive::Native){++treesMesh;continue;}
+            materialize(volume,group.cells,true);
+            ++treesBuilt;++PropGeneratorCandidates;++PropGeneratorCounts[size_t(PropPrimitive::Tree)];
+            TerrainProps.push_back({volume.center,{},0,std::move(volume)});
+            for(auto idx:group.cells) {
+                claimed[idx]=1;
+                claimedCells+=ownership[idx].contributes;
+                ownership[idx].contributes=false;
+                ownership[idx].semantic=0;
+                ++treesClaimed;
+                if(cells[idx].special&&VegetationSpecial(cells[idx].token)==cells[idx].special) {
+                    TownVegetationSpecialClaimed[idx]=uint8_t(cells[idx].special);++treesSpecials;
+                }
+            }
+        }
+    }
+    // Direct input identity, before all silhouette heuristics. The original
+    // scene supplies position, flags and IDs; no fixed map placements.
+    [[maybe_unused]] unsigned identityGroups=0,identityBuilt=0,identityCells=0,identityInstances=0,identitySplit=0,identityPartial=0;
+    [[maybe_unused]] std::array<unsigned,static_cast<size_t>(IdentityReason::Count)> identityReasons {};
+    [[maybe_unused]] std::array<unsigned,static_cast<size_t>(PropPrimitive::Count)> identityFamilies {};
+    if(town) {
+        const auto known=FindPropOwnership(ownership,MAXDUNX,MAXDUNY,true);
+        identityGroups=static_cast<unsigned>(known.size());
+        for(const auto &component:known) {
+            std::array<unsigned,256> histogram{};
+            for(auto idx:component.cells) {
+                ++identityCells;
+                const int x=int(idx/MAXDUNY),y=int(idx%MAXDUNY);
+                const auto &texture=GetTexture(dPiece[x][y]);
+                for(auto it=texture.iso.begin();it!=texture.iso.begin()+224*64;++it)
+                    if(*it>=32)++histogram[*it];
+            }
+            const auto peak=std::max_element(histogram.begin()+32,histogram.end());
+            const unsigned palette=*peak?unsigned(peak-histogram.begin()):68;
+            IdentityReason reason;
+            auto volume=GenerateIdentifiedProp(component,ownership,MAXDUNY,palette,reason);
+            struct PreparedProp { PropVolume mesh;std::vector<size_t> owned; };
+            std::vector<PreparedProp> meshes;
+            if(volume.kind!=PropPrimitive::Native)meshes.push_back({std::move(volume),component.cells});
+            else if(reason==IdentityReason::Incomplete) {
+                const auto groups=PartitionPropIdentity(component,ownership,MAXDUNY);
+                if(groups.size()>1) {
+                    for(const auto &group:groups) {
+                        auto mesh=GenerateIdentifiedProp(group,ownership,MAXDUNY,palette,reason);
+                        if(mesh.kind==PropPrimitive::Native){meshes.clear();break;}
+                        meshes.push_back({std::move(mesh),group.cells});
+                    }
+                    if(!meshes.empty())++identitySplit;
+                }
+                // A clipped subset with distinct, known IDs may represent an
+                // original generic proxy of the remaining art. Do not recover
+                // ambiguous duplicate or large disconnected/merged groups.
+                if(meshes.empty()&&reason==IdentityReason::Incomplete) {
+                    auto partial=GenerateIdentifiedProp(component,ownership,MAXDUNY,palette,reason,true);
+                    if(partial.kind!=PropPrimitive::Native) {
+                        ++identityPartial;meshes.push_back({std::move(partial),component.cells});
+                    }
+                }
+            }
+            ++identityReasons[size_t(reason)];
+            if(meshes.empty())continue;
+            ++identityBuilt;
+            for(auto &prepared:meshes) {
+                auto &mesh=prepared.mesh;
+                if(!materializeWall(mesh))materialize(mesh,prepared.owned,false);
+                ++PropGeneratorCandidates;++identityInstances;
+                ++identityFamilies[size_t(mesh.kind)];
+                ++PropGeneratorCounts[size_t(mesh.kind)];
+                const auto owner=mesh.architectureModel>=0?ArchitectureOwner(prepared.owned):0;
+                TerrainProps.push_back({mesh.center,{},0,std::move(mesh),owner,owner?prepared.owned:std::vector<size_t>{}});
+            }
+            for(auto idx:component.cells) {
+                claimed[idx]=1;
+                claimedCells+=ownership[idx].contributes;
+                ownership[idx].contributes=false;
+            }
+        }
+    }
+    [[maybe_unused]] unsigned autoTried=0,autoBuilt=0,autoLong=0;
+    [[maybe_unused]] unsigned autoNoSolid=0,autoSingle=0,autoPair=0,autoMulti=0;
+    [[maybe_unused]] unsigned autoNarrow=0,autoShort=0,autoTall=0,autoWide=0;
+    [[maybe_unused]] std::array<unsigned,static_cast<size_t>(AutoPropReason::Count)> autoReasons {};
+    [[maybe_unused]] std::array<unsigned,static_cast<size_t>(PropPrimitive::Count)> autoFamilies {};
+    const auto components=FindPropOwnership(ownership,MAXDUNX,MAXDUNY);
+    for(const auto &component:components) {
+        // The entire unclaimed native art group must support a bounded
+        // structural footprint. Never stamp a source scene or claim a door,
+        // known prop or unrelated foliage. Only suppress after a complete fit.
+        if(town&&architectureMaterials&&component.structural) {
+            ++archCandidates;
+            const auto footprint=FindArchitectureFootprint(component,ownership,MAXDUNX,MAXDUNY,&claimed);
+            if(footprint.valid) {
+                const auto fit=SelectArchitectureModel(architectureCatalog,footprint.kind,footprint.width,footprint.depth,footprint.height);
+                // Use the supplied model's natural height, scaled uniformly by
+                // horizontal fit, rather than flattening every roof to the sprite.
+                if(fit.valid) {
+                    const auto &model=architectureCatalog[fit.model];
+                    const double ratio=std::min(footprint.width/(fit.rotate?model.depth:model.width),footprint.depth/(fit.rotate?model.width:model.depth));
+                    const double h=model.height*std::clamp(ratio,.65,1.35);
+                    auto mesh=InstantiateArchitecture(architectureCatalog,fit,footprint.center,footprint.width,footprint.depth,h,PropPrimitive::Authored,architectureMaterials);
+                    if(mesh.kind!=PropPrimitive::Native&&mesh.faces.size()<=ArchitectureTriangleBudget-archTriangles) {
+                        archTriangles+=mesh.faces.size();
+                        if(footprint.kind==ArchitectureKind::Hall)++archHalls;else ++archBuildings;
+                        TerrainProps.push_back({mesh.center,{},0,std::move(mesh),ArchitectureOwner(component.cells),component.cells});
+                        for(auto idx:component.cells){claimed[idx]=1;++claimedCells;}
+                        continue;
+                    }
+                }
+            }
+            ++archRejected;
+        }
+        const auto gate=EvaluatePropOwnership(component,town);
+        if(gate==PropOwnershipGate::Special) {++PropGeneratorRejects[2];continue;}
+        if(gate==PropOwnershipGate::Structural) {++structureRejects;++PropGeneratorRejects[1];continue;}
+        AutoPropLine line;
+        if(gate==PropOwnershipGate::Oversized) {
+            line=FindAutoPropLine(component,ownership,MAXDUNY);
+            if(!line.length) {
+                ++oversizedRejects;++PropGeneratorRejects[1];continue;
+            }
+        }
+        if(gate==PropOwnershipGate::NoAnchor) {++PropGeneratorRejects[0];continue;}
+        const bool visualAnchor=town && component.ArtAnchor();
+        if(visualAnchor)++artAnchors;else ++solidAnchors;
+        const int span=1+std::max(component.maxX-component.minX,component.maxY-component.minY);
+        const int width=span*64,height=256+(span-1)*32;
+        SpritePixels art{width,height,std::vector<uint8_t>(size_t(width)*height)};
+        int minX=width,minY=height,maxX=-1,maxY=-1;
+        Vec2 root{0,0};
+        unsigned roots=0;
+        for(auto idx:component.cells) {
+            const int x=int(idx/MAXDUNY),y=int(idx%MAXDUNY);
+            const int dx=x-component.minX,dy=y-component.minY;
+            if(ownership[idx].solid || visualAnchor) {root=root+Vec2{x+.5,y+.5};++roots;}
+            const Texture &texture=GetTexture(dPiece[x][y]);
+            const int ox=(span-1+dx-dy)*32,oy=(dx+dy)*16;
+            for(int py=0;py<224;++py)for(int px=0;px<64;++px) {
+                const uint8_t c=texture.iso[py*64+px];
+                if(!c)continue;
+                const int ax=ox+px,ay=oy+py;
+                art.pixels[ay*width+ax]=c;
+                minX=std::min(minX,ax);maxX=std::max(maxX,ax);
+                minY=std::min(minY,ay);maxY=std::max(maxY,ay);
+            }
+        }
+        if(!roots || maxX<0) {++PropGeneratorRejects[0];continue;}
+        root=root*(1.0/roots);
+        SpritePixels crop{maxX-minX+1,maxY-minY+1,{}};
+        crop.pixels.resize(size_t(crop.width)*crop.height);
+        for(int y=0;y<crop.height;++y)
+            std::memcpy(crop.pixels.data()+y*crop.width,art.pixels.data()+(y+minY)*width+minX,crop.width);
+        // Ground projection is relative to the actual anchor, not the center
+        // of a render block (which could shift a rooted object by half a tile).
+        const double elevation=PropAnchorElevation(root,component.minX,component.minY,maxY);
+        const bool dynamicOrSpecial=component.special;
+        const PropCandidate candidate{crop.pixels.data(),crop.width,crop.height,component.solidMask,
+            component.structural,dynamicOrSpecial,town,elevation,visualAnchor};
+        if(elevation<-.75 || elevation>.75) {++PropGeneratorRejects[3];continue;}
+        PropVolume volume;
+        PropPlan plan;
+        if(!line.length) {
+            PropShapeReason shapeReason;
+            plan=PlanProceduralProp(candidate,&shapeReason);
+            ++shapeReasons[static_cast<size_t>(shapeReason)];
+        }
+        const auto seed=uint32_t(component.cells.front());
+        if(plan.kind!=PropPrimitive::Native) {
+            ++PropGeneratorCandidates;
+            volume=GeneratePropVolume(candidate,root,seed);
+        } else {
+            ++autoTried;
+            const auto solidCount=line.length?line.length:PropPopcount(candidate.solidMask);
+            autoNoSolid+=solidCount==0;autoSingle+=solidCount==1;autoPair+=solidCount==2;autoMulti+=solidCount>2;
+            autoNarrow+=crop.width<8;autoShort+=crop.height<8;
+            autoTall+=crop.height>128;autoWide+=crop.width>(line.length?192:128);
+            AutoPropReason reason;
+            volume=GenerateAutoProp(candidate,line,root,seed,reason);
+            ++autoReasons[static_cast<size_t>(reason)];
+            if(reason==AutoPropReason::Accepted||reason==AutoPropReason::Mesh)++PropGeneratorCandidates;
+            else {++PropGeneratorRejects[4];continue;}
+            if(volume.kind!=PropPrimitive::Native) {
+                ++autoBuilt;
+                ++autoFamilies[size_t(volume.kind)];
+                autoLong+=line.length==3;
+            }
+        }
+        if(volume.kind==PropPrimitive::Native)continue;
+        if(!materializeWall(volume))materialize(volume,component.cells,false);
+        ++PropGeneratorCounts[size_t(volume.kind)];
+        for(auto idx:component.cells) {claimed[idx]=1;++claimedCells;}
+        const auto owner=volume.architectureModel>=0?ArchitectureOwner(component.cells):0;
+        TerrainProps.push_back({root,std::move(crop),elevation,std::move(volume),owner,owner?component.cells:std::vector<size_t>{}});
+    }
+    const int grouping = town ? 2 : 1;
+    for (int tx = 0; tx < MAXDUNX; tx += grouping)
+        for (int ty = 0; ty < MAXDUNY; ty += grouping) {
+            const int width = grouping * 64;
+            const int height = 256 + (grouping - 1) * 32;
+            SpritePixels art { width, height, std::vector<uint8_t>(width * height) };
+            int minX = width, minY = height, maxX = -1, maxY = -1;
+            for (int dx = 0; dx < grouping && tx + dx < MAXDUNX; ++dx)
+                for (int dy = 0; dy < grouping && ty + dy < MAXDUNY; ++dy) {
+                    const Point tile { tx + dx, ty + dy };
+                    if (dPiece[tile.x][tile.y] == 0) continue;
+                    const Texture &texture = GetTexture(dPiece[tile.x][tile.y]);
+                    const int ox = (grouping - 1 + dx - dy) * 32;
+                    const int oy = (dx + dy) * 16;
+                    const bool upperClaimed=claimed[cellIndex(tile.x,tile.y)]!=0;
+                    const bool lowObstacle = IsTileSolid(tile) && !TileHasAny(tile, TileProperties::BlockLight | TileProperties::BlockMissile) && StairTiles[tile.x][tile.y] == 0;
+                    for (int y = 0; y < 240; ++y)
+                        for (int x = 0; x < 64; ++x) {
+                            uint8_t color = !upperClaimed && (town || lowObstacle) && y < 224 ? texture.iso[y * 64 + x] : 0;
+                            if (y >= 224) color = texture.foliage[(y - 224) * 64 + x];
+                            if (color == 0) continue;
+                            const int px = ox + x, py = oy + y;
+                            art.pixels[py * width + px] = color;
+                            minX = std::min(minX, px); minY = std::min(minY, py);
+                            maxX = std::max(maxX, px); maxY = std::max(maxY, py);
+                        }
+                }
+            if (maxX < 0) continue;
+            SpritePixels cropped { maxX - minX + 1, maxY - minY + 1, {} };
+            cropped.pixels.resize(cropped.width * cropped.height);
+            for (int y = 0; y < cropped.height; ++y)
+                std::memcpy(cropped.pixels.data() + y * cropped.width, art.pixels.data() + (y + minY) * width + minX, cropped.width);
+            const double centerX = (minX + maxX + 1) * 0.5 - grouping * 32;
+            const double centerY = (grouping * 16 + 225 - maxY - 1) / 32.0;
+            ++PropGeneratorCounts[0];
+            TerrainProps.push_back({{tx+grouping*.5+centerX/64,ty+grouping*.5-centerX/64},std::move(cropped),centerY});
+        }
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    char generatorEvent[200];
+    if(deleteOrigins) {
+        std::snprintf(generatorEvent,sizeof(generatorEvent),"ARCH DELETE origins=%zu excludedSourceCells=%zu",
+            ArchitectureDeletedOrigins.size(),size_t(std::count(ArchitectureDeletedCells.begin(),ArchitectureDeletedCells.end(),uint8_t(1))));
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    }
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "ARCH CATALOG state=%u models=%zu candidates=%u buildings=%u halls=%u walls=%u rejected=%u wallFallback=%u triangles=%zu",
+        archState,architectureCatalog.size(),archCandidates,archBuildings,archHalls,archWalls,archRejected,archWallFallback,archTriangles);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP GENERATORS tree=%u rock=%u linear=%u native=%u candidates=%u rejected=%u post=%u block=%u",
+        PropGeneratorCounts[1],PropGeneratorCounts[2],PropGeneratorCounts[3],PropGeneratorCounts[0],
+        PropGeneratorCandidates,PropGeneratorCandidates-PropGeneratorCounts[1]-PropGeneratorCounts[2]-PropGeneratorCounts[3]-PropGeneratorCounts[4]-PropGeneratorCounts[5],
+        PropGeneratorCounts[4],PropGeneratorCounts[5]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP REJECTS noAnchor=%u connected=%u special=%u elevation=%u shape=%u",
+        PropGeneratorRejects[0],PropGeneratorRejects[1],PropGeneratorRejects[2],PropGeneratorRejects[3],PropGeneratorRejects[4]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP OWNERSHIP artCells=%u components=%zu solidRoots=%u visualRoots=%u claimedCells=%u",
+        artCells,components.size(),solidAnchors,artAnchors,claimedCells);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP PREFILTER present=%u blocker=%u nonSolid=%u stairs=%u noUpperArt=%u art=%u",
+        presentCells,blockerCells,nonSolidCells,stairCells,noArtCells,artCells);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP GATES structural=%u oversized=%u objectCells=%u specialCells=%u",
+        structureRejects,oversizedRejects,objectCells,specialCells);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP SHAPE accepted=%u bounds=%u grounding=%u ownership=%u sparse=%u unsupported=%u",
+        shapeReasons[0],shapeReasons[1],shapeReasons[2],shapeReasons[3],shapeReasons[4],shapeReasons[5]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP AUTO tried=%u built=%u long=%u owner=%u bounds=%u ground=%u sparse=%u profile=%u material=%u mesh=%u",
+        autoTried,autoBuilt,autoLong,autoReasons[1],autoReasons[2],autoReasons[3],autoReasons[4],autoReasons[5],autoReasons[6],autoReasons[7]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP AUTO INPUT noSolid=%u single=%u pair=%u multi=%u narrow=%u short=%u tall=%u wide=%u",
+        autoNoSolid,autoSingle,autoPair,autoMulti,autoNarrow,autoShort,autoTall,autoWide);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP AUTO BUILT rock=%u linear=%u post=%u block=%u",
+        autoFamilies[size_t(PropPrimitive::Rock)],autoFamilies[size_t(PropPrimitive::Linear)],
+        autoFamilies[size_t(PropPrimitive::Post)],autoFamilies[size_t(PropPrimitive::Block)]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP IDENTITY groups=%u cells=%u built=%u incomplete=%u protected=%u mesh=%u rock=%u marker=%u barrier=%u",
+        identityGroups,identityCells,identityBuilt,identityReasons[1],identityReasons[2],identityReasons[3],
+        identityFamilies[size_t(PropPrimitive::Rock)],identityFamilies[size_t(PropPrimitive::Block)],identityFamilies[size_t(PropPrimitive::Linear)]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP SPLIT groups=%u instances=%u recovered=%u partial=%u",identityBuilt,identityInstances,identitySplit,identityPartial);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP VEGETATION anchors=%u built=%u tagged=%u claimed=%u specials=%u ambiguous=%u unowned=%u ground=%u mesh=%u orphan=%u",
+        treesAnchors,treesBuilt,treesTagged,treesClaimed,treesSpecials,treesAmbiguous,treesUnowned,treesGround,treesMesh,treesOrphan);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP VEGETATION REMAINDER attached=%u fragments=%u protected=%u eligibleUnowned=%u",
+        treesAttached,treesFragments,treesProtected,treesUnowned-treesProtected);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP MATERIAL tried=%u built=%u multicolor=%u empty=%u rejected=%u budget=%u bytes=%zu front=%u surface=%u",
+        materialTried,materialBuilt,materialMulticolor,materialEmpty,materialRejected,materialBudget,propMaterialBytes,materialProjected,materialSurface);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP MATERIAL KINDS tree=%u rock=%u linear=%u post=%u block=%u",
+        materialKinds[size_t(PropPrimitive::Tree)],materialKinds[size_t(PropPrimitive::Rock)],
+        materialKinds[size_t(PropPrimitive::Linear)],materialKinds[size_t(PropPrimitive::Post)],
+        materialKinds[size_t(PropPrimitive::Block)]);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP MATERIAL INPUT pixels=%llu covered=%llu",
+        static_cast<unsigned long long>(materialInput),static_cast<unsigned long long>(materialCovered));
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),
+        "PROP LAYOUTS state=%u recipes=%zu matches=%u built=%u failed=%u",
+        layoutState,catalog.size(),layoutMatches,layoutBuilt,layoutMatches-layoutBuilt);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+#endif
+    ActiveArchitectureCatalog=std::move(architectureCatalog);
+    ActiveArchitectureMaterials=std::move(architectureMaterials);
+    if(town&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+        LoadArchitectureEdits();
+        if(!ArchitectureEdits.empty()) {
+            ArchitectureEditedMeshes.clear();
+            BuildArchitectureEditMeshes(ArchitectureEdits,ArchitectureEditedMeshes);
+        }
+    }
+
+}
+
+void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
+{
+    BuildTerrainProps();
+    const bool editing=leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
+        &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
+    const auto drawMesh=[&](const PropVolume &mesh) {
+        const auto p=Project(Camera,Yaw,mesh.center,out.w());
+        if(!mesh.Visible(p,PlaneScale,FarPlane))return;
+        const SoftwareMeshView view{Camera,Yaw,EyeHeight,horizon,focal,height};
+        const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
+        for(const auto &face:mesh.faces) {
+            const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,light)};
+            SubmitSceneTriangle(out,depths,view,triangle);
+        }
+    };
+    if(!ArchitectureBlankActive())for (const StaticProp &prop : TerrainProps) {
+        if(prop.procedural.kind!=PropPrimitive::Native) {
+            if(editing&&ArchitectureOverrideIndex(prop.architectureOwner))continue;
+            drawMesh(prop.procedural);
+            // Never render the fallback billboard on top of a valid volume.
+            continue;
+        }
+        const auto projection = Project(Camera, Yaw, prop.position, out.w());
+        if (projection.depth < 0.1 || projection.depth > FarPlane || std::abs(projection.lateral) > projection.depth * PlaneScale + 5) continue;
+		const double scale = focal / (32 * projection.depth);
+		const int w = std::max(1, static_cast<int>(prop.art.width * scale));
+		const int h = std::max(1, static_cast<int>(prop.art.height * scale));
+		const int left = static_cast<int>(projection.screenX) - w / 2;
+		const int bottom = static_cast<int>(horizon + focal * (EyeHeight - prop.elevation) / projection.depth);
+		const int top = bottom - h;
+		const int light = LightAt(Tile(prop.position.x), Tile(prop.position.y), projection.depth);
+        RecordScene("prop", [&](SceneFrame &scene){
+            scene.AddBillboard({prop.position,prop.elevation,prop.art.width/32.0,prop.art.height/32.0,0,
+                scene.materials.Intern(prop.art.pixels.data(),prop.art.width,prop.art.height,true),NoMaterial,
+                light,left,top,w,h,{SceneEntityKind::Scenery,uintptr_t(&prop-TerrainProps.data())}});
+        });
+        if(CollectOnly)continue;
+		for (int y = std::max(0, top); y < std::min(height, bottom); ++y)
+			for (int x = std::max(0, left); x < std::min(out.w(), left + w); ++x) {
+				if (projection.depth > depths[y * out.w() + x] + 0.02) continue;
+				const int sx = std::clamp((x - left) * prop.art.width / w, 0, prop.art.width - 1);
+				const int sy = std::clamp((y - top) * prop.art.height / h, 0, prop.art.height - 1);
+				const uint8_t color = prop.art.pixels[sy * prop.art.width + sx];
+				if (color == 0) continue;
+				out[{ x, y }] = Shade(color, light);
+				depths[y * out.w() + x] = static_cast<float>(projection.depth);
+			}
+	}
+    if(editing)for(size_t i=0;i<ArchitectureEdits.size();++i)
+        if(ArchitectureEditVisible(ArchitectureEdits[i],ArchitectureBlankActive())&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))drawMesh(ArchitectureEditedMeshes[i]);
+
+}
+
+void DrawStairways(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
+{
+	for (const Stairway &stairs : Stairways) {
+		const Vec2 center { (stairs.minX + stairs.maxX) * 0.5, (stairs.minY + stairs.maxY) * 0.5 };
+		const double depth = Project(Camera, Yaw, center, out.w()).depth;
+		if (depth < -5 || depth > FarPlane + 5) continue;
+		const double low = stairs.alongY ? stairs.minY : stairs.minX;
+		const double high = stairs.alongY ? stairs.maxY : stairs.maxX;
+		const double sideLow = stairs.alongY ? stairs.minX : stairs.minY;
+		const double sideHigh = stairs.alongY ? stairs.maxX : stairs.maxY;
+		const auto vertex = [&](double along, double side, double z) -> MeshVertex {
+			return { stairs.alongY ? Vec2 { side, along } : Vec2 { along, side }, z, side, along };
+		};
+		const int light = LightAt(Tile(center.x), Tile(center.y), std::max(0.0, depth));
+		constexpr int Steps = 12;
+		if (stairs.spiral) {
+			const double entrance = stairs.alongY ? (stairs.reverse ? Pi / 2 : -Pi / 2) : (stairs.reverse ? 0 : Pi);
+			const auto polar = [&](double angle, double radius, double z, double u, double v) -> MeshVertex {
+				return { center + Vec2 { std::cos(angle) * radius, std::sin(angle) * radius }, z, u, v };
+			};
+			constexpr int Sides = 24;
+			for (int side = 0; side < Sides; ++side) {
+				const double a = entrance - Pi + side * 2 * Pi / Sides;
+				const double b = a + 2 * Pi / Sides;
+				const double bottom = std::abs((a + b) * 0.5 - entrance) < 0.55 ? 2.1 : 0;
+				DrawMeshQuad(out, depths, { polar(a, 0.48, bottom, side / 8.0, 1 - bottom / RoomHeight), polar(b, 0.48, bottom, (side + 1) / 8.0, 1 - bottom / RoomHeight), polar(b, 0.48, RoomHeight, (side + 1) / 8.0, 0), polar(a, 0.48, RoomHeight, side / 8.0, 0) }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, light);
+				// A narrow central newel supports the visible spiral treads.
+				DrawMeshQuad(out, depths, { polar(a, 0.09, 0, side / 8.0, 1), polar(b, 0.09, 0, (side + 1) / 8.0, 1), polar(b, 0.09, 2.4, (side + 1) / 8.0, 0), polar(a, 0.09, 2.4, side / 8.0, 0) }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, light + 1);
+			}
+			for (int step = 0; step < Steps; ++step) {
+				const double a = entrance - 0.5 + step * 2 * Pi / Steps;
+				const double b = a + 2 * Pi / Steps;
+				const double z = (step + 1) * 2.4 / Steps;
+				DrawMeshQuad(out, depths, { polar(a, 0.09, z, 0, 0), polar(a, 0.46, z, 1, 0), polar(b, 0.46, z, 1, 1), polar(b, 0.09, z, 0, 1) }, GetTexture(FloorPiece).floor.data(), 64, 64, horizon, focal, height, light);
+				DrawMeshQuad(out, depths, { polar(a, 0.09, z - 0.2, 0, 1), polar(a, 0.46, z - 0.2, 1, 1), polar(a, 0.46, z, 1, 0), polar(a, 0.09, z, 0, 0) }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, light + 1);
+			}
+			continue;
+		}
+		for (int step = 0; step < Steps; ++step) {
+			const double a = stairs.reverse ? high - (high - low) * step / Steps : low + (high - low) * step / Steps;
+			const double b = stairs.reverse ? high - (high - low) * (step + 1) / Steps : low + (high - low) * (step + 1) / Steps;
+			const double z0 = (stairs.up ? 2.4 : -1.8) * step / Steps;
+			const double z1 = (stairs.up ? 2.4 : -1.8) * (step + 1) / Steps;
+			DrawMeshQuad(out, depths, { vertex(a, sideLow, z1), vertex(a, sideHigh, z1), vertex(b, sideHigh, z1), vertex(b, sideLow, z1) }, GetTexture(FloorPiece).floor.data(), 64, 64, horizon, focal, height, light);
+			auto r0 = vertex(a, sideLow, z0); r0.u = 0; r0.v = 1 - z0 / RoomHeight;
+			auto r1 = vertex(a, sideHigh, z0); r1.u = sideHigh - sideLow; r1.v = r0.v;
+			auto r2 = vertex(a, sideHigh, z1); r2.u = sideHigh - sideLow; r2.v = 1 - z1 / RoomHeight;
+			auto r3 = vertex(a, sideLow, z1); r3.u = 0; r3.v = r2.v;
+			DrawMeshQuad(out, depths, { r0, r1, r2, r3 }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, std::min(light + 1, 14));
+			for (const double side : { sideLow, sideHigh }) {
+				auto s0 = vertex(a, side, 0); s0.u = a; s0.v = 1;
+				auto s1 = vertex(b, side, 0); s1.u = b; s1.v = 1;
+				auto s2 = vertex(b, side, z1); s2.u = b; s2.v = 1 - z1 / RoomHeight;
+				auto s3 = vertex(a, side, z1); s3.u = a; s3.v = s2.v;
+				DrawMeshQuad(out, depths, { s0, s1, s2, s3 }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, std::min(light + 1, 14));
+			}
+		}
+		if (stairs.up)
+			for (const Point rail : StairRails) {
+				if (rail.x < stairs.minX - 1 || rail.x > stairs.maxX || rail.y < stairs.minY - 1 || rail.y > stairs.maxY) continue;
+				const double coordinate = stairs.alongY ? rail.y + 0.5 : rail.x + 0.5;
+				const double progress = std::clamp((stairs.reverse ? high - coordinate : coordinate - low) / std::max(1.0, high - low), 0.0, 1.0);
+				const double z = 0.65 + progress * 2.0;
+				for (int face = 0; face < 4; ++face) {
+					const double x0 = rail.x + (face == 1 ? 1 : 0);
+					const double y0 = rail.y + (face == 3 ? 1 : 0);
+					const Vec2 a { x0, y0 };
+					const Vec2 b = face < 2 ? Vec2 { x0, y0 + 1 } : Vec2 { x0 + 1, y0 };
+					DrawMeshQuad(out, depths, { MeshVertex { a, 0, 0, 1 }, MeshVertex { b, 0, 1, 1 }, MeshVertex { b, z, 1, 1 - z / RoomHeight }, MeshVertex { a, z, 0, 1 - z / RoomHeight } }, PlainWallMaterial.data(), 64, 128, horizon, focal, height, light);
+				}
+				DrawMeshQuad(out, depths, { MeshVertex { { static_cast<double>(rail.x), static_cast<double>(rail.y) }, z, 0, 0 }, MeshVertex { { rail.x + 1.0, static_cast<double>(rail.y) }, z, 1, 0 }, MeshVertex { { rail.x + 1.0, rail.y + 1.0 }, z, 1, 1 }, MeshVertex { { static_cast<double>(rail.x), rail.y + 1.0 }, z, 0, 1 } }, GetTexture(FloorPiece).floor.data(), 64, 64, horizon, focal, height, light);
+			}
+	}
+}
+
+int ResolveFloorArt(int x,int y)
+{
+    int piece=FloorPiece;
+    if(InDungeonBounds({x,y}) && dPiece[x][y]!=0 && !TileHasAny({x,y},TileProperties::BlockMissile)
+        && (!IsTileSolid({x,y}) || (leveltype!=DTYPE_TOWN && !TileHasAny({x,y},TileProperties::BlockLight))))
+        piece=dPiece[x][y];
+    return piece;
+}
+bool HasFloorHole(int x,int y)
+{
+    return InDungeonBounds({x,y})&&StairTiles[x][y]<0;
+}
+int ResolveWallPiece(int x,int y)
+{
+    return InDungeonBounds({x,y})&&dPiece[x][y]!=0?dPiece[x][y]:WallPiece;
+}
+bool UseNativeWall(const Texture &texture,int face)
+{
+    return leveltype==DTYPE_HELL||texture.completeWallFace[face];
+}
+
+const Texture *FindCachedTexture(int piece)
+{
+    if(piece<=0||piece>=MAXTILES)piece=FloorPiece;
+    if(piece<=0||piece>=MAXTILES)return nullptr;
+    return TileTextureLookup[piece];
+}
+
+// The native loader re-encodes CEL frames into a trusted offset table.
+// Validate the actual requested piece's frame IDs, offsets and decoder
+// consumption before extending the cache beyond CPU-visible geometry.
+// Do not decode arbitrary unused piece IDs or hide malformed assets.
+bool CapturePieceReadable(int piece)
+{
+    if (piece <= 0 || piece >= MAXTILES || !pDungeonCels
+        || MicroTileLen > sizeof(DPieceMicros[piece].mt) / sizeof(LevelCelBlock))
+        return false;
+    const auto *table = reinterpret_cast<const uint32_t *>(pDungeonCels.get());
+    const uint32_t count = Swap32LE(table[0]);
+    if (count == 0 || count > 4095) return false;
+    const uint32_t first = Swap32LE(table[1]);
+    const uint32_t end = Swap32LE(table[count + 1]);
+    if (first < (count + 2) * sizeof(uint32_t) || end < first) return false;
+    bool hasFrame = false;
+    for (int i = 0; i < static_cast<int>(MicroTileLen); ++i) {
+        const auto block = DPieceMicros[piece].mt[i];
+        if (!block.hasValue()) continue;
+        hasFrame = true;
+        const uint32_t frame = block.frame();
+        if (frame == 0 || frame > count) return false;
+        const uint32_t begin = Swap32LE(table[frame]);
+        const uint32_t limit = Swap32LE(table[frame + 1]);
+        if (begin < first || limit > end || limit < begin) return false;
+        const TileType type = block.type();
+        if (static_cast<unsigned>(type) > static_cast<unsigned>(TileType::RightTrapezoid))
+            return false;
+        const bool floorBlock = i < 2 && !HasAnyOf(SOLData[piece],
+            TileProperties::Solid | TileProperties::BlockMissile);
+        std::size_t prefix = 0;
+        int rows = 0;
+        if (floorBlock) {
+            prefix = ReencodedTriangleFrameSize;
+            if (type == TileType::TransparentSquare) rows = 16;
+        } else {
+            switch (type) {
+            case TileType::Square: prefix = 32 * 32; break;
+            case TileType::TransparentSquare: rows = 32; break;
+            case TileType::LeftTriangle:
+            case TileType::RightTriangle: prefix = ReencodedTriangleFrameSize; break;
+            case TileType::LeftTrapezoid:
+            case TileType::RightTrapezoid: prefix = ReencodedTrapezoidFrameSize; break;
+            }
+        }
+        const auto *bytes = reinterpret_cast<const uint8_t *>(pDungeonCels.get()) + begin;
+        if (!CaptureFrameReadable(bytes, limit - begin, prefix, rows)) return false;
+    }
+    return hasFrame;
+}
+
+const Texture *EnsureCaptureTexture(int piece)
+{
+    if (piece <= 0 || piece >= MAXTILES) piece = FloorPiece;
+    if (const auto *cached = FindCachedTexture(piece)) return cached;
+    if (!CapturePieceReadable(piece)) return nullptr;
+    return &GetTexture(piece);
+}
+
+const Texture *ResolveArchitecture(Point tile,bool allowDecode=true,bool *missing=nullptr)
+{
+	if (leveltype == DTYPE_TOWN || !InDungeonBounds(tile) || IsTileSolid(tile) || dPiece[tile.x][tile.y] == 0)
+		return nullptr;
+	const Object *door = FindObjectAtPosition(tile);
+	if (door != nullptr && door->_oDoorFlag) return nullptr; // Native door sprite owns this opening.
+	if (StairTiles[tile.x][tile.y] != 0) return nullptr;
+	const int special = dSpecial[tile.x][tile.y] - 1;
+	const Texture *architecture = nullptr;
+	if (pSpecialCels && special >= 0 && special < static_cast<int>(pSpecialCels->numSprites())) {
+        if(!allowDecode) {
+            const auto entry=ArchTextures.find(special);
+            if(entry==ArchTextures.end()) {
+                if(missing)*missing=true;
+                return nullptr;
+            }
+            return &entry->second;
+        }
+		auto [entry, inserted] = ArchTextures.try_emplace(special);
+		Texture &arch = entry->second;
+		if (inserted) {
+			const SpritePixels &pixels = DecodeSprite((*pSpecialCels)[special]);
+			for (int face = 0; face < 2; ++face) {
+				for (int y = 0; y < 128; ++y)
+					for (int x = 0; x < 64; ++x) {
+						const int localX = x / 2;
+						const int ground = face == 0 ? 240 - localX / 2 : 225 + localX / 2;
+						const int sy = ground - (127 - y) * WallArtHeight / 128 - (256 - pixels.height);
+						const int sx = face * 32 + localX;
+						if (sy >= 0 && sy < pixels.height && sx < pixels.width)
+							arch.wall[face][y * 64 + x] = pixels.pixels[sy * pixels.width + sx];
+					}
+				arch.wallCoverage[face] = static_cast<double>(std::count_if(arch.wall[face].begin(), arch.wall[face].end(), [](uint8_t color) { return color != 0; })) / arch.wall[face].size();
+				arch.panelThickness[face] = PanelThickness(arch.wall[face]);
+		arch.panelBounds[face] = FindPanelBounds(arch.wall[face]);
+			}
+		}
+		architecture = &arch;
+	} else if (TileHasAny(tile, TileProperties::BlockMissile | TileProperties::TransparentLeft | TileProperties::TransparentRight)) {
+        const auto *texture=allowDecode?&GetTexture(dPiece[tile.x][tile.y]):FindCachedTexture(dPiece[tile.x][tile.y]);
+        if(!texture) {
+            if(missing)*missing=true;
+        } else if(texture->hasUpperArt)architecture=texture;
+	}
+	return architecture;
+}
+
+// Resolve the same architecture as the CPU, including cells outside its
+// visible rays. Special CLX frames come from the already loaded native list.
+const Texture *EnsureCaptureArchitecture(Point tile, bool &missing)
+{
+    missing = false;
+    const auto *cached = ResolveArchitecture(tile, false, &missing);
+    if (!missing) return cached;
+    const int special = dSpecial[tile.x][tile.y] - 1;
+    if (pSpecialCels && special >= 0 && special < static_cast<int>(pSpecialCels->numSprites())) {
+        const auto sprite = (*pSpecialCels)[special];
+        if (sprite.width() <= 0 || sprite.height() <= 0
+            || sprite.width() > 8192 || sprite.height() > 8192)
+            return nullptr;
+        const auto *decoded = ResolveArchitecture(tile, true);
+        missing = decoded == nullptr;
+        return decoded;
+    }
+    if (!EnsureCaptureTexture(dPiece[tile.x][tile.y])) return nullptr;
+    missing = false;
+    return ResolveArchitecture(tile, false, &missing);
+}
+
+void DrawArchitectureColumn(const Surface &out, std::vector<float> &depths, int column, Vec2 ray, Point tile, double horizon, double focal, int height)
+{
+    const Texture *architecture=ResolveArchitecture(tile);
+    if(architecture==nullptr)return;
+	const Texture &texture = *architecture;
+	for (int face = 0; face < 2; ++face) {
+		if (texture.wallCoverage[face] < 0.01)
+			continue;
+		PanelInterval span;
+		if (!IntersectPanel(Camera, ray, tile.x, tile.y, face, texture.panelThickness[face], span))
+			continue;
+		const double along = face == 0 ? Camera.y - tile.y : Camera.x - tile.x;
+		const double alongRay = face == 0 ? ray.y : ray.x;
+		const auto &bounds = texture.panelBounds[face];
+		if (bounds.x0 >= bounds.x1 || bounds.y0 >= bounds.y1)
+			continue;
+		const double upper = RoomHeight * (1.0 - bounds.y0 / 128.0);
+		const double lower = RoomHeight * (1.0 - bounds.y1 / 128.0);
+		const double topNear = horizon + (EyeHeight - upper) * focal / span.nearDepth;
+		const double topFar = horizon + (EyeHeight - upper) * focal / span.farDepth;
+		const double bottomNear = horizon + (EyeHeight - lower) * focal / span.nearDepth;
+		const double bottomFar = horizon + (EyeHeight - lower) * focal / span.farDepth;
+		const int top = std::max(0, static_cast<int>(std::floor(std::min(topNear, topFar))));
+		const int bottom = std::min(height, static_cast<int>(std::ceil(std::max(bottomNear, bottomFar))));
+		const int light = LightAt(tile.x, tile.y, span.nearDepth, face != 0);
+		for (int y = top; y < bottom; ++y) {
+			float &depth = depths[y * out.w() + column];
+			if (span.nearDepth > depth) continue;
+			PanelInterval visible = span;
+			visible.farDepth = std::min(visible.farDepth, static_cast<double>(depth));
+			const auto sample = TracePanel(texture.wall[face], texture.panelBounds[face], visible, along, alongRay, face == 0,
+			    EyeHeight, (horizon - (y + 0.5)) / focal, RoomHeight);
+			if (sample.color == 0) continue;
+			out[{ column, y }] = Shade(sample.color, light);
+			depth = static_cast<float>(sample.depth);
+		}
+	}
+}
+
+void BeginSceneCapture(int width,int height,double focal,double horizon)
+{
+    if(!CaptureEveryFrame&&!CaptureNextFrame)return;
+    CaptureNextFrame=false;
+    CaptureFailed=false;
+    try {
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        if (LiveGpuCapture && LastScene && LastScene->liveCapture && LastScene.use_count() == 1
+            && LastScene->materials.OwnedBytes() < 32U * 1024U * 1024U) {
+            CapturingScene = std::const_pointer_cast<SceneFrame>(std::move(LastScene));
+            LastScene.reset();
+            CapturingScene->BeginLiveFrame();
+        }
+#endif
+        if (!CapturingScene)
+            CapturingScene = std::make_shared<SceneFrame>();
+        auto &scene=*CapturingScene;
+        scene.sequence=++SceneSequence;
+        if (scene.materialGeneration == 0) scene.materialGeneration = scene.sequence;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        scene.liveCapture = LiveGpuCapture;
+#endif
+        scene.view={Camera,Yaw,Pitch,EyeHeight,RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height};
+        scene.town=leveltype==DTYPE_TOWN;
+        scene.skyColor=scene.town?PAL16_BLUE+15:0;
+        for(size_t n=0;n<scene.palette.size();++n) {
+            const auto &c=system_palette[n];
+            scene.palette[n]={c.r,c.g,c.b};
+        }
+        scene.lighting.resize(NumLightingLevels);
+        for(size_t l=0;l<scene.lighting.size();++l)
+            for(size_t c=0;c<256;++c)scene.lighting[l][c]=Shade(static_cast<uint8_t>(c),static_cast<int>(l));
+    } catch(const std::exception &error) {
+        AbortSceneCapture("setup", error.what());
+    } catch(...) {
+        AbortSceneCapture("setup", "unknown error");
+    }
+}
+
+uint64_t TerrainCaptureStamp(int x, int y)
+{
+    if(ArchitectureBlankActive())return (uint64_t(1)<<63)|uint64_t(uint16_t(ResolveFloorArt(x,y)));
+    if (!InDungeonBounds({ x, y }))
+        return 0;
+    const auto *object = dObject[x][y] != 0 ? FindObjectAtPosition({ x, y }) : nullptr;
+    return uint64_t(uint16_t(dPiece[x][y]))
+        | (uint64_t(uint8_t(dSpecial[x][y])) << 16)
+        | (uint64_t(uint8_t(StairTiles[x][y])) << 24)
+        | (uint64_t(object != nullptr && object->_oDoorFlag) << 33);
+}
+
+void FinishSceneCapture()
+{
+    // CPU visibility is not the scene's coverage boundary. Fill cache
+    // misses for the actual referenced level materials, validating new CEL
+    // reads first. Keep missing/invalid counters honest on rejection.
+    RecordScene("terrain", [](SceneFrame &scene){
+        const int range = static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
+        const int centerX = Tile(Camera.x), centerY = Tile(Camera.y);
+        if (scene.liveCapture && scene.Complete() && scene.terrainRevision != 0
+            && centerX - range >= scene.x0 && centerX + range < scene.x1
+            && centerY - range >= scene.y0 && centerY + range < scene.y1
+            && scene.terrainStamp.size() == scene.cells.size()) {
+            size_t i = 0;
+            bool unchanged = true;
+            for (int x = scene.x0; unchanged && x < scene.x1; ++x)
+                for (int y = scene.y0; unchanged && y < scene.y1; ++y)
+                    unchanged = scene.terrainStamp[i++] == TerrainCaptureStamp(x, y);
+            if (unchanged) {
+                bool lightChanged = false;
+                for (auto &cell : scene.cells) {
+                    if (!InDungeonBounds({ cell.x, cell.y })) continue;
+                    const int light = dLight[cell.x][cell.y];
+                    lightChanged |= cell.nativeLight != light;
+                    cell.nativeLight = light;
+                }
+                if (lightChanged) scene.lightRevision = scene.sequence;
+                for (auto &panel : scene.panels)
+                    panel.nativeLight = dLight[panel.x][panel.y];
+                scene.terrainRetained = true;
+                return;
+            }
+        }
+
+        scene.cells.clear();
+        scene.panels.clear();
+        scene.terrainStamp.clear();
+        scene.missingTerrainMaterials = scene.missingPanelMaterials = scene.invalidTiles = 0;
+        const bool blank=ArchitectureBlankActive();
+        const auto *fallback=EnsureCaptureTexture(FloorPiece);
+        if(!fallback)throw std::runtime_error("Scene floor material unavailable");
+        scene.floorFallback=scene.materials.Intern(fallback->floor.data(),64,64,true);
+        scene.ceiling=scene.materials.Intern(CeilingMaterial.data(),64,64,true);
+        scene.wallFallback=scene.materials.Intern(PlainWallMaterial.data(),64,128,true);
+        const int paddedRange = range + (scene.liveCapture ? 4 : 0);
+        scene.x0 = centerX - paddedRange; scene.x1 = centerX + paddedRange + 1;
+        scene.y0 = centerY - paddedRange; scene.y1 = centerY + paddedRange + 1;
+        scene.cells.reserve(size_t(scene.x1-scene.x0)*(scene.y1-scene.y0));
+        for(int x=scene.x0;x<scene.x1;++x)for(int y=scene.y0;y<scene.y1;++y) {
+            if (scene.liveCapture) scene.terrainStamp.push_back(TerrainCaptureStamp(x, y));
+            const bool inside=InDungeonBounds({x,y});
+            const int piece=inside?dPiece[x][y]:0;
+            const int native=inside?static_cast<int>(dLight[x][y]):-1;
+            const bool invalid=piece>=MAXTILES;
+            SceneCell c{x,y,scene.floorFallback,{scene.wallFallback,scene.wallFallback},native,
+                !scene.town&&(!inside||invalid),false};
+
+            if(invalid) {
+                ++scene.invalidTiles;
+                scene.cells.push_back(c);
+                continue;
+            }
+            if(inside&&!blank) {
+                c.solidWall=VisualWallAt(x,y);
+                c.floorHole=HasFloorHole(x,y);
+            }
+            if(const auto *texture=EnsureCaptureTexture(ResolveFloorArt(x,y)))
+                c.floor=scene.materials.Intern(texture->floor.data(),64,64,true);
+            else ++scene.missingTerrainMaterials;
+            if(blank){c.solidWall=false;c.floorHole=false;scene.cells.push_back(c);continue;}
+            if(c.solidWall) {
+                if(const auto *texture=EnsureCaptureTexture(ResolveWallPiece(x,y))) {
+                    for(int face=0;face<2;++face)
+                        if(UseNativeWall(*texture,face))c.walls[face]=scene.materials.Intern(texture->wall[face].data(),64,128,true);
+                } else ++scene.missingTerrainMaterials;
+            }
+            scene.cells.push_back(c);
+            bool missing=false;
+            if(const auto *arch=EnsureCaptureArchitecture({x,y},missing)) {
+                for(int face=0;face<2;++face) {
+                    const auto &bounds=arch->panelBounds[face];
+                    if(arch->wallCoverage[face]<.01||bounds.x0>=bounds.x1||bounds.y0>=bounds.y1)continue;
+                    scene.panels.push_back({x,y,face,arch->panelThickness[face],bounds,
+                        scene.materials.Intern(arch->wall[face].data(),64,128,true),native});
+                }
+            }
+            if(missing)++scene.missingPanelMaterials;
+        }
+        scene.terrainRevision = scene.lightRevision = scene.sequence;
+        if (!scene.liveCapture) scene.materials.Seal();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        if(!LiveGpuCapture)
+#endif
+        Log("Core2 capture {}: materials={} triangles={} sprites={} cells={} panels={} missing terrain={} panels={} invalid={}",
+            scene.sequence,scene.materials.Images().size(),scene.triangles.size(),scene.billboards.size(),scene.cells.size(),
+            scene.panels.size(),scene.missingTerrainMaterials,scene.missingPanelMaterials,scene.invalidTiles);
+    });
+    if(CapturingScene)LastScene=std::move(CapturingScene);
+}
+
+void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<float> &depths, double horizon, double focal)
+{
+	const Projection p = Project(Camera, Yaw, billboard.position, out.w());
+	if (p.depth < 0.08 || p.depth > FarPlane)
+		return;
+	const double scale = focal * billboard.scale / (96 * p.depth);
+	const int width = std::max(1, static_cast<int>(billboard.sprite.width() * scale));
+	const int height = std::max(1, static_cast<int>(billboard.sprite.height() * scale));
+	const SpritePixels &pixels = DecodeSprite(billboard.sprite);
+	const int left = static_cast<int>(p.screenX) - width / 2;
+	// Native object/item frames can retain empty rows below the artwork.
+	// Ground props by their visible base, rather than floating the art above
+	// the floor. Actors, hanging scenery and airborne effects keep their anchors.
+	const int bottom = static_cast<int>(horizon + focal * (EyeHeight - billboard.elevation) / p.depth + (billboard.floorContact ? pixels.bottomPadding * scale : 0));
+	const int top = bottom - height;
+	if (left >= out.w() || left + width <= 0 || top >= out.h() || bottom < 0)
+		return;
+    RecordScene("sprite", [&](SceneFrame &scene){
+        const double worldScale=billboard.scale/96.0;
+        scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
+            billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
+            scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
+            billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+            billboard.light,left,top,width,height,billboard.entity});
+    });
+    if(CollectOnly)return;
+	for (int x = std::max(0, left); x < std::min(out.w(), left + width); ++x) {
+		const int sx = std::clamp((x - left) * pixels.width / width, 0, pixels.width - 1);
+		for (int y = std::max(0, top); y < std::min(out.h(), bottom); ++y) {
+			if (p.depth > depths[y * out.w() + x] + 0.02)
+				continue;
+			const int sy = std::clamp((y - top) * pixels.height / height, 0, pixels.height - 1);
+			uint8_t color = pixels.pixels[sy * pixels.width + sx];
+			if (color == 0)
+				continue;
+			if (billboard.translation != nullptr)
+				color = billboard.translation[color];
+			out[{ x, y }] = Shade(color, billboard.light);
+			depths[y * out.w() + x] = static_cast<float>(p.depth);
+		}
+	}
+}
+
+void AddSprite(std::vector<Billboard> &sprites, Point tile, ClxSprite sprite, double scale = 1.4, double elevation = 0, const uint8_t *trn = nullptr, bool floorContact = false, SceneEntityId entity = {})
+{
+	if (!InDungeonBounds(tile))
+		return;
+	const Vec2 position { tile.x + 0.5, tile.y + 0.5 };
+	const Projection p = Project(Camera, Yaw, position, 640);
+	if (p.depth < 0.05 || p.depth > FarPlane || std::abs(p.lateral) > p.depth * std::max(1.3, PlaneScale) + 2)
+		return;
+	sprites.push_back({ position, sprite, trn, LightAt(tile.x, tile.y, p.depth), scale, elevation, floorContact, entity });
+}
+
+void InteractWithTarget()
+{
+    if(ArchitectureBlankActive())return;
+	PickingInteraction = true;
+	FirstPersonUpdateTarget();
+	PickingInteraction = false;
+	if (leveltype == DTYPE_TOWN && pcursmonst >= 0) {
+		NetSendCmdLocParam1(true, CMD_TALKXY, Towners[pcursmonst].position, pcursmonst);
+		return;
+	}
+	PerformSecondaryAction();
+}
+
+void Attack()
+{
+    if(ArchitectureBlankActive())return;
+	FirstPersonUpdateTarget();
+	if (leveltype == DTYPE_TOWN) {
+		InteractWithTarget();
+		return;
+	}
+	if (pcurs > CURSOR_HAND && pcurs < CURSOR_FIRSTITEM) {
+		TryIconCurs();
+		NewCursor(CURSOR_HAND);
+		return;
+	}
+	if (PlayerUnderCursor != nullptr && !MyPlayer->friendlyMode) {
+		NetSendCmdParam1(true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKPID : CMD_ATTACKPID, PlayerUnderCursor->getId());
+	} else if (const int melee = FirstPersonMeleeTarget(); melee >= 0) {
+        // Standing attack: do not ask native pathfinding to close the distance.
+        NetSendCmdLoc(MyPlayerId, true, CMD_SATTACKXY, Monsters[melee].position.tile);
+	} else if (pcursmonst >= 0 && (MyPlayer->UsesRangedWeapon() || CanTalkToMonst(Monsters[pcursmonst])
+	                                || MyPlayer->position.future.WalkingDistance(Monsters[pcursmonst].position.tile) < 2)) {
+		NetSendCmdParam1(true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKID : CMD_ATTACKID, pcursmonst);
+	} else if (ObjectUnderCursor != nullptr && ObjectUnderCursor->_oBreak == 1) {
+		NetSendCmdLoc(MyPlayerId, true, CMD_OPOBJXY, ObjectUnderCursor->position);
+	} else {
+		NetSendCmdLoc(MyPlayerId, true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKXY : CMD_SATTACKXY, cursPosition);
+	}
+}
+
+void CastSpell()
+{
+    if(ArchitectureBlankActive())return;
+	FirstPersonUpdateTarget();
+	CheckPlrSpell(false, MyPlayer->_pRSpell, MyPlayer->_pRSplType);
+}
+
+// Native action integration checks are opt-in and run only on the isolated
+// developer character. Setup moves that character and grants one test spell;
+// attacks, spell casting, object use and pickups go through normal bindings.
+bool DiagnosticStandNear(Point target, int separation = 1)
+{
+	constexpr std::array<Displacement, 8> offsets { Displacement { -1, 0 }, Displacement { 0, -1 }, Displacement { 1, 0 }, Displacement { 0, 1 }, Displacement { -1, -1 }, Displacement { -1, 1 }, Displacement { 1, -1 }, Displacement { 1, 1 } };
+	for (Displacement offset : offsets) {
+		offset *= separation;
+		const Point tile = target + offset;
+		if (!InDungeonBounds(tile) || !PosOkPlayer(*MyPlayer, tile)) continue;
+		const Vec2 direction { static_cast<double>(-offset.deltaX), static_cast<double>(-offset.deltaY) };
+		const double distance = std::hypot(direction.x, direction.y);
+		const RayHit occluder = CastRay({ tile.x + 0.5, tile.y + 0.5 }, direction * (1 / distance), TargetBlocked);
+		if (!HasLineOfSight(occluder, distance, target.x, target.y, true)) continue;
+		FixPlrWalkTags(*MyPlayer);
+		ClrPlrPath(*MyPlayer);
+		MyPlayer->position.tile = tile;
+		StartStand(*MyPlayer, Direction::South);
+		if (leveltype != DTYPE_TOWN) {
+			ChangeLightXY(MyPlayer->lightId, tile);
+			ChangeVisionXY(MyPlayer->getId(), tile);
+			ProcessLightList();
+			ProcessVisionList();
+		}
+		CameraReady = true;
+		Pitch = 0;
+		UpdateCamera();
+		Yaw = std::atan2(target.y + 0.5 - Camera.y, target.x + 0.5 - Camera.x);
+		MousePosition = { GetScreenWidth() / 2, WorldHeight() / 2 };
+		return true;
+	}
+	return false;
+}
+
+void DiagnosticUseKey()
+{
+	SDL_Event input {};
+#if defined(USE_SDL3)
+	input.key.key = SDLK_e;
+#else
+	input.key.keysym.sym = SDLK_e;
+#endif
+	input.type = SDL_EVENT_KEY_DOWN;
+	FirstPersonHandleEvent(input);
+	input.type = SDL_EVENT_KEY_UP;
+	FirstPersonHandleEvent(input);
+}
+
+void DiagnosticMouseButton(uint8_t button)
+{
+	SDL_Event input {};
+	input.button.button = button;
+	input.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+	Captured = true;
+	FirstPersonHandleEvent(input);
+	input.type = SDL_EVENT_MOUSE_BUTTON_UP;
+	FirstPersonHandleEvent(input);
+}
+
+bool DiagnosticGameplayTick()
+{
+	if (MyPlayer->_pLvlChanging) return false;
+	const uint32_t now = SDL_GetTicks();
+	if (leveltype == DTYPE_TOWN) {
+		if (GameplayTownDone) return true;
+		if (GameplayStage == 0) {
+			for (const Towner &towner : Towners) {
+				if (towner._ttype != TOWN_SMITH || !DiagnosticStandNear(towner.position)) continue;
+				FirstPersonUpdateTarget();
+				Log("First person: smith interaction setup target={}, tile={},{}; modal={}, capture={}", pcursmonst, MyPlayer->position.tile.x, MyPlayer->position.tile.y, Modal(), Captured);
+				DiagnosticUseKey();
+				GameplayStage = 1;
+				GameplayTime = now;
+				return false;
+			}
+			LogError("First person: gameplay setup could not reach Griswold");
+			GameplayTownDone = true;
+			return true;
+		}
+		if (GameplayStage == 11) {
+			if (now - GameplayTime < 700) return false;
+			GameplayStage = 2;
+			GameplayTownDone = true;
+			StartStore(TalkID::None);
+			return true;
+		}
+		if (now - GameplayTime < 1500) return false;
+		if (ActiveStore == TalkID::Smith) {
+			Log("First person: E opened Griswold's native store");
+			GameplayShot = "gameplay-smith-store";
+			GameplayStage = 11;
+			GameplayTime = now;
+			return false;
+		} else LogError("First person: E did not open the native store; active={}, target={}, modal={}", static_cast<int>(ActiveStore), pcursmonst, Modal());
+		GameplayStage = 2;
+		GameplayTownDone = true;
+		StartStore(TalkID::None);
+		return true;
+	}
+	if (GameplayDungeonDone) return true;
+	if (GameplayStage == 2) {
+		FirstPersonUpdateInput();
+		const double beforeYaw = Yaw, beforePitch = Pitch;
+		const bool beforeAttack = AttackHeld, beforeVertical = VerticalLook;
+		AttackHeld = true;
+		VerticalLook = false;
+		SDL_Event motion {};
+		motion.type = SDL_EVENT_MOUSE_MOTION;
+		motion.motion.xrel = 80; motion.motion.yrel = 80;
+		const bool consumed = FirstPersonHandleEvent(motion);
+		if (consumed && Captured && std::abs(std::remainder(Yaw - beforeYaw, 2 * Pi) - 0.28) < 0.0001 && Pitch == beforePitch)
+			Log("First person: relative mouse input rotates while attack is held; horizontal mode ignores vertical drift");
+		else LogError("First person: held-attack mouse input check failed");
+		Yaw = beforeYaw; Pitch = beforePitch;
+		AttackHeld = beforeAttack; VerticalLook = beforeVertical;
+		for (int i = 0; i < ActiveObjectCount; ++i) {
+			const int id = ActiveObjects[i];
+			Object &object = Objects[id];
+			if (!object._oDoorFlag || object._oVar4 != 0 || dMonster[object.position.x][object.position.y] != 0 || !DiagnosticStandNear(object.position)) continue;
+			FirstPersonUpdateTarget();
+			if (ObjectUnderCursor != &object) continue;
+			GameplayObject = id;
+			GameplayValue = object._oVar4;
+			DiagnosticUseKey();
+			GameplayStage = 3;
+			GameplayTime = now;
+			return false;
+		}
+		LogError("First person: gameplay setup found no targetable door");
+		GameplayStage = 4;
+		return false;
+	}
+	if (GameplayStage == 3) {
+		if (now - GameplayTime < 100) return false;
+		if (Objects[GameplayObject]._oVar4 != GameplayValue) {
+			Log("First person: E changed a native door's open/closed state");
+			GameplayShot = "gameplay-door";
+		} else LogError("First person: E did not change the native door state");
+		const Point door = Objects[GameplayObject].position;
+		if (PosOkPlayer(*MyPlayer, door) && CanStep(MyPlayer->position.future, door)) {
+			NetSendCmdLoc(MyPlayerId, true, CMD_WALKXY, door);
+			GameplayStage = 15; GameplayTime = now;
+			return false;
+		}
+		Log("First person: door traversal check blocked: door={},{} monster={} solid={} step={} objectSolid={}", door.x, door.y, dMonster[door.x][door.y], IsTileSolid(door), CanStep(MyPlayer->position.future, door), Objects[GameplayObject]._oSolidFlag);
+		GameplayStage = 4;
+		return false;
+	}
+	if (GameplayStage == 15) {
+		if (now - GameplayTime < 1000) return false;
+		if (MyPlayer->position.tile == Objects[GameplayObject].position) {
+			Log("First person: native movement entered the opened doorway");
+			GameplayShot = "gameplay-door-traversed";
+		} else LogError("First person: native open-door traversal failed");
+		GameplayStage = 4;
+		return false;
+	}
+	if (GameplayStage == 4) {
+		for (size_t i = 0; i < ActiveMonsterCount; ++i) {
+			const int id = ActiveMonsters[i];
+			Monster &monster = Monsters[id];
+			if (id < MAX_PLRS || monster.hitPoints <= 0 || (monster.flags & MFLAG_HIDDEN) || !DiagnosticStandNear(monster.position.tile)) continue;
+			GameplayMonster = id;
+			GameplayValue = monster.hitPoints;
+			GameplayStage = 5;
+			GameplayTime = now;
+			GameplayActionTime = 0;
+			return false;
+		}
+		LogError("First person: gameplay setup found no reachable monster");
+		GameplayDungeonDone = true;
+		return true;
+	}
+	if (GameplayStage == 5) {
+		Monster &monster = Monsters[GameplayMonster];
+		UpdateCamera();
+		Yaw = std::atan2(monster.position.tile.y + 0.5 - Camera.y, monster.position.tile.x + 0.5 - Camera.x);
+		MousePosition = { GetScreenWidth() / 2, WorldHeight() / 2 };
+		if (monster.hitPoints < GameplayValue) {
+			Log("First person: native left-click melee reduced monster HP from {} to {}", GameplayValue, monster.hitPoints);
+			GameplayShot = "gameplay-melee";
+			GameplayStage = 6;
+			GameplayTime = now;
+			return false;
+		}
+		if (now - GameplayTime > 15000) {
+			LogError("First person: native melee did not damage the selected monster");
+			GameplayStage = 6;
+			GameplayTime = now;
+			return false;
+		}
+		if (MyPlayer->CanChangeAction() && now - GameplayActionTime > 750) {
+			DiagnosticMouseButton(SDL_BUTTON_LEFT);
+			GameplayActionTime = now;
+		}
+		return false;
+	}
+	if (GameplayStage == 6) {
+		if (!MyPlayer->CanChangeAction() || now - GameplayTime < 1000) return false;
+		MyPlayer->_pRSpell = SpellID::Firebolt;
+		MyPlayer->_pRSplType = SpellType::Spell;
+		MyPlayer->_pMemSpells |= GetSpellBitmask(SpellID::Firebolt);
+		MyPlayer->_pSplLvl[static_cast<size_t>(SpellID::Firebolt)] = 1;
+		MyPlayer->_pMana = MyPlayer->_pManaBase = 32 << 6;
+		MyPlayer->_pMaxMana = MyPlayer->_pMaxManaBase = 32 << 6;
+		GameplayValue = MyPlayer->_pMana;
+		DiagnosticMouseButton(SDL_BUTTON_RIGHT);
+		GameplayStage = 7;
+		GameplayTime = now;
+		return false;
+	}
+	if (GameplayStage == 7) {
+		if (now - GameplayTime < 1500) return false;
+		if (MyPlayer->_pMana < GameplayValue) {
+			Log("First person: native right-click Firebolt spent mana ({} -> {})", GameplayValue, MyPlayer->_pMana);
+			GameplayShot = "gameplay-firebolt";
+		} else LogError("First person: native right-click Firebolt did not cast");
+		const Point position = MyPlayer->position.tile + Displacement { 1, 0 };
+		CreateRndItem(position, false, false, false);
+		GameplayItem = ActiveItemCount > 0 ? ActiveItems[ActiveItemCount - 1] : -1;
+		GameplayStage = 8;
+		GameplayTime = now;
+		return false;
+	}
+	if (GameplayStage == 8) {
+		if (now - GameplayTime < 2000) return false;
+		if (GameplayItem < 0 || !DiagnosticStandNear(Items[GameplayItem].position)) {
+			LogError("First person: gameplay setup could not position the test item");
+			GameplayDungeonDone = true;
+			return true;
+		}
+		GameplayValue = ActiveItemCount;
+		Log("First person: test pickup setup item={}, at {},{}; nearby monster={}, held={}", GameplayItem, Items[GameplayItem].position.x, Items[GameplayItem].position.y, pcursmonst, !MyPlayer->HoldItem.isEmpty());
+		DiagnosticUseKey();
+		GameplayStage = 9;
+		GameplayTime = now;
+		return false;
+	}
+	if (GameplayStage == 9) {
+		if (now - GameplayTime < 1500) return false;
+		if (ActiveItemCount < GameplayValue || (InDungeonBounds(Items[GameplayItem].position) && dItem[Items[GameplayItem].position.x][Items[GameplayItem].position.y] == 0)) {
+			Log("First person: E picked up a native ground item");
+			GameplayShot = "gameplay-item-picked-up";
+		} else LogError("First person: E did not pick up the test item");
+		GameplayStage = 12;
+		GameplayTime = now;
+		return false;
+	}
+	if (GameplayStage == 12) {
+		if (!MyPlayer->CanChangeAction() || now - GameplayTime < 700) return false;
+		// Exercise the same disk-backed save/load functions as F2/F3. This
+		// runs only in the explicitly selected, disposable QA profile.
+		const Point position = MyPlayer->position.tile;
+		const int gold = MyPlayer->_pGold;
+		const int mana = MyPlayer->_pMana;
+		const int inventory = MyPlayer->_pNumInv;
+		const int level = currlevel;
+		NewCursor(CURSOR_HAND);
+		gamemenu_save_game(false);
+		MyPlayer->_pGold += 17;
+		MyPlayer->_pMana = 0;
+		gamemenu_load_game(false);
+		if (currlevel == level && MyPlayer->position.tile == position
+		    && MyPlayer->_pGold == gold && MyPlayer->_pMana == mana && MyPlayer->_pNumInv == inventory) {
+			Log("First person: native disk save/load restored level, position, gold, mana and inventory count");
+			GameplayShot = "gameplay-save-restored";
+		} else LogError("First person: native save/load did not restore the QA snapshot");
+		GameplayStage = 13;
+		GameplayTime = SDL_GetTicks();
+		return false;
+	}
+	if (GameplayStage == 13) {
+		if (now - GameplayTime < 700) return false;
+		for (int i = 0; i < numtrigs; ++i) {
+			if (trigs[i]._tmsg != WM_DIABNEXTLVL || !DiagnosticStandNear(trigs[i].position)) continue;
+			FirstPersonUpdateTarget();
+			if (pcurstrig != i) continue;
+			GameplayValue = currlevel;
+			DiagnosticUseKey();
+			GameplayStage = 14;
+			GameplayTime = now;
+			return false;
+		}
+		LogError("First person: gameplay setup found no targetable downward stair");
+		GameplayDungeonDone = true;
+		return true;
+	}
+	if (GameplayStage == 14) {
+		if (currlevel != GameplayValue) {
+			Log("First person: E walked onto the native stair and transitioned from level {} to {}", GameplayValue, currlevel);
+			GameplayShot = "gameplay-stair-transition";
+			GameplayDungeonDone = true;
+			return true;
+		}
+		if (now - GameplayTime < 5000) return false;
+		LogError("First person: E did not complete the native stair transition");
+		GameplayDungeonDone = true;
+		return true;
+	}
+	return false;
+}
+
+} // namespace
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+void FirstPersonCycleRenderer()
+{
+    auto &renderer = GetOptions().Graphics.renderer;
+    const auto next = *renderer == GraphicsRenderer::Cpu
+        ? GraphicsRenderer::Vulkan : GraphicsRenderer::Cpu;
+    renderer.SetValue(next);
+    SaveOptions();
+    RenderState.Retry();
+    LiveGpuError.clear();
+    RedrawEverything();
+}
+
+namespace {
+
+uint64_t PassiveUiMask();
+
+void EndIndexedPresentation()
+{
+    if (ActiveIndexedPresentation == IndexedPresentation::None)
+        return;
+    ReleaseDirectInput();
+    ActiveIndexedPresentation = IndexedPresentation::None;
+    VideoCommands = {};
+}
+
+#ifdef __ANDROID__
+bool ConsumeVulkanCrashRecovery()
+{
+    auto *env=DirectEnv();
+    if (!env) return false;
+    auto activity=DirectActivity();
+    if (!activity) return false;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"consumeVulkanCrashRecovery","()Z"):nullptr;
+    const bool recover=method&&!env->ExceptionCheck()&&env->CallBooleanMethod(activity,method);
+    const bool valid=!env->ExceptionCheck();
+    if (!valid) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return valid&&recover;
+}
+
+void MarkVulkanSession(bool wanted)
+{
+    auto *env=DirectEnv();
+    if (!env) return;
+    auto activity=DirectActivity();
+    if (!activity) return;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"markVulkanSession","(Z)V"):nullptr;
+    if (method&&!env->ExceptionCheck()) env->CallVoidMethod(activity,method,jboolean(wanted));
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
+
+void OfferManualVulkanRecovery()
+{
+    auto *env=DirectEnv();
+    if (!env) return;
+    auto activity=DirectActivity();
+    if (!activity) return;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"offerVulkanRecoveryChoice","()V"):nullptr;
+    if (method&&!env->ExceptionCheck()) {
+        env->CallVoidMethod(activity,method);
+        ManualChoicePending=!env->ExceptionCheck();
+    }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
+
+int PollManualVulkanRecovery()
+{
+    const uint32_t now=SDL_GetTicks();
+    if (!ManualChoicePending || uint32_t(now-ManualChoicePoll)<250) return 0;
+    ManualChoicePoll=now;
+    auto *env=DirectEnv();
+    if (!env) return 0;
+    auto activity=DirectActivity();
+    if (!activity) return 0;
+    auto cls=env->GetObjectClass(activity);
+    auto method=cls?env->GetMethodID(cls,"consumeVulkanRecoveryChoice","()I"):nullptr;
+    int choice=method&&!env->ExceptionCheck()?env->CallIntMethod(activity,method):0;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); choice=0; }
+    if (cls) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    if (choice) ManualChoicePending=false;
+    return choice;
+}
+
+#else
+// OS-confirmed Android crash evidence cannot be inferred on Windows.
+// Returned Vulkan errors never trigger automatic CPU rendering.
+bool ConsumeVulkanCrashRecovery() { return false; }
+void MarkVulkanSession(bool) {}
+int WindowsRecoveryChoice=0;
+void OfferManualVulkanRecovery()
+{
+    const SDL_MessageBoxButtonData buttons[] {
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,2,"Keep Vulkan"},
+        {0,1,"Switch to CPU"}
+    };
+    SDL_MessageBoxData dialog{};
+    dialog.flags=SDL_MESSAGEBOX_WARNING;
+    dialog.window=ghMainWnd;
+    dialog.title="Vulkan output unavailable";
+    dialog.message="Vulkan has not produced a frame. Retry Vulkan or explicitly select CPU rendering.";
+    dialog.numbuttons=2;dialog.buttons=buttons;
+    int selected=0;
+    if (SDL_ShowMessageBox(&dialog,&selected)==0 && selected==1)
+        WindowsRecoveryChoice=1;
+}
+int PollManualVulkanRecovery()
+{
+    const int choice=WindowsRecoveryChoice;
+    WindowsRecoveryChoice=0;
+    return choice;
+}
+#endif
+void NoteVulkanHeld()
+{
+    first_person::RecordPresentationIo(PresentationIoKind::VulkanHeld);
+    const uint32_t now=SDL_GetTicks();
+    if (!VulkanTroubleActive) {
+        VulkanTroubleActive=true;
+        VulkanTroubleSince=now;
+    }
+    if (gbActive && !VulkanChoiceOffered && !ManualChoicePending &&
+        uint32_t(now-VulkanTroubleSince)>=5000) {
+        VulkanChoiceOffered=true;
+        OfferManualVulkanRecovery();
+    }
+}
+
+void ClearVulkanTrouble()
+{
+    VulkanTroubleActive=false;
+    VulkanChoiceOffered=false;
+}
+
+void SyncRendererPreference()
+{
+    const bool firstCheck=!CrashRecoveryChecked;
+    if (firstCheck) {
+        CrashRecoveryChecked=true;
+        if (ConsumeVulkanCrashRecovery() && *GetOptions().Graphics.renderer!=GraphicsRenderer::Cpu) {
+            GetOptions().Graphics.renderer.SetValue(GraphicsRenderer::Cpu);
+            SaveOptions();
+            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"Previous Android crash: CPU recovery selected");
+        }
+    }
+    if (PollManualVulkanRecovery()==1) {
+        GetOptions().Graphics.renderer.SetValue(GraphicsRenderer::Cpu);
+        SaveOptions();
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"Manual CPU recovery selected in platform dialog");
+    }
+    const auto renderer = *GetOptions().Graphics.renderer;
+    if (firstCheck || renderer != LastRendererRequest)
+        MarkVulkanSession(renderer!=GraphicsRenderer::Cpu);
+    if (renderer != LastRendererRequest) {
+        LastRendererRequest = renderer;
+        RenderState.Retry();
+        DirectUnportedReported = false;
+        LiveGpuShown = false;
+        LiveGpuError.clear();
+        LiveGpuFrame = {};
+        ClearLiveProfile();
+        if (!LiveGpuRequested()) {
+            ClearVulkanTrouble();
+            StopDirectPresentation();
+            ResetVulkanWorldFrame();
+        }
+        PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, PassiveUiMask(),
+            renderer == GraphicsRenderer::Cpu ? "Renderer requested: CPU" : "Renderer requested: Vulkan");
+        RedrawEverything();
+    }
+    if (RenderState.Failed() && int32_t(uint32_t(SDL_GetTicks())-DirectRetryAt)>=0)
+        RenderState.Retry();
+}
+
+void RetryDirectAfterError(const std::string &reason, bool resetOutput=true)
+{
+    ReleaseDirectInput();
+    if (resetOutput) ResetVulkanDirectFrame();
+    DirectShown=LiveGpuShown=false;
+    LiveGpuFrame={};ClearLiveProfile();
+    RenderState.MarkFailed();
+    const uint32_t now=SDL_GetTicks();
+    DirectRetryAt=now+250;
+    LiveGpuError=reason;
+    ++PassiveDiagnostics.VulkanErrors;
+    if (reason!=LastLoggedVulkanError || uint32_t(now-LastVulkanErrorTick)>=5000) {
+        LastLoggedVulkanError=reason; LastVulkanErrorTick=now;
+        PassiveDiagnostics.Event(now,currlevel,0,"Vulkan retry (no CPU): "+reason);
+        LogError("Vulkan retry (no CPU): {}",reason);
+    }
+    RedrawEverything();
+}
+
+void HoldGameplayFrame(RenderRoute route)
+{
+    NoteVulkanHeld();
+    PassiveFrameDropped=true;
+    if (PassiveFrameActive) PassiveFrame.renderRoute=route;
+    ReleaseDirectInput();
+    RedrawEverything();
+}
+
+template <class Prepare>
+bool PresentIndexedFrame(IndexedPresentation owner, unsigned width, unsigned height,
+    const SDL_Color *palette, Prepare prepare, bool screenshot=false,
+    std::vector<uint32_t> *shot=nullptr, int *shotWidth=nullptr, int *shotHeight=nullptr)
+{
+    SyncRendererPreference();
+    FrameProducer producer = FrameProducer::Video;
+    if (owner == IndexedPresentation::Menu)
+        producer = FrameProducer::Menu;
+    else if (owner == IndexedPresentation::Loading)
+        producer = FrameProducer::Loading;
+    const auto record = [&](RenderRoute route) {
+        PassiveDiagnostics.Presentation(producer, route);
+        if (route==RenderRoute::VulkanSurfaceWait || route==RenderRoute::VulkanRetry || route==RenderRoute::VulkanUnported)
+            NoteVulkanHeld();
+    };
+    const char *name = FrameProducerNames[unsigned(producer)];
+
+    const bool manualCpu = *GetOptions().Graphics.renderer == GraphicsRenderer::Cpu;
+    if (manualCpu) {
+        if (gbActive) record(RenderRoute::CpuManual);
+        EndIndexedPresentation();
+        return false;
+    }
+    if (!gbActive) return true;
+    if (RenderState.Failed()) {
+        record(RenderRoute::VulkanRetry);
+        SDL_Delay(8);
+        first_person::ServicePresentationDiagnostics();
+        return true;
+    }
+    if (palette == nullptr || width == 0 || height == 0
+#ifdef FP_WIN32_DIRECT
+        || width > 4096 || height > 4096
+        || (owner==IndexedPresentation::Video && (width>1280 || height>720))
+#else
+        || width > 1280 || height > 720
+#endif
+    ) {
+        record(RenderRoute::VulkanUnported);
+        SDL_Delay(8);
+        first_person::ServicePresentationDiagnostics();
+        return true;
+    }
+
+    if (ActiveIndexedPresentation != owner) {
+        ReleaseDirectInput();
+        LiveGpuShown = false;
+        ActiveIndexedPresentation = owner;
+    }
+
+    try {
+        std::unique_ptr<void, decltype(&ReleaseNativeDirectWindow)> window(
+            PrepareDirectWindow(), ReleaseNativeDirectWindow);
+        const auto route = RenderState.Observe(RenderRequest::Vulkan, true, window != nullptr);
+        if (!window) {
+            record(RenderRoute::VulkanSurfaceWait);
+            if (route.startedWait)
+                PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, 0,
+                    std::string(name) + " waiting for Vulkan surface; no CPU presentation");
+            SDL_Delay(8);
+            first_person::ServicePresentationDiagnostics();
+            return true;
+        }
+
+        const auto *commands = prepare();
+        if (commands == nullptr || commands->failed) {
+            record(RenderRoute::VulkanUnported);
+            RetryDirectAfterError("Incomplete indexed Vulkan command frame", false);
+            first_person::ServicePresentationDiagnostics();
+            return true;
+        }
+        PrepareIndexedDisplayScene(VideoScene, width, height);
+        for (unsigned index = 0; index < VideoScene.palette.size(); ++index) {
+            const SDL_Color color = palette[index];
+            VideoScene.palette[index] = { color.r, color.g, color.b };
+        }
+        VulkanDirectInput input;
+        input.window = window.get();
+        input.width = width;
+        input.height = height;
+        input.vsync = *GetOptions().Graphics.frameRateControl == FrameRateControl::VerticalSync;
+        input.integerScale = *GetOptions().Graphics.integerScaling;
+        input.nativeUi = commands;
+        input.transientUiAssets = owner == IndexedPresentation::Video;
+        input.blendLut = &paletteTransparencyLookup[0][0];
+        input.screenshot=screenshot;
+        auto result = RunVulkanDirectFrame(VideoScene, input);
+        if (!result.passed)
+            throw std::runtime_error(result.detail);
+        if (!DirectShown)
+            PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, 0, std::string(name) + " using Vulkan Direct");
+        DirectShown = true;
+        if (shot) *shot=std::move(result.screenshotArgb);
+        if (shotWidth) *shotWidth=int(result.width);
+        if (shotHeight) *shotHeight=int(result.height);
+        record(RenderRoute::VulkanDirect);
+        ClearVulkanTrouble();
+        first_person::RecordPresentationIo(PresentationIoKind::VulkanDirect);
+        first_person::ServicePresentationDiagnostics();
+        return true;
+    } catch (const std::exception &error) {
+        record(RenderRoute::VulkanRetry);
+        RetryDirectAfterError(error.what());
+        first_person::ServicePresentationDiagnostics();
+        return true;
+    }
+}
+
+} // namespace
+
+void EndIndexedVideoPresentation()
+{
+    if (ActiveIndexedPresentation == IndexedPresentation::Video)
+        EndIndexedPresentation();
+}
+
+bool PresentIndexedVideoFrame(const uint8_t *indices, unsigned width, unsigned height, const SDL_Color *palette)
+{
+    return PresentIndexedFrame(IndexedPresentation::Video, width, height, palette, [&]() -> const NativeUiFrame * {
+        return PrepareIndexedVideoFrame(VideoScene, VideoCommands, indices, width, height) ? &VideoCommands : nullptr;
+    });
+}
+
+void EndIndexedMenuPresentation()
+{
+    if (ActiveIndexedPresentation == IndexedPresentation::Menu
+        || ActiveIndexedPresentation == IndexedPresentation::Loading)
+        EndIndexedPresentation();
+}
+
+bool PresentIndexedMenuFrame(const Surface &surface, void (*draw)(void *), void *context, bool loading,
+    bool screenshot, std::vector<uint32_t> *shot, int *shotWidth, int *shotHeight)
+{
+    const auto owner = loading ? IndexedPresentation::Loading : IndexedPresentation::Menu;
+    const bool presented = PresentIndexedFrame(owner, surface.w(), surface.h(),
+        system_palette.data(), [&] {
+            NativeUiCapture.Begin(surface.surface, surface.w(), surface.h());
+            NativeUiCapture.Solid(surface, 0, 0, surface.w(), surface.h(), 0);
+            draw(context);
+            return &NativeUiCapture.frame;
+        }, screenshot, shot, shotWidth, shotHeight);
+    NativeUiCapture.Reset();
+    return presented;
+}
+
+#endif
+
+bool FirstPersonEnabled()
+{
+    // View mode is independent of the last active input device. Hot switching
+    // must not silently change camera mode.
+    return Enabled;
+}
+bool FirstPersonMouseLook() { return FirstPersonEnabled() && Captured; }
+bool FirstPersonQaSandboxUnlimited()
+{
+    return QaSandboxSession && QaSandboxGod && gbRunGame && !gbIsMultiplayer && MyPlayer!=nullptr;
+}
+bool FirstPersonQaEnabled()
+{
+    if(QaSandboxSession)return FirstPersonQaSandboxUnlimited();
+    return (QaMode || AutoQaSession) && gbRunGame && !gbIsMultiplayer && MyPlayer != nullptr && FirstPersonEnabled();
+}
+// Both modes own the isolated preference/save path until the process exits.
+bool FirstPersonAutoQaSession() { return AutoQaSession || QaSandboxSession; }
+bool FirstPersonQaSandboxAllowTick()
+{
+    if(!QaSandboxSession || gbIsMultiplayer || !QaSandboxFrozen)return true;
+    if(!QaSandboxStep)return false;
+    QaSandboxStep=false;
+    return true;
+}
+
+int FirstPersonMeleeTarget()
+{
+    if (MyPlayer == nullptr || gbIsMultiplayer || leveltype == DTYPE_TOWN
+        || !FirstPersonMouseLook() || GeometryReview() || MyPlayer->UsesRangedWeapon())
+        return -1;
+    const Vec2 origin = FreeMatchesPlayer() ? FreePosition
+        : ActorLocation(MyPlayer->position.tile, MyPlayer->AnimInfo, MyPlayer->_pdir, MyPlayer->isWalking());
+    int nearest = -1;
+    double best = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < ActiveMonsterCount; ++i) {
+        const unsigned id = ActiveMonsters[i];
+        const Monster &monster = Monsters[id];
+        if (monster.hasNoLife() || (monster.flags & MFLAG_HIDDEN) || CanTalkToMonst(monster)
+            || !IsTileVisible(monster.position.tile))
+            continue;
+        const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+        if (!FpsMeleeAim(origin, Yaw, center, MyPlayer->position.tile.WalkingDistance(monster.position.tile)))
+            continue;
+        const Vec2 delta = center - origin;
+        const double distance = std::hypot(delta.x,delta.y);
+        if (distance <= 0.001 || distance > best)
+            continue;
+        const auto blocked = [](int x, int y) {
+            if (TargetBlocked(x,y) || IsTileSolid({x,y})) return true;
+            const Object *object = FindObjectAtPosition({x,y});
+            return object != nullptr && object->_oSolidFlag;
+        };
+        const auto occluder = CastRay(origin, delta*(1/distance), blocked);
+        if (!HasLineOfSight(occluder, distance, monster.position.tile.x, monster.position.tile.y))
+            continue;
+        nearest = static_cast<int>(id);
+        best = distance;
+    }
+    return nearest;
+}
+
+void FirstPersonReleaseMouse()
+{
+	Keys.fill(false);
+	PendingSteps.fill(false);
+	MovementError = PreviousMovement = { 0, 0 };
+	AttackHeld = SpellHeld = false;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+	LookFingerActive = false;
+	if (TouchCaptured || GamepadCaptured) {
+		TouchCaptured = GamepadCaptured = false;
+		Captured = false;
+		SetHardwareCursorVisible(true);
+		return;
+	}
+#endif
+	if (!Captured)
+		return;
+#if !defined(USE_SDL1) && !defined(USE_SDL3)
+	SDL_SetRelativeMouseMode(SDL_FALSE);
+#elif defined(USE_SDL3)
+	SDL_SetWindowRelativeMouseMode(ghMainWnd, false);
+#endif
+	Captured = false;
+	SetHardwareCursorVisible(true);
+}
+
+void FirstPersonResetLevel()
+{
+    FreeValid = false;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    VkWorldPending=false;VkWorldPreview={};VkWorldLabel="VK WORLD";
+    PassiveLevelChangeStart = LiveGpuRequested() ? LiveProfileClock::now() : LiveProfileClock::time_point {};
+    PassiveLevelResetDone = {};
+    PassiveLevelLoadDone = {};
+    PassiveLevelSurfaceRequested = PassiveLevelSurfaceReady = {};
+    PassiveLevelSurfaceMisses = 0;
+    ReleaseDirectInput();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
+    QaSandboxMenuOpen=false;QaSandboxMonster=0;
+    FinishGeometryLab("Geometry Lab partial: level transition");
+    GeometryLabMenu=false;
+#endif
+    CapturingScene.reset();
+    LastScene.reset();
+    CaptureNextFrame=CaptureEveryFrame;
+    CaptureFailed=false;
+	FirstPersonReleaseMouse();
+	CameraReady = false;
+	TileTextures.clear();
+	TileTextureLookup.fill(nullptr);
+	SpriteCache.clear();
+	ArchTextures.clear();
+	TerrainProps.clear();
+    ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
+#ifdef __ANDROID__
+    CompactMenuOpen=CompactDevOpen=false;ArchitectureMapReady=ArchitecturePinValid=ArchitectureMapFingerActive=false;
+#endif
+    ActiveArchitectureCatalog.clear();ActiveArchitectureMaterials.reset();ArchitectureEditedMeshes.clear();
+	TerrainPropsReady = false;
+    TownVegetationSpecialClaimed.fill(0);
+    PropGeneratorCounts.fill(0);
+    PropGeneratorCandidates = 0;
+    PropGeneratorRejects.fill(0);
+	FloorPiece = WallPiece = WallFrame = 0;
+	WallMaterialPiece.fill(0);
+	PlainWallPiece = PlainWallFace = 0;
+	Stairways.clear();
+	StairRails.clear();
+	for (auto &column : StairTiles) column.fill(0);
+	PreviousTarget = -1;
+	TargetHP = 0;
+	FrameTime = 0;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (PassiveLevelChangeStart != LiveProfileClock::time_point {})
+        PassiveLevelResetDone = LiveProfileClock::now();
+#endif
+}
+
+void FirstPersonLevelLoadCompleted()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (PassiveLevelChangeStart != LiveProfileClock::time_point {})
+        PassiveLevelLoadDone = LiveProfileClock::now();
+    // Native level loading has populated the map, CEL and objects. Build only
+    // camera-independent render caches now, while the loading screen is still
+    // active, so switching to first person does not cold-build them mid-play.
+    // These are the same builders and invalidation rules as the draw path.
+    // No world snapshot, simulation action, presentation or GPU readback here.
+    if (LiveGpuRequested() && !gbIsMultiplayer) {
+        const auto start = LiveProfileClock::now();
+        FindTerrainDefaults();
+        const double defaultsMs = LiveElapsed(start);
+        const auto props = LiveProfileClock::now();
+        BuildTerrainProps();
+        char event[200];
+        std::snprintf(event, sizeof(event), "STATIC PREWARM reference total=%.2f defaults=%.2f props=%.2f ms",
+            LiveElapsed(start), defaultsMs, LiveElapsed(props));
+        PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, 0, event);
+    }
+#endif
+}
+
+bool FirstPersonControllerLookWanted()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    return gbRunGame && MyPlayer!=nullptr && Enabled && !Modal() && !CursorReleased
+        && !AutomapActive && !PadMenuNavigatorActive && !PadHotspellMenuActive;
+#else
+    return false;
+#endif
+}
+
+void FirstPersonResetDeviceInput()
+{
+    FirstPersonReleaseMouse();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    leftStickX=leftStickY=rightStickX=rightStickY=0;
+    leftStickXUnscaled=leftStickYUnscaled=rightStickXUnscaled=rightStickYUnscaled=0;
+    leftStickNeedsScaling=rightStickNeedsScaling=false;
+    ToggleFingerActive=false;
+#ifdef __ANDROID__
+    ArchitectureMapFingerActive=false;
+#endif
+    PadmapperReleaseAllActiveButtons();
+    ControllerActionHeld=GameActionType_NONE;
+#endif
+}
+
+void FirstPersonUpdateInput()
+{
+	if (MyPlayer == nullptr || !FirstPersonEnabled() || Modal() || CursorReleased) {
+		FirstPersonReleaseMouse();
+		return;
+	}
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (ControlDevice == ControlTypes::Gamepad && FirstPersonControllerLookWanted()) {
+        if (Captured && !GamepadCaptured) FirstPersonReleaseMouse();
+        const uint32_t now=SDL_GetTicks();
+        if (!Captured) {
+            Captured=GamepadCaptured=true;
+            FrameTime=now;
+            SetHardwareCursorVisible(false);
+        }
+        // SDL supplies normalized dead-zoned axes. Integrate with elapsed time,
+        // not event frequency; discard long gaps after focus/modal transitions.
+        const auto look=ControllerLookDelta(rightStickX,rightStickY,now-FrameTime);
+        FrameTime=now;
+        Yaw=std::remainder(Yaw+look.x,2*Pi);
+        Pitch=std::clamp(Pitch+look.y,-0.60,0.60);
+        UpdateCamera();
+        MousePosition={GetScreenWidth()/2,WorldHeight()/2};
+        return;
+    }
+    if (GamepadCaptured) FirstPersonReleaseMouse();
+    if (ControlDevice==ControlTypes::Gamepad) return; // native modal/map/pad menus own cursor
+	if (ControlMode == ControlTypes::VirtualGamepad) {
+		if (Captured && !TouchCaptured)
+			FirstPersonReleaseMouse();
+		if (!Captured) {
+			Captured = true;
+			TouchCaptured = true;
+			FrameTime = SDL_GetTicks();
+			SetHardwareCursorVisible(false);
+		}
+		UpdateCamera();
+		MousePosition = { GetScreenWidth() / 2, WorldHeight() / 2 };
+		return;
+	}
+	if (TouchCaptured)
+		FirstPersonReleaseMouse();
+#endif
+	if (ControlMode != ControlTypes::KeyboardAndMouse) {
+		FirstPersonReleaseMouse();
+		return;
+	}
+	UpdateCamera();
+	if (!Captured) {
+#if !defined(USE_SDL1) && !defined(USE_SDL3)
+		// Use raw relative input rather than a cursor warped against the edge.
+		SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "0");
+		if (SDL_SetRelativeMouseMode(SDL_TRUE) != 0)
+			return;
+#elif defined(USE_SDL3)
+		if (!SDL_SetWindowRelativeMouseMode(ghMainWnd, true))
+			return;
+#endif
+		Captured = true;
+		SetHardwareCursorVisible(false);
+		FrameTime = SDL_GetTicks();
+	}
+#if !defined(USE_SDL1) && !defined(USE_SDL3)
+	// SDL can drop relative mode on focus transitions independently of our flag.
+	if (SDL_GetRelativeMouseMode() == SDL_FALSE) {
+		Captured = false;
+		return;
+	}
+#endif
+	const uint32_t now = SDL_GetTicks();
+	const double elapsed = std::min(now - FrameTime, uint32_t { 100 }) / 1000.0;
+	FrameTime = now;
+	Yaw += (static_cast<int>(Keys[5]) - static_cast<int>(Keys[4])) * elapsed * 2;
+	Yaw = std::remainder(Yaw, 2 * Pi);
+	MousePosition = { GetScreenWidth() / 2, WorldHeight() / 2 };
+}
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+namespace {
+#ifdef __ANDROID__
+constexpr int AutoQaLastLevel = 16;
+constexpr std::array<int, 4> AutoQaHeadings {4, 8, 16, 32};
+int AutoQaHeadingIndex = 1, AutoQaSpacing = 3;
+bool AutoQaAdaptive = true, AutoQaRefining = false, AutoQaPointIssue = false;
+bool AutoQaGpu=true,AutoQaGpuAttempted=false;
+std::string AutoQaEvidenceDir,AutoQaShotName;
+std::array<bool,AutoQaLastLevel+1> AutoQaRepresentative{},AutoQaPanelShot{},AutoQaSpriteShot{};
+std::array<unsigned,AutoQaLastLevel+1> AutoQaErrorShots{};
+constexpr unsigned AutoQaErrorShotLimit=6;
+constexpr int AutoQaCoarseSpacing = 8, AutoQaCoarseViews = 4;
+constexpr int AutoQaRefineRadius = 2, AutoQaRefineViews = 8;
+constexpr size_t AutoQaRefineLimit = 256;
+constexpr uint32_t AutoQaDwell = 500;
+constexpr uint32_t AutoQaTimeout = 15000;
+bool AutoQaRunning = false, AutoQaPending = false, AutoQaArmed = false;
+uint32_t AutoQaArmTime = 0, AutoQaNextAt = 0, AutoQaProgressTime = 0;
+int AutoQaLevel = -1, AutoQaView = 0, AutoQaSamples = 0;
+int AutoQaSelectedLevel = -1, AutoQaRequestedLevel = -1;
+size_t AutoQaPoint = 0;
+int AutoQaWorst = 0;
+std::vector<Vec2> AutoQaPoints, AutoQaIssues;
+Vec2 AutoQaCamera {};
+double AutoQaYaw = 0;
+// Config is displayed only before the session, below the CAP status.
+constexpr int AutoQaConfigY = 150, AutoQaGridX = 8, AutoQaGridW = 116;
+constexpr int AutoQaDirsX = AutoQaGridX + AutoQaGridW + 4, AutoQaDirsW = 116;
+constexpr int AutoQaModeX = AutoQaDirsX + AutoQaDirsW + 4, AutoQaModeW = 116;
+constexpr int AutoQaLevelX = AutoQaModeX + AutoQaModeW + 4, AutoQaLevelW = 88;
+constexpr int AutoQaVkX=AutoQaLevelX+AutoQaLevelW+4,AutoQaVkW=96;
+std::string AutoQaLevelLabel()
+{
+    return AutoQaSelectedLevel < 0 ? "L ALL" : "L " + std::to_string(AutoQaSelectedLevel);
+}
+int AutoQaBaseSpacing() { return AutoQaAdaptive ? (AutoQaGpu?16:AutoQaCoarseSpacing) : AutoQaSpacing; }
+int AutoQaBaseViews() { return AutoQaAdaptive ? AutoQaCoarseViews : AutoQaHeadings[AutoQaHeadingIndex]; }
+int AutoQaViews() { return AutoQaRefining ? AutoQaRefineViews : AutoQaBaseViews(); }
+bool AutoQaWalkable(int x, int y)
+{
+    const Point tile {x, y};
+    return InDungeonBounds(tile) && dPiece[x][y] != 0
+        && dPiece[x][y] < MAXTILES && IsTileWalkable(tile);
+}
+uint64_t AutoQaBeforeSequence = 0;
+std::array<int, AutoQaLastLevel + 1> AutoQaResults {};
+std::array<std::string, AutoQaLastLevel + 1> AutoQaFirstIssue {};
+std::array<int, 4> AutoQaSampleCounts {};
+bool AutoQaReportWriteFailed = false;
+std::string AutoQaMessage;
+
+void AutoQaLog(const std::string &line)
+{
+    Log("AUTO QA: {}", line);
+    std::ofstream report(paths::PrefPath() + "auto-qa-report.txt", std::ios::app);
+    if (report) {
+        report << line << '\n';
+        report.flush();
+    }
+    if (!report) AutoQaReportWriteFailed = true;
+}
+
+std::string AutoQaSummary()
+{
+    std::string result = std::string(AutoQaGpu?"Diablo FPS AUTO VK\n":"Diablo FPS CAP QA\n") + AutoQaMessage
+        + std::string(AutoQaAdaptive ? "\nADAPT " : "\nMANUAL ") + "GRID " + std::to_string(AutoQaBaseSpacing()) + " DIRS " + std::to_string(AutoQaBaseViews()) + " " + AutoQaLevelLabel()
+        + "\nSamples " + std::to_string(AutoQaSamples)
+        + ": OK " + std::to_string(AutoQaSampleCounts[1])
+        + " PARTIAL " + std::to_string(AutoQaSampleCounts[2])
+        + " ERR " + std::to_string(AutoQaSampleCounts[3]) + "\nLevels 0-16: ";
+    for (int level : AutoQaResults) result += "-OPE"[level];
+    result += "\nO=OK P=PARTIAL E=ERR -=unfinished";
+    for (const auto &issue : AutoQaFirstIssue)
+        if (!issue.empty()) result += "\n" + issue;
+    if (AutoQaReportWriteFailed) result += "\nWARNING: report write failed";
+    return result;
+}
+
+// Send only the report path and bounded summary to Java. The full report
+// remains a file, rather than a potentially oversized clipboard/Intent string.
+void ExportAutoQaReport(int mode)
+{
+    if (!AutoQaSession || AutoQaRunning) return;
+#ifdef USE_SDL3
+    auto *env = static_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+#else
+    auto *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+    auto activity = static_cast<jobject>(SDL_AndroidGetActivity());
+#endif
+    if (env == nullptr || activity == nullptr) {
+        LogError("AUTO QA: Android export unavailable");
+        return;
+    }
+    jclass cls = env->GetObjectClass(activity);
+    jmethodID method = cls != nullptr
+        ? env->GetMethodID(cls, "exportAutoQaReport", "(Ljava/lang/String;Ljava/lang/String;I)V")
+        : nullptr;
+    if (method != nullptr && !env->ExceptionCheck()) {
+        const std::string path = paths::PrefPath() + "auto-qa-report.txt";
+        const std::string summary = AutoQaSummary();
+        jstring jpath = env->NewStringUTF(path.c_str());
+        jstring jsummary = env->ExceptionCheck() ? nullptr : env->NewStringUTF(summary.c_str());
+        if (jpath != nullptr && jsummary != nullptr && !env->ExceptionCheck())
+            env->CallVoidMethod(activity, method, jpath, jsummary, static_cast<jint>(mode));
+        if (jpath != nullptr) env->DeleteLocalRef(jpath);
+        if (jsummary != nullptr) env->DeleteLocalRef(jsummary);
+    }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        LogError("AUTO QA: report export JNI failed");
+    }
+    if (cls != nullptr) env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+}
+
+#endif
+// Passive reporting shares the existing QA export facility, but never changes
+// save paths or starts a QA scan. Reports remain local until EXPORT is tapped.
+uint64_t PassiveUiMask()
+{
+    uint64_t mask=0;
+    const auto flag=[&](unsigned i,bool active){if(active)mask|=uint64_t(1)<<i;};
+    flag(1,invflag);flag(2,CharFlag);flag(3,SpellbookFlag);flag(4,QuestLogIsOpen);
+    flag(5,SpellSelectFlag);flag(6,IsStashOpen);flag(7,IsVisualStoreOpen);
+    flag(8,IsPlayerInStore());flag(9,qtextflag);flag(10,InGameMenu());
+    flag(11,PauseMode!=0);flag(12,AutomapActive);flag(13,MyPlayer&&!MyPlayer->HoldItem.isEmpty());
+    flag(14,DropGoldFlag);flag(15,IsWithdrawGoldOpen);flag(16,HelpFlag);flag(17,ChatLogFlag);
+    flag(18,DoomFlag);flag(19,QaSandboxMenuOpen||QaSandboxSession);
+    return mask?mask:1;
+}
+void PreparePassivePath()
+{
+    if(PassivePathReady)return;
+    PassiveRoot=paths::PrefPath();
+    if(PassiveRoot.empty())return;
+    if(PassiveRoot.back()!='/'&&PassiveRoot.back()!='\\')PassiveRoot+='/';
+    PassivePathReady=true;
+}
+bool WritePassiveReport(const AutoDiagnostics &diagnostics,const ReadbackTotals &readbacks,
+    const std::string &root,bool exportSnapshot,bool rotate,const std::string &architectureJson)
+{
+    if (rotate) {
+        const auto live=root+"auto-diagnostics-live.txt",previous=root+"auto-diagnostics-previous.txt";
+#ifdef FP_WIN32_DIRECT
+        if (std::filesystem::exists(std::filesystem::u8path(live)) && !ReplaceDiagnosticFile(live,previous))
+            return false;
+#else
+        if (std::rename(live.c_str(),previous.c_str())!=0 && errno!=ENOENT)
+            return false;
+#endif
+    }
+    const auto path=root+(exportSnapshot?"auto-diagnostics-report.txt":"auto-diagnostics-live.txt");
+    return WriteDiagnosticReportAtomically(path,[&](std::ostream &out) {
+        diagnostics.Write(out,readbacks);
+        if (!exportSnapshot) return;
+        out<<"\n--- ARCHITECTURE EDITS JSON ---\n"<<architectureJson<<"\n--- END ARCHITECTURE EDITS JSON ---\n";
+        for(const auto *name:{"auto-diagnostics-previous.txt","auto-diagnostics-crash.txt","auto-diagnostics-loading-previous.txt","auto-diagnostics-loading.txt"}) {
+            std::ifstream prior(root+name,std::ios::binary);
+            if(!prior)continue;
+            out<<"\n--- "<<name<<" (previous process, not current frame totals) ---\n";
+            std::array<char,4096> chunk{};
+            size_t remaining=512U*1024U;
+            while(remaining&&prior){
+                prior.read(chunk.data(),std::min(chunk.size(),remaining));
+                const auto n=prior.gcount();
+                if(n<=0)break;
+                out.write(chunk.data(),n);remaining-=size_t(n);
+            }
+            if(!remaining)out<<"\n[previous report truncated at 512 KiB]\n";
+        }
+    });
+}
+void OpenPassiveReportExport()
+{
+#ifdef __ANDROID__
+    auto *env=DirectEnv();
+    auto activity=DirectActivity();
+    if(!env||!activity){LogError("AutoDiagnostics: Android export unavailable");return;}
+    jclass cls=env->GetObjectClass(activity);
+    jmethodID method=cls?env->GetMethodID(cls,"exportAutoQaReport","(Ljava/lang/String;Ljava/lang/String;I)V"):nullptr;
+    if(method&&!env->ExceptionCheck()){
+        const std::string path=PassiveRoot+"auto-diagnostics-report.txt";
+        const std::string summary="Helys AutoDiagnostics";
+        jstring jpath=env->NewStringUTF(path.c_str());
+        jstring jsummary=env->ExceptionCheck()?nullptr:env->NewStringUTF(summary.c_str());
+        if(jpath&&jsummary&&!env->ExceptionCheck())
+            env->CallVoidMethod(activity,method,jpath,jsummary,static_cast<jint>(1));
+        if(jpath)env->DeleteLocalRef(jpath);
+        if(jsummary)env->DeleteLocalRef(jsummary);
+    }
+    if(env->ExceptionCheck()){env->ExceptionClear();LogError("AutoDiagnostics: export JNI failed");}
+    if(cls)env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+#else
+    Log("AutoDiagnostics saved at {}", PassiveRoot+"auto-diagnostics-report.txt");
+#endif
+}
+void ServicePassiveReport(uint32_t tick, bool outsideGameplay = false)
+{
+    if (PassiveWrite.valid()) {
+        if (PassiveWrite.wait_for(std::chrono::seconds(0))!=std::future_status::ready) return;
+        bool written=false;
+        try { written=PassiveWrite.get(); } catch (const std::exception &error) {
+            LogError("AutoDiagnostics: report worker failed: {}",error.what());
+        }
+        if (!written) {
+            LogError("AutoDiagnostics: report write failed");
+            PassiveDiagnostics.Event(tick,currlevel,PassiveUiMask(),"Diagnostics report write failed");
+        } else if (PassiveExportWriting) {
+            OpenPassiveReportExport();
+        }
+    }
+    if (!PassivePathReady || (!PassiveExportQueued && ((!PassiveFrameActive && !outsideGameplay)
+            || (PassiveLastFlush && tick-PassiveLastFlush<15000)))) return;
+    const bool exporting=PassiveExportQueued;
+    try {
+        PassiveWrite=std::async(std::launch::async,
+            [snapshot=std::make_unique<AutoDiagnostics>(PassiveDiagnostics),readbacks=RenderReadbacks,
+                root=PassiveRoot,exporting,rotate=PassiveRotatePending,
+                architectureJson=exporting?ArchitectureEditsJson(ArchitectureEdits,ArchitectureBlankMode,ArchitectureDeletedOrigins):std::string{}] {
+                return WritePassiveReport(*snapshot,readbacks,root,exporting,rotate,architectureJson);
+            });
+        PassiveExportQueued=false;
+        PassiveExportWriting=exporting;
+        PassiveRotatePending=false;
+        PassiveLastFlush=tick;
+    } catch (const std::exception &error) {
+        PassiveExportQueued=false;
+        PassiveLastFlush=tick;
+        LogError("AutoDiagnostics: cannot start report worker: {}",error.what());
+        PassiveDiagnostics.Event(tick,currlevel,PassiveUiMask(),"Diagnostics worker unavailable");
+    }
+}
+void ExportPassiveReport()
+{
+    PreparePassivePath();
+    PassiveExportQueued=true;
+}
+void PassiveFailure(const std::string &reason)
+{
+    if(PassiveFrameActive)
+        PassiveDiagnostics.Failure(SDL_GetTicks(),currlevel,PassiveUiMask(),reason);
+}
+#ifdef __ANDROID__
+void FinishAutoQa(const char *reason)
+{
+    AutoQaRunning = false;
+    AutoQaPending = false;
+    CaptureEveryFrame = CaptureNextFrame = false;
+    AutoQaMessage = reason;
+    if(!AutoQaShotName.empty()) {
+        AutoQaLog("SHOT not captured "+AutoQaShotName);
+        AutoQaShotName.clear();
+    }
+    AutoQaLog(AutoQaMessage + " samples=" + std::to_string(AutoQaSamples)
+        + " OK=" + std::to_string(AutoQaSampleCounts[1])
+        + " PARTIAL=" + std::to_string(AutoQaSampleCounts[2])
+        + " ERR=" + std::to_string(AutoQaSampleCounts[3]));
+    if(AutoQaGpu)ExportAutoQaReport(3);
+    RedrawViewport();
+}
+
+void AutoQaRequestLevel(int next, uint32_t now)
+{
+    AutoQaRequestedLevel = next;
+    AutoQaLog("BEGIN level transition L" + std::to_string(next));
+    DungeonSeeds[next] = 0xD1AB1000U + next * 7919;
+    LevelSeeds[next].reset();
+    StartNewLvl(*MyPlayer, WM_DIABNEXTLVL, next);
+    AutoQaProgressTime = now;
+}
+
+void StartAutoQa()
+{
+    if (AutoQaSession || QaSandboxSession || gbIsMultiplayer || MyPlayer == nullptr || currlevel != 0
+        || setlevel || MyPlayer->_pLvlChanging || MyPlayer->hasNoLife()
+        || !MyPlayer->CanChangeAction()) {
+        AutoQaMessage = "AUTO: start in Tristram while standing";
+        return;
+    }
+    // Force config path initialization before redirecting the save directory.
+    (void)paths::ConfigPath();
+    const std::string original = paths::PrefPath();
+    const auto sessionTime = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string isolated = original + "fps-auto-qa-" + std::to_string(sessionTime)
+        + "-" + std::to_string(SDL_GetTicks());
+    if (DirectoryExists(isolated) || FileExists(isolated) || !CreateDir(isolated.c_str())) {
+        AutoQaMessage = "AUTO: cannot create isolated save directory";
+        return;
+    }
+    AutoQaEvidenceDir.clear();
+    if(AutoQaGpu) {
+        const auto evidence=isolated+"/qa-evidence";
+        if(!CreateDir(evidence.c_str())) {
+            AutoQaMessage="AUTO: cannot create evidence folder";
+            return;
+        }
+        AutoQaEvidenceDir=evidence+"/";
+    }
+    paths::SetPrefPath(isolated);
+    AutoQaSession = true;
+    AutoQaRunning = true;
+    AutoQaArmed = false;
+    AutoQaPending = false;
+    AutoQaLevel = -1;
+    AutoQaRequestedLevel = -1;
+    AutoQaView = AutoQaSamples = 0;
+    AutoQaPoint = 0;
+    AutoQaWorst = 0;
+    AutoQaPoints.clear();
+    AutoQaIssues.clear();
+    AutoQaRefining = AutoQaPointIssue = false;
+    AutoQaResults.fill(0);
+    AutoQaFirstIssue.fill(std::string {});
+    AutoQaSampleCounts.fill(0);
+    AutoQaReportWriteFailed = false;
+    AutoQaGpuAttempted=false;
+    AutoQaShotName.clear();
+    AutoQaRepresentative.fill(false);AutoQaPanelShot.fill(false);AutoQaSpriteShot.fill(false);AutoQaErrorShots.fill(0);
+    VkWorldPending=false;VkWorldPreview={};VkWorldLabel="VK WORLD";
+    AutoQaProgressTime = SDL_GetTicks();
+    AutoQaNextAt = AutoQaProgressTime;
+    AutoQaMessage = "AUTO running";
+    // Clone the current hero/town into the isolated session. Do not try to
+    // load visited maps from the original save: generate new test levels.
+    for (bool &visited : MyPlayer->_pLvlVisited) visited = false;
+    for (bool &visited : MyPlayer->_pSLvlVisited) visited = false;
+    MyPlayer->Stop();
+    MyPlayer->_pInvincible = true;
+    Keys.fill(false);
+    PendingSteps.fill(false);
+    AttackHeld = SpellHeld = false;
+    LookFingerActive = false;
+    CaptureEveryFrame = CaptureNextFrame = false;
+    LastScene.reset();
+    CaptureFailed = false;
+    AutoQaLog("SESSION START versionCode " + std::to_string(DiagnosticsBuildVersion));
+    AutoQaLog(std::string("Diablo campaign ") + (AutoQaSelectedLevel < 0 ? "levels 0-16" : "single level " + std::to_string(AutoQaSelectedLevel))
+        + "; grid=" + std::to_string(AutoQaBaseSpacing())
+        + " directions=" + std::to_string(AutoQaBaseViews())
+        + (AutoQaAdaptive ? (AutoQaGpu?"; ADAPT refine radius=2 dirs=8 limit=16 points/level":"; ADAPT refine radius=2 dirs=8 limit=256 points/level") : "; MANUAL")
+        + (AutoQaGpu?"; AUTO VK independent capture; up to 12 panel-near points/level; first good, panel-visible and sprite-visible shots; up to 6 issue shots/level":"; CAP only")
+        + "; restart app to restore normal save path");
+    AutoQaLog("BEGIN isolated save initialization");
+    SaveGame();
+    AutoQaLog("END isolated save initialization");
+    RedrawViewport();
+}
+
+// Interactive QA lab: only an explicit start in Tristram can activate it.
+// Redirect saves before hero mutations; never restore the live path mid-game.
+int SandboxLastLevel(){return gbIsSpawn?2:gbIsHellfire?24:16;}
+
+void SandboxGrantSpells()
+{
+    const int last=int(gbIsHellfire?SpellID::LAST:SpellID::LastDiablo);
+    for(int i=int(SpellID::Firebolt);i<=last && size_t(i)<SpellsData.size();++i) {
+        const auto id=static_cast<SpellID>(i);
+        if(!IsValidSpell(id)||GetSpellBookLevel(id)<0)continue;
+        MyPlayer->_pMemSpells|=GetSpellBitmask(id);
+        MyPlayer->_pSplLvl[size_t(i)]=uint8_t(QaSandboxSpellLevel);
+    }
+    RedrawEverything();
+}
+
+bool SandboxReady()
+{
+    return QaSandboxSession&&!gbIsMultiplayer&&gbRunGame&&MyPlayer!=nullptr&&
+        !MyPlayer->hasNoLife()&&!MyPlayer->_pLvlChanging&&!setlevel&&MyPlayer->CanChangeAction();
+}
+
+void StartSandbox()
+{
+    if(AutoQaSession||QaSandboxSession||gbIsMultiplayer||MyPlayer==nullptr||currlevel!=0||
+        setlevel||MyPlayer->_pLvlChanging||MyPlayer->hasNoLife()||!MyPlayer->CanChangeAction()) {
+        QaSandboxMessage="Start lab standing in Tristram";return;
+    }
+    (void)paths::ConfigPath();
+    const auto stamp=std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+    const std::string isolated=paths::PrefPath()+"fps-sandbox-"+std::to_string(stamp)
+        +"-"+std::to_string(SDL_GetTicks());
+    if(DirectoryExists(isolated)||FileExists(isolated)||!CreateDir(isolated.c_str())) {
+        QaSandboxMessage="Cannot create isolated lab save";return;
+    }
+    paths::SetPrefPath(isolated);
+    QaSandboxSession=true;QaSandboxGod=true;QaSandboxFrozen=false;QaSandboxStep=false;
+    QaSandboxLevel=1;QaSandboxSpellLevel=5;QaSandboxMonster=0;QaSandboxItem=0;
+    QaMode=false;AutoQaArmed=false;AutoQaMessage.clear();
+    for(bool &visited:MyPlayer->_pLvlVisited)visited=false;
+    for(bool &visited:MyPlayer->_pSLvlVisited)visited=false;
+    MyPlayer->Stop();
+    FirstPersonReleaseMouse();
+    CaptureNextFrame=CaptureEveryFrame=false;LastScene.reset();CaptureFailed=false;
+    VkWorldPending=false;VkWorldPreview={};VkWorldLabel="VK WORLD";
+    SandboxGrantSpells();
+    if(IsValidSpell(SpellID::Fireball)&&(MyPlayer->_pMemSpells&GetSpellBitmask(SpellID::Fireball))) {
+        MyPlayer->_pRSpell=SpellID::Fireball;MyPlayer->_pRSplType=SpellType::Spell;
+    }
+    MyPlayer->RestoreFullLife();MyPlayer->RestoreFullMana();
+    SaveGame();
+    QaSandboxMessage="Isolated lab; restart app to exit";
+    Log("QA Sandbox started; all save IO isolated, spells level {}",QaSandboxSpellLevel);
+    RedrawEverything();
+}
+
+size_t SandboxMonsterType(size_t from)
+{
+    if(leveltype==DTYPE_TOWN||LevelMonsterTypeCount==0)return LevelMonsterTypeCount;
+    for(size_t n=0;n<LevelMonsterTypeCount;++n) {
+        const size_t i=(from+n)%LevelMonsterTypeCount;
+        if(LevelMonsterTypes[i].type!=MT_GOLEM)return i;
+    }
+    return LevelMonsterTypeCount;
+}
+
+std::optional<Point> SandboxSpawnPoint(bool item)
+{
+    const Vec2 origin{MyPlayer->position.tile.x+.5,MyPlayer->position.tile.y+.5};
+    const auto forward=Forward(Yaw),right=Right(Yaw);
+    for(int d=2;d<=6;++d)for(int side:{0,-1,1,-2,2}) {
+        const Vec2 v=origin+forward*d+right*side;
+        const Point pos{Tile(v.x),Tile(v.y)};
+        if(!InDungeonBounds(pos)||!IsTileWalkable(pos)||dPlayer[pos.x][pos.y]!=0||
+            dMonster[pos.x][pos.y]!=0||dObject[pos.x][pos.y]!=0)continue;
+        if(leveltype!=DTYPE_TOWN&&!IsTileLit(pos))continue;
+        const Vec2 delta=Vec2{pos.x+.5,pos.y+.5}-origin;
+        const double distance=std::hypot(delta.x,delta.y);
+        if(distance<.5||!HasLineOfSight(CastRay(origin,delta*(1/distance),TargetBlocked),
+            distance,pos.x,pos.y))continue;
+        if(item&&!ItemSpaceOk(pos))continue;
+        return pos;
+    }
+    return std::nullopt;
+}
+
+void SandboxSpawnMonster()
+{
+    if(!SandboxReady()||QaSandboxFrozen||leveltype==DTYPE_TOWN||!MyPlayer->isLevelOwnedByLocalClient()) {
+        QaSandboxMessage="Spawn: unfreeze in dungeon";return;
+    }
+    const auto type=SandboxMonsterType(QaSandboxMonster);
+    const auto pos=SandboxSpawnPoint(false);
+    if(type>=LevelMonsterTypeCount||!pos||ActiveMonsterCount>=MaxMonsters) {
+        QaSandboxMessage="No loaded monster / free tile";return;
+    }
+    const auto count=ActiveMonsterCount;
+    SpawnMonster(*pos,MyPlayer->_pdir,type);
+    QaSandboxMessage=ActiveMonsterCount>count?"Spawned native monster":"Monster spawn rejected";
+    Log("QA Sandbox monster type {} at {},{}: {}",type,pos->x,pos->y,QaSandboxMessage);
+}
+
+void SandboxSpawnItem()
+{
+    if(!SandboxReady()||QaSandboxFrozen) {QaSandboxMessage="Spawn: unfreeze first";return;}
+    const auto pos=SandboxSpawnPoint(true);
+    if(!pos||ActiveItemCount>=MAXITEMS){QaSandboxMessage="No free item tile / slot";return;}
+    const auto count=ActiveItemCount;
+    switch(QaSandboxItem) {
+    case 1:CreateTypeItem(*pos,false,ItemType::Gold,0,false,false);break;
+    case 2:CreateTypeItem(*pos,false,ItemType::Misc,IMISC_HEAL,false,false);break;
+    case 3:CreateTypeItem(*pos,false,ItemType::Misc,IMISC_MANA,false,false);break;
+    default:CreateRndItem(*pos,false,false,false);break;
+    }
+    QaSandboxMessage=ActiveItemCount>count?"Spawned native item":"Item spawn rejected";
+    Log("QA Sandbox item type {} at {},{}: {}",QaSandboxItem,pos->x,pos->y,QaSandboxMessage);
+}
+
+constexpr int SandboxMenuY=72, SandboxRowH=28, SandboxCols=3, SandboxRows=5;
+bool SandboxMenuFits(int width,int height)
+{
+    return width>=320&&height>=SandboxMenuY+SandboxRowH*SandboxRows+20&&
+        WorldHeight()>=SandboxMenuY+SandboxRowH*SandboxRows+20;
+}
+Rectangle SandboxButtonRect(int width,int slot)
+{
+    const int w=std::min(480,width-16)/SandboxCols;
+    return {{8+(slot%SandboxCols)*w,SandboxMenuY+(slot/SandboxCols)*SandboxRowH},{w,SandboxRowH}};
+}
+
+// Live single-player visual authoring. Existing collision, actors and doors
+// remain simulation-owned; this panel never changes grid tiles or game saves.
+constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=7,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
+int ArchitectureEditorRowHeight()
+{
+    return std::clamp((WorldHeight()-ArchitectureEditorY-30)/ArchitectureEditorRows,17,22);
+}
+int ArchitectureEditorWidth(int width)
+{
+    return std::min(320,FirstPersonEnabled()?width-16:std::max(160,(width-24)*45/100))/4*4;
+}
+Rectangle ArchitectureMapRect(int width)
+{
+    const int left=ArchitectureEditorWidth(width)+16;
+    return {{left,ArchitectureEditorY+26},{std::clamp(width-left-8,1,960),std::clamp(WorldHeight()-ArchitectureEditorY-34,1,600)}};
+}
+ArchitectureMapView CurrentArchitectureMap(int width)
+{
+    const auto r=ArchitectureMapRect(width);
+    return MakeArchitectureMapView(ArchitectureMapCenter,r.size.width,r.size.height,MAXDUNX,MAXDUNY,ArchitectureMapZoom);
+}
+Rectangle ArchitectureMapButtonRect(int width,int slot)
+{
+    const auto r=ArchitectureMapRect(width);
+    const int w=r.size.width/5;
+    return {{r.position.x+slot*w,ArchitectureEditorY},{w,24}};
+}
+void EnsureArchitectureMap()
+{
+    if(ArchitectureMapReady)return;
+    const auto p=MyPlayer->position.tile;
+    ArchitectureMapCenter=ArchitectureBlankActive()&&ArchitectureBlankCameraReady?ArchitectureBlankCamera:Vec2{p.x+.5,p.y+.5};
+    ArchitectureMapReady=true;
+}
+bool ArchitectureNumericOpen=false;
+unsigned ArchitectureNumericField=0;
+std::string ArchitectureNumericValue;
+constexpr std::array<const char *,7> ArchitectureNumericNames{"X","Y","Z","YAW","SCALE X","SCALE Y","SCALE Z"};
+void SetArchitectureNumericValue(const ArchitectureEdit &e)
+{
+    const std::array<double,7> vals{e.root.x,e.root.y,e.z,e.yaw,e.scale[0],e.scale[1],e.scale[2]};
+    std::ostringstream str;str.imbue(std::locale::classic());str<<std::setprecision(12)<<vals[ArchitectureNumericField];
+    ArchitectureNumericValue=str.str();
+}
+Rectangle ArchitectureEditorRect(int width,int slot)
+{
+    const int w=ArchitectureEditorWidth(width)/ArchitectureEditorCols;
+    return {{8+(slot%ArchitectureEditorCols)*w,ArchitectureEditorY+(slot/ArchitectureEditorCols)*ArchitectureEditorRowHeight()},{w,ArchitectureEditorRowHeight()}};
+}
+bool ArchitectureEditorAvailable()
+{
+    return leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
+        &&!Modal()&&GetScreenWidth()>=380&&WorldHeight()>=ArchitectureEditorY+ArchitectureEditorRows*17+30;
+}
+std::vector<ArchitectureEdit> ArchitectureSelections()
+{
+    std::vector<ArchitectureEdit> result;
+    if(!ArchitectureBlankActive())for(const auto &p:TerrainProps) {
+        const auto &m=p.procedural;
+        if(!p.architectureOwner||m.architectureModel<0||ArchitectureOriginDeleted(ArchitectureDeletedOrigins,p.architectureOwner)||ArchitectureOverrideIndex(p.architectureOwner))continue;
+        result.push_back({0,p.architectureOwner,size_t(m.architectureModel),m.center,m.architectureZ,
+            m.architectureYaw,m.architectureScale});
+    }
+    for(const auto &e:ArchitectureEdits)if(ArchitectureOwnerPresent(e.owner))result.push_back(e);
+    return result;
+}
+bool ArchitectureSelectable(const ArchitectureEdit &e)
+{
+    if(e.model>=ActiveArchitectureCatalog.size()||
+        !ArchitectureCategoryMatches(ArchitectureBrowseCategory,ActiveArchitectureCatalog[e.model].kind))return false;
+    switch(ArchitecturePickScope) {
+    case 1:return e.owner&&!e.hidden;
+    case 2:return !e.owner;
+    case 3:return e.hidden;
+    default:return true;
+    }
+}
+bool ArchitectureIsSelected(const ArchitectureEdit &e)
+{
+    return ArchitectureSelectedId?e.id==ArchitectureSelectedId:
+        ArchitectureSelectedOwner&&e.owner==ArchitectureSelectedOwner;
+}
+void ArchitectureSelect(const ArchitectureEdit &e)
+{
+    ArchitectureSelectedId=e.id;ArchitectureSelectedOwner=e.owner;ArchitectureNextModel=e.model;
+    ArchitectureEditorStatus=e.hidden?"Hidden model; SHOW to restore":e.id?"Editing saved/local model":"Editing automatic model";
+}
+std::optional<ArchitectureEdit> ArchitectureCurrentSelection()
+{
+    if(!ArchitectureSelectedId&&!ArchitectureSelectedOwner)return std::nullopt;
+    for(const auto &e:ArchitectureEdits)if(ArchitectureIsSelected(e)&&ArchitectureOwnerPresent(e.owner))return e;
+    if(!ArchitectureBlankActive()&&!ArchitectureSelectedId)for(const auto &p:TerrainProps) {
+        const auto &m=p.procedural;
+        if(p.architectureOwner==ArchitectureSelectedOwner&&m.architectureModel>=0)
+            return ArchitectureEdit{0,p.architectureOwner,size_t(m.architectureModel),m.center,m.architectureZ,m.architectureYaw,m.architectureScale};
+    }
+    return std::nullopt;
+}
+uint32_t NextArchitectureEditId()
+{
+    for(uint32_t i=1;i<=ArchitectureEditLimit;++i)
+        if(std::none_of(ArchitectureEdits.begin(),ArchitectureEdits.end(),[&](const auto &e){return e.id==i;}))return i;
+    return 0;
+}
+bool CommitArchitectureEdit(ArchitectureEdit e)
+{
+    auto candidate=ArchitectureEdits;
+    if(!e.id) {
+        e.id=NextArchitectureEditId();
+        if(!e.id){ArchitectureEditorStatus="64 edit limit";return false;}
+        candidate.push_back(e);
+    } else {
+        const auto it=std::find_if(candidate.begin(),candidate.end(),[&](const auto &p){return e.id==p.id;});
+        if(it==candidate.end()){ArchitectureEditorStatus="Selection unavailable";return false;}
+        *it=e;
+    }
+    std::vector<PropVolume> meshes;
+    if(!BuildArchitectureEditMeshes(candidate,meshes)){ArchitectureEditorStatus="Transform/mesh limit";return false;}
+    ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+    ArchitectureSelect(e);ArchitectureDirty=true;ArchitectureEditorStatus=e.hidden?"Hidden; SAVE to persist":"Unsaved transform";
+    return true;
+}
+void OpenArchitectureEditor()
+{
+    if(!ArchitectureEditorAvailable()){
+        ArchitectureEditorStatus="Editor needs single-player town and enough screen space";return;
+    }
+    FindTerrainDefaults();BuildTerrainProps();UpdateCamera();
+    ArchitectureEditorOpen=true;ArchitectureNumericOpen=false;
+    CompactDevOpen=false;QaSandboxMenuOpen=false;EnsureArchitectureMap();
+    ArchitectureEditorStatus=ActiveArchitectureCatalog.empty()?"No model catalog":
+        !ArchitectureBlankMode&&!ArchitectureDeletionStoreReady?"Delete store unavailable":
+        FirstPersonEnabled()?"PICK or NEW; SAVE / EXPORT":"Tap map, NEW or MOVE";
+}
+void ToggleArchitectureCanvas()
+{
+    if(leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession)return;
+    FindTerrainDefaults();BuildTerrainProps();
+    if(ArchitectureDirty&&!SaveArchitectureEdits())return;
+    ArchitectureBlankMode=!ArchitectureBlankMode;
+    ArchitectureBlankCameraReady=false;ArchitectureEditsLoaded=false;ArchitectureDirty=false;
+    ArchitectureEdits.clear();ArchitectureEditedMeshes.clear();ArchitectureEditFile.clear();
+    ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitecturePinValid=false;ArchitectureNumericOpen=false;
+    ArchitectureMapReady=false;ArchitectureMapCollision=false;ArchitecturePickScope=0;
+    LoadArchitectureEdits();
+    // Invalidate only scene residency, retaining the native presentation device.
+    LastScene.reset();InvalidateVulkanDirectScene();
+    ArchitectureEditorStatus=ArchitectureBlankMode?"Blank: free editor camera":"Generated scene restored";
+    RedrawEverything();
+}
+void ArchitecturePickPoint(Vec2 point,double tolerance)
+{
+    const auto candidates=ArchitectureSelections();
+    double best=1e9;const ArchitectureEdit *picked=nullptr;
+    for(const auto &e:candidates) {
+        if(!ArchitectureSelectable(e)||!ArchitecturePointInFootprint(e,ActiveArchitectureCatalog[e.model],point,tolerance))continue;
+        // A visible overlapping footprint wins unless hidden-only is selected.
+        const double d=std::hypot(e.root.x-point.x,e.root.y-point.y)+(e.hidden&&ArchitecturePickScope!=3?1000.:0.);
+        if(d<best){best=d;picked=&e;}
+    }
+    if(picked)ArchitectureSelect(*picked);
+    else ArchitectureEditorStatus="Pin set; NEW or MOVE";
+}
+void ArchitectureMapTap(Point point)
+{
+    EnsureArchitectureMap();
+    const auto r=ArchitectureMapRect(GetScreenWidth());
+    const auto view=CurrentArchitectureMap(GetScreenWidth());
+    ArchitecturePin=ClampArchitecturePoint(view.World({double(point.x-r.position.x)+.5,double(point.y-r.position.y)+.5}),MAXDUNX,MAXDUNY);
+    ArchitecturePinValid=true;
+    ArchitecturePickPoint(ArchitecturePin,1./view.pixelsPerTile);
+}
+void ArchitectureMapButton(int slot)
+{
+    EnsureArchitectureMap();
+    if(slot==0)ArchitectureMapZoom=std::min(32.,ArchitectureMapZoom*2);
+    else if(slot==1)ArchitectureMapZoom=std::max(1.,ArchitectureMapZoom*.5);
+    else if(slot==2) {
+        if(ArchitecturePinValid)ArchitectureMapCenter=ArchitecturePin;
+        else {ArchitectureMapReady=false;EnsureArchitectureMap();}
+    } else if(slot==3)ArchitectureMapCollision=!ArchitectureMapCollision;
+    else if(slot==4) {
+        auto e=ArchitectureCurrentSelection();
+        if(e&&!e->hidden&&ArchitecturePinValid){e->root=ArchitecturePin;CommitArchitectureEdit(*e);}
+        else ArchitectureEditorStatus="Pick model and tap pin first";
+    }
+}
+void ArchitectureNumericButton(int slot)
+{
+    auto e=ArchitectureCurrentSelection();
+    if(!e){ArchitectureNumericOpen=false;return;}
+    if(slot>=0&&slot<7) {
+        ArchitectureNumericField=unsigned(slot);SetArchitectureNumericValue(*e);return;
+    }
+    if(slot==7){ArchitectureNumericOpen=false;return;}
+    if(slot>=8&&slot<=17&&ArchitectureNumericValue.size()<24)ArchitectureNumericValue+=char('0'+slot-8);
+    else if(slot==18&&ArchitectureNumericValue.find('.')==std::string::npos)ArchitectureNumericValue+='.';
+    else if(slot==19&&ArchitectureNumericValue.size()<24) {
+        if(!ArchitectureNumericValue.empty()&&ArchitectureNumericValue.front()=='-')ArchitectureNumericValue.erase(0,1);
+        else ArchitectureNumericValue.insert(0,1,'-');
+    } else if(slot==20&&!ArchitectureNumericValue.empty())ArchitectureNumericValue.pop_back();
+    else if(slot==21)ArchitectureNumericValue.clear();
+    else if(slot==22)SetArchitectureNumericValue(*e);
+    else if(slot==23) {
+        std::istringstream parser(ArchitectureNumericValue);parser.imbue(std::locale::classic());
+        double value;char trailing;
+        if(!(parser>>value)||(parser>>trailing)||!std::isfinite(value)){ArchitectureEditorStatus="Invalid number";return;}
+        switch(ArchitectureNumericField) {
+        case 0:e->root.x=value;break;
+        case 1:e->root.y=value;break;
+        case 2:e->z=value;break;
+        case 3:e->yaw=ArchitectureRotate(value,0);break;
+        default:e->scale[ArchitectureNumericField-4]=value;break;
+        }
+        if(CommitArchitectureEdit(*e))ArchitectureNumericOpen=false;
+    }
+}
+void DeleteArchitectureInstance(const ArchitectureEdit &e)
+{
+    auto candidate=ArchitectureEdits;
+    candidate.erase(std::remove_if(candidate.begin(),candidate.end(),[&](const auto &p){
+        return e.owner?p.owner==e.owner:p.id==e.id;
+    }),candidate.end());
+    std::vector<PropVolume> meshes;
+    if(!BuildArchitectureEditMeshes(candidate,meshes)){
+        ArchitectureEditorStatus="Delete failed: invalid scene";return;
+    }
+    if(e.owner) {
+        if(!ArchitectureDeletionScope()||!ArchitectureDeletionStoreReady){
+            ArchitectureEditorStatus="Delete store unavailable";return;
+        }
+        const auto it=std::find_if(TerrainProps.begin(),TerrainProps.end(),[&](const auto &p){return p.architectureOwner==e.owner;});
+        if(it==TerrainProps.end()||it->architectureOwnerCells.empty()){
+            ArchitectureEditorStatus="Origin unavailable; not deleted";return;
+        }
+        auto deleted=ArchitectureDeletedOrigins;
+        if(!AddArchitectureDeletion(deleted,e.owner,it->architectureOwnerCells,size_t(MAXDUNX)*MAXDUNY)){
+            ArchitectureEditorStatus="Origin invalid or deletion limit";return;
+        }
+        if(!SaveArchitectureDeletions(deleted)){
+            ArchitectureEditorStatus="Delete save failed; unchanged";return;
+        }
+        // Persisted before rebuilding. Old game saves and old transform
+        // records cannot reintroduce the excluded origin. Catalog is intact.
+        ArchitectureDeletedOrigins=std::move(deleted);
+        ArchitectureDeletedCells=ArchitectureDeletionMask(ArchitectureDeletedOrigins,size_t(MAXDUNX)*MAXDUNY);
+        ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+        ArchitectureDirty=true;
+        const bool editsSaved=SaveArchitectureEdits();
+        TerrainProps.clear();TerrainPropsReady=false;
+        BuildTerrainProps();
+        LastScene.reset();InvalidateVulkanDirectScene();
+        ArchitectureEditorStatus=editsSaved?"Deleted from map; saved":"Deleted; other edits unsaved";
+    } else {
+        if(!e.id||ArchitectureEditFile.empty()||
+            !WriteDiagnosticReportAtomically(ArchitectureEditFile,[&](std::ostream &out){WriteArchitectureEdits(out,candidate);})){
+            ArchitectureEditorStatus="Delete save failed; unchanged";return;
+        }
+        ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+        ArchitectureDirty=false;
+        LastScene.reset();InvalidateVulkanDirectScene();
+        ArchitectureEditorStatus="Instance deleted; saved";
+    }
+    ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;
+    ArchitecturePin=e.root;ArchitecturePinValid=true;
+    ArchitecturePickScope=0;
+    RedrawEverything();
+}
+
+void ArchitectureEditorButton(int slot)
+{
+    if(ArchitectureNumericOpen){ArchitectureNumericButton(slot);return;}
+    BuildTerrainProps();
+    if(ActiveArchitectureCatalog.empty()){ArchitectureEditorStatus="No model catalog";if(slot==23)ArchitectureEditorOpen=false;return;}
+    auto current=ArchitectureCurrentSelection();
+    const double step=ArchitecturePositionSteps[ArchitecturePrecision],angle=ArchitectureRotationSteps[ArchitecturePrecision];
+    if(slot==0||slot==1) {
+        auto candidates=ArchitectureSelections();
+        candidates.erase(std::remove_if(candidates.begin(),candidates.end(),[](const auto &e){return !ArchitectureSelectable(e);}),candidates.end());
+        if(candidates.empty()){ArchitectureEditorStatus="No models in filter";return;}
+        if(slot==0) {
+            if(!FirstPersonEnabled()) {
+                if(ArchitecturePinValid)ArchitecturePickPoint(ArchitecturePin,0.1);
+                else ArchitectureEditorStatus="Tap map to set pin";
+                return;
+            }
+            double best=1e9;const ArchitectureEdit *picked=nullptr;
+            for(const auto &e:candidates) {
+                if(e.hidden&&ArchitecturePickScope!=3)continue;
+                const double hit=ArchitecturePickDistance(e,ActiveArchitectureCatalog[e.model],Camera,Yaw);
+                if(hit<best){best=hit;picked=&e;}
+            }
+            if(picked)ArchitectureSelect(*picked);else ArchitectureEditorStatus="Aim at model or NEXT";
+        } else {
+            const auto it=std::find_if(candidates.begin(),candidates.end(),ArchitectureIsSelected);
+            const size_t i=it==candidates.end()?0:(size_t(it-candidates.begin())+1)%candidates.size();
+            ArchitectureSelect(candidates[i]);
+        }
+        return;
+    }
+    if(slot==2) {
+        ArchitectureEdit e;
+        e.model=ArchitectureNextModel%ActiveArchitectureCatalog.size();
+        const auto &m=ActiveArchitectureCatalog[e.model];
+        if(!FirstPersonEnabled()&&!ArchitecturePinValid){ArchitectureEditorStatus="Tap map to set pin";return;}
+        e.root=ClampArchitecturePoint(!FirstPersonEnabled()?ArchitecturePin:Camera+Forward(Yaw)*std::min(16.,std::max(3.,m.depth*.5+2)),MAXDUNX,MAXDUNY);
+        ArchitecturePickScope=0;CommitArchitectureEdit(e);return;
+    }
+    if(slot==3||slot==20) {
+        ArchitectureNextModel=ArchitectureBrowse(ActiveArchitectureCatalog,ArchitectureNextModel,ArchitectureBrowseCategory,slot==3?1:-1);
+        ArchitectureEditorStatus="Catalog model ready: NEW or SWAP";return;
+    }
+    if(slot==21) {
+        if(!current){ArchitectureEditorStatus="PICK or NEXT first";return;}
+        current->model=ArchitectureNextModel;current->hidden=false;CommitArchitectureEdit(*current);return;
+    }
+    if(slot==24) {
+        for(unsigned n=0;n<4;++n) {
+            ArchitectureBrowseCategory=ArchitectureCategory((unsigned(ArchitectureBrowseCategory)+1)%4);
+            if(std::any_of(ActiveArchitectureCatalog.begin(),ActiveArchitectureCatalog.end(),[](const auto &m){return ArchitectureCategoryMatches(ArchitectureBrowseCategory,m.kind);}))break;
+        }
+        if(!ArchitectureCategoryMatches(ArchitectureBrowseCategory,ActiveArchitectureCatalog[ArchitectureNextModel%ActiveArchitectureCatalog.size()].kind))
+            ArchitectureNextModel=ArchitectureBrowse(ActiveArchitectureCatalog,ArchitectureNextModel,ArchitectureBrowseCategory,1);
+        if(current&&!ArchitectureSelectable(*current)){ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;}
+        ArchitectureEditorStatus="Category changed";return;
+    }
+    if(slot==26) {
+        ArchitecturePickScope=(ArchitecturePickScope+1)%4;
+        if(current&&!ArchitectureSelectable(*current)){ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;}
+        ArchitectureEditorStatus="Selection filter changed";return;
+    }
+    if(slot==27) {
+        if(!FirstPersonEnabled()){ArchitectureMapGround=!ArchitectureMapGround;}
+        else if(current) {
+            ArchitecturePin=current->root;ArchitecturePinValid=true;
+            ArchitectureMapCenter=ArchitecturePin;ArchitectureMapReady=true;
+            if(ArchitectureBlankActive()) {
+                ArchitectureBlankCamera=ClampArchitecturePoint(current->root-Forward(Yaw)*4.,MAXDUNX,MAXDUNY);
+                ArchitectureBlankCameraReady=true;
+                const auto aim=current->root-ArchitectureBlankCamera;
+                Yaw=std::atan2(aim.y,aim.x);Pitch=0;
+            }
+            ArchitectureEditorStatus="Selected root pinned";
+        } else ArchitectureEditorStatus="PICK or NEXT first";
+        return;
+    }
+    if(slot==19){ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureEditorStatus="Selection cleared";return;}
+    if(slot==22){
+        if(!current||current->hidden){ArchitectureEditorStatus="Select a visible model first";return;}
+        ArchitectureNumericOpen=true;ArchitectureNumericField=0;SetArchitectureNumericValue(*current);return;
+    }
+    if(slot==14){ArchitectureScaleAxis=(ArchitectureScaleAxis+1)%4;return;}
+    if(slot==15){ArchitecturePrecision=(ArchitecturePrecision+1)%ArchitectureRotationSteps.size();return;}
+    if(slot==17){SaveArchitectureEdits();return;}
+    if(slot==18){if(SaveArchitectureEdits()){ExportPassiveReport();ArchitectureEditorStatus="Export: Download/DiabloFPS";}return;}
+    if(slot==23){if(!ArchitectureDirty||SaveArchitectureEdits())ArchitectureEditorOpen=false;return;}
+    if(!current){ArchitectureEditorStatus="PICK, NEXT or NEW first";return;}
+    if(slot==16){DeleteArchitectureInstance(*current);return;}
+    if(slot==25) {
+        if(!current->owner){ArchitectureEditorStatus="New model: use DELETE";return;}
+        if(current->hidden) {
+            // Legacy V88.3 hidden records can still be shown or deleted.
+            current->hidden=false;CommitArchitectureEdit(*current);return;
+        }
+        if(!current->id){ArchitectureEditorStatus="Already baseline";return;}
+        const auto id=current->id;const auto owner=current->owner;
+        auto candidate=ArchitectureEdits;
+        candidate.erase(std::remove_if(candidate.begin(),candidate.end(),[&](const auto &p){return p.id==id;}),candidate.end());
+        std::vector<PropVolume> meshes;
+        if(!BuildArchitectureEditMeshes(candidate,meshes))return;
+        ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+        ArchitectureSelectedId=0;ArchitectureSelectedOwner=owner;ArchitectureDirty=true;
+        ArchitectureEditorStatus="Automatic model restored";return;
+    }
+    if(current->hidden){ArchitectureEditorStatus="SHOW model before transform";return;}
+    switch(slot) {
+    case 4:current->root.x-=step;break;
+    case 5:current->root.x+=step;break;
+    case 6:current->root.y-=step;break;
+    case 7:current->root.y+=step;break;
+    case 8:current->z-=step;break;
+    case 9:current->z+=step;break;
+    case 10:current->yaw=ArchitectureRotate(current->yaw,-angle);break;
+    case 11:current->yaw=ArchitectureRotate(current->yaw,angle);break;
+    case 12:case 13:
+        for(unsigned i=0;i<3;++i)if(!ArchitectureScaleAxis||ArchitectureScaleAxis==i+1)
+            current->scale[i]*=slot==12?1./ArchitectureScaleSteps[ArchitecturePrecision]:ArchitectureScaleSteps[ArchitecturePrecision];
+        break;
+    default:return;
+    }
+    CommitArchitectureEdit(*current);
+}
+void DrawArchitectureMap(const Surface &out)
+{
+    EnsureArchitectureMap();
+    const auto r=ArchitectureMapRect(out.w());
+    const auto view=CurrentArchitectureMap(out.w());
+    const int w=r.size.width,h=r.size.height;
+    if(w<1||h<1||size_t(w)*h>1024U*1024U)return;
+    const std::array<const char *,5> buttons{"ZOOM +","ZOOM -","CENTER",ArchitectureMapCollision?"SOLID ON":"SOLID OFF","MOVE PIN"};
+    for(int i=0;i<5;++i) {
+        const auto button=ArchitectureMapButtonRect(out.w(),i);
+        DrawHalfTransparentRectTo(out,button.position.x,button.position.y,button.size.width,button.size.height);
+        DrawString(out,buttons[i],button,{.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
+    // Cache the static textured editor map separately from live actor and
+    // transform markers. Rebuild only on pan/zoom, source change or toggle.
+    static std::vector<uint8_t> pixels,basePixels;
+    static std::array<uint8_t,sizeof(dPiece)> baseSource{};
+    static ArchitectureMapView baseView{};
+    static bool baseGround=false,baseCollision=false;
+    static int baseFloorPiece=-1,baseLevel=-1;
+    const bool rebuild=basePixels.size()!=size_t(w)*h||baseView.width!=w||baseView.height!=h
+        ||baseView.center.x!=view.center.x||baseView.center.y!=view.center.y
+        ||baseView.pixelsPerTile!=view.pixelsPerTile||baseGround!=ArchitectureMapGround
+        ||baseCollision!=ArchitectureMapCollision||baseFloorPiece!=FloorPiece||baseLevel!=currlevel
+        ||std::memcmp(baseSource.data(),dPiece,sizeof(dPiece))!=0;
+    if(rebuild) {
+        basePixels.assign(size_t(w)*h,PAL16_GRAY+14);
+        std::array<uint8_t,MAXDUNX*MAXDUNY> solid{};
+        if(ArchitectureMapCollision)for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y)
+            solid[size_t(x)*MAXDUNY+y]=IsTileSolid({x,y})||dPiece[x][y]==0;
+        const double scale=view.pixelsPerTile,grid=scale>=8?1.:scale>=2?5.:10.;
+        static std::vector<const Texture *> floorCache;
+        if(ArchitectureMapGround)floorCache.assign(size_t(MAXDUNX)*MAXDUNY,nullptr);
+        for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+            const auto p=view.World({x+.5,y+.5});
+            const int tx=Tile(p.x),ty=Tile(p.y);
+            if(tx<0||tx>=MAXDUNX||ty<0||ty>=MAXDUNY)continue;
+            uint8_t c=PAL16_GRAY+11;
+            if(ArchitectureMapGround) {
+                auto &texture=floorCache[size_t(tx)*MAXDUNY+ty];
+                if(!texture)texture=&GetTexture(ResolveFloorArt(tx,ty));
+                const int u=std::clamp(int((p.x-tx)*64),0,63),v=std::clamp(int((p.y-ty)*64),0,63);
+                uint8_t sample=texture->floor[v*64+u];
+                if(!sample)sample=GetTexture(FloorPiece).floor[v*64+u];
+                if(sample)c=sample;
+            }
+            if(ArchitectureMapCollision&&solid[size_t(tx)*MAXDUNY+ty])c=PAL16_RED+9;
+            if(std::abs(std::remainder(p.x,grid))*scale<.55||std::abs(std::remainder(p.y,grid))*scale<.55)c=PAL16_GRAY+8;
+            basePixels[size_t(y)*w+x]=c;
+        }
+        baseView=view;baseGround=ArchitectureMapGround;baseCollision=ArchitectureMapCollision;
+        baseFloorPiece=FloorPiece;baseLevel=currlevel;
+        std::memcpy(baseSource.data(),dPiece,sizeof(dPiece));
+    }
+    pixels=basePixels;
+    const auto pixel=[&](int x,int y,uint8_t color) {
+        if(x>=0&&x<w&&y>=0&&y<h)pixels[size_t(y)*w+x]=color;
+    };
+    const auto line=[&](Vec2 a,Vec2 b,uint8_t color) {
+        a=view.Screen(a);b=view.Screen(b);
+        const int steps=std::max(1,int(std::ceil(std::max(std::abs(b.x-a.x),std::abs(b.y-a.y)))));
+        for(int i=0;i<=steps;++i) {
+            const auto v=a+(b-a)*(double(i)/steps);
+            pixel(int(std::lround(v.x)),int(std::lround(v.y)),color);
+        }
+    };
+    const auto mark=[&](Vec2 p,int radius,uint8_t color) {
+        const auto v=view.Screen(p);const int x=int(std::lround(v.x)),y=int(std::lround(v.y));
+        for(int i=-radius;i<=radius;++i){pixel(x+i,y,color);pixel(x,y+i,color);}
+    };
+    const auto instances=ArchitectureSelections();
+    for(const auto &e:instances) {
+        if(e.model>=ActiveArchitectureCatalog.size())continue;
+        const auto &m=ActiveArchitectureCatalog[e.model];
+        const uint8_t color=ArchitectureIsSelected(e)?PAL16_YELLOW+1:e.hidden?PAL16_RED+1:
+            !ArchitectureSelectable(e)?PAL16_GRAY+7:e.id?PAL16_BLUE+2:PAL16_BEIGE+3;
+        const auto c=ArchitectureFootprintCorners(e,m);
+        for(unsigned j=0;j<c.size();++j)line(c[j],c[(j+1)%c.size()],color);
+        const auto f=Forward(e.yaw*Pi/180.);
+        line(e.root,e.root+f*(m.width*e.scale[0]*.5),color);
+        mark(e.root,2,color);
+    }
+    for(const auto &t:Towners)if(t.anim)mark({t.position.x+.5,t.position.y+.5},2,PAL16_BEIGE);
+    const auto player=MyPlayer->position.tile;
+    mark({player.x+.5,player.y+.5},4,PAL16_BLUE);
+    if(ArchitectureBlankActive()&&ArchitectureBlankCameraReady)mark(ArchitectureBlankCamera,4,PAL16_ORANGE);
+    if(ArchitecturePinValid)mark(ArchitecturePin,6,PAL16_YELLOW);
+    if(!NativeUiCapture.Pixels(out,r.position.x,r.position.y,w,h,false,[&](int x,int y) {
+        return uint16_t(0x100|pixels[size_t(y)*w+x]);})) {
+        for(int y=0;y<h;++y)std::memcpy(out.at(r.position.x,r.position.y+y),pixels.data()+size_t(y)*w,w);
+    }
+    char info[100];
+    if(ArchitecturePinValid)std::snprintf(info,sizeof(info),"PIN X %.3f  Y %.3f  |  %.0fx",ArchitecturePin.x,ArchitecturePin.y,ArchitectureMapZoom);
+    else std::snprintf(info,sizeof(info),"TAP PIN / DRAG PAN  |  %.0fx",ArchitectureMapZoom);
+    DrawHalfTransparentRectTo(out,r.position.x,r.position.y,w,18);
+    DrawString(out,info,Rectangle{r.position,{w,18}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+}
+void DrawArchitectureEditor(const Surface &out)
+{
+    if(!ArchitectureEditorOpen||!ArchitectureEditorAvailable())return;
+    const std::array<const char *,4> axes{"XYZ","X","Y","Z"};
+    const std::array<const char *,4> precisions{"45 DEG","5 DEG","1 DEG","0.1 DEG"};
+    const std::array<const char *,4> categories{"CAT ALL","CAT BLDG","CAT HALL","CAT WALL"};
+    const std::array<const char *,4> scopes{"ALL","AUTO ONLY","NEW ONLY","HIDDEN"};
+    const auto selected=ArchitectureCurrentSelection();
+    const char *resetLabel=selected&&selected->hidden?"SHOW":"RESET";
+    std::array<std::string,ArchitectureEditorSlots> labels{
+        "PICK","NEXT","NEW","MODEL +","X -","X +","Y -","Y +","Z -","Z +","ROT -","ROT +",
+        "SCALE -","SCALE +",std::string("AX ")+axes[ArchitectureScaleAxis],precisions[ArchitecturePrecision],
+        "DELETE","SAVE","EXPORT","UNSELECT","MODEL -","SWAP","NUMERIC","CLOSE",
+        categories[unsigned(ArchitectureBrowseCategory)],resetLabel,scopes[ArchitecturePickScope],
+        FirstPersonEnabled()?(ArchitectureBlankActive()?"FOCUS":"PIN SEL"):ArchitectureMapGround?"GROUND ON":"GROUND OFF"};
+    if(ArchitectureNumericOpen) {
+        labels={"X","Y","Z","YAW","SCALE X","SCALE Y","SCALE Z","CANCEL",
+            "0","1","2","3","4","5","6","7","8","9",".","+/-","BACK","CLEAR","RESET","APPLY"};
+    }
+    const int width=ArchitectureEditorWidth(out.w());
+    const int rowHeight=ArchitectureEditorRowHeight(),rows=ArchitectureNumericOpen?6:ArchitectureEditorRows;
+    DrawHalfTransparentRectTo(out,8,ArchitectureEditorY,width,rows*rowHeight+28);
+    for(int i=0;i<(ArchitectureNumericOpen?24:ArchitectureEditorSlots);++i) {
+        const auto r=ArchitectureEditorRect(out.w(),i);
+        DrawHalfTransparentRectTo(out,r.position.x+1,r.position.y+1,r.size.width-2,r.size.height-2);
+        DrawString(out,labels[i],r,{.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
+    char info[150]{};
+    auto e=ArchitectureCurrentSelection();
+    if(ArchitectureNumericOpen)std::snprintf(info,sizeof(info),"%s = %s",ArchitectureNumericNames[ArchitectureNumericField],ArchitectureNumericValue.c_str());
+    else if(e)std::snprintf(info,sizeof(info),"M%zu>%zu X%.2f Y%.2f Z%.2f R%.1f",e->model,ArchitectureNextModel,e->root.x,e->root.y,e->z,e->yaw);
+    else std::snprintf(info,sizeof(info),"MODEL %zu / %zu | PICK or NEW",ArchitectureNextModel,ActiveArchitectureCatalog.size());
+    const int y=ArchitectureEditorY+rows*rowHeight;
+    DrawString(out,info,Rectangle{{8,y},{width,16}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    if(!FirstPersonEnabled())DrawArchitectureMap(out);
+    else if(e) {
+        const auto p=Project(Camera,Yaw,e->root,out.w());
+        if(p.depth>.1&&p.screenX>0&&p.screenX<out.w()-20) {
+            DrawString(out,"[SEL]",Rectangle{{int(p.screenX)-24,WorldHeight()/2-28},{48,18}},
+                {.flags=UiFlags::ColorGold|UiFlags::AlignCenter});
+        }
+    }
+    DrawString(out,ArchitectureEditorStatus+(ArchitectureDirty?" *":""),Rectangle{{8,y+13},{width,15}},
+        {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+}
+
+void SandboxButton(int slot)
+{
+    if(!QaSandboxSession) {
+        if(slot==0){QaMode=!QaMode;QaSandboxMenuOpen=false;}
+        else if(slot==1){StartSandbox();if(QaSandboxSession)QaSandboxMenuOpen=false;}
+        else if(slot==2)QaSandboxMenuOpen=false;
+        else if(slot==3){QaSandboxMenuOpen=false;ExportPassiveReport();}
+        else if(slot==4) {
+            QaSandboxMenuOpen=false;
+            if(ArchitectureEditorAvailable()) {
+                OpenArchitectureEditor();
+            }
+        }
+        return;
+    }
+    if (GeometryLabMenu) {
+        if ((GeometryLabLoad.valid() || GeometryLabRunning) && slot!=7 && slot!=8 && slot!=9) return;
+        switch (slot) {
+        case 0: GeometryLabModeIndex=(GeometryLabModeIndex+1)%3;break;
+        case 1: GeometryLabCountIndex=(GeometryLabCountIndex+1)%GeometryLabCounts.size();break;
+        case 2: GeometryLabCapIndex=(GeometryLabCapIndex+1)%GeometryLabCaps.size();break;
+        case 3: GeometryLabCull=!GeometryLabCull;break;
+        case 6:
+            if (GeometryLabLoad.valid()) break;
+            ReadGeometryLabPressure();
+            if (GeometryLabThermal>=3) { QaSandboxMessage="Stopped for memory or thermal pressure";break; }
+            if (GeometryLabSustained && GeometryLabModeIndex!=2 && GeometryLabCounts[GeometryLabCountIndex]>GeometryLabSustainedTriangleLimit) {
+                QaSandboxMessage="Use burst for loads above 2.8M";
+                break;
+            }
+            GeometryLabClockStarted=false;
+            GeometryLabRequestedAt=SDL_GetTicks();
+            if (GeometryLabModeIndex!=2) {
+                GeometryLabMesh.reset();
+                GeometryLabPending=true;
+                try {
+                    GeometryLabLoad=std::async(std::launch::async,[] { return LabGeometry::Synthetic(); });
+                } catch (const std::exception &) {
+                    FinishGeometryLab("Geometry Lab partial: cannot start loader");
+                    break;
+                }
+                QaSandboxMessage="Loading Geometry Lab. STOP cancels run.";
+            } else {
+                GeometryLabStart=SDL_GetTicks();
+                GeometryLabRunning=true;
+                QaSandboxMenuOpen=false;
+            }
+            RenderState.Retry();
+            LiveGpuError.clear();
+            break;
+        case 7:
+            FinishGeometryLab("Geometry Lab partial: cancelled");
+            break;
+        case 8:
+            FinishGeometryLab("Geometry Lab partial: exited");
+            GeometryLabMenu=false;
+            break;
+        case 9:
+            QaSandboxMenuOpen=false;
+            ExportPassiveReport();
+            break;
+        case 10:
+            GeometryLabSustained=!GeometryLabSustained;
+            GeometryLabDurationMs=GeometryLabSustained?60000:12000;
+            break;
+        case 11:
+            GeometryLabWarmupMs=GeometryLabWarmupMs==0?1000:GeometryLabWarmupMs==1000?3000:GeometryLabWarmupMs==3000?5000:0;
+            break;
+        case 12:
+            GeometryLabDurationMs=GeometryLabDurationMs==5000?12000:GeometryLabDurationMs==12000?30000:GeometryLabDurationMs==30000?60000:5000;
+            GeometryLabSustained=GeometryLabDurationMs>12000;
+            break;
+        case 13: GeometryLabShowOverlay=!GeometryLabShowOverlay;break;
+        }
+        return;
+    }
+    switch(slot) {
+    case 0:QaSandboxLevel=(QaSandboxLevel+SandboxLastLevel())%(SandboxLastLevel()+1);break;
+    case 1:
+        if(!SandboxReady()||QaSandboxLevel==currlevel) {
+            QaSandboxMessage="Stand still; choose another level";break;
+        }
+        QaSandboxFrozen=QaSandboxStep=false;QaSandboxMenuOpen=false;
+        StartNewLvl(*MyPlayer,QaSandboxLevel==0?WM_DIABPREVLVL:WM_DIABNEXTLVL,QaSandboxLevel);
+        Log("QA Sandbox native level request {}",QaSandboxLevel);break;
+    case 2:QaSandboxLevel=(QaSandboxLevel+1)%(SandboxLastLevel()+1);break;
+    case 3:
+        QaSandboxSpellLevel=QaSandboxSpellLevel%MaxSpellLevel+1;
+        SandboxGrantSpells();break;
+    case 4:QaSandboxGod=!QaSandboxGod;break;
+    case 5:QaSandboxFrozen=!QaSandboxFrozen;QaSandboxStep=false;QaSandboxMenuOpen=false;break;
+    case 6:QaSandboxFrozen=true;QaSandboxStep=true;QaSandboxMenuOpen=false;break;
+    case 7:
+        QaSandboxFrozen=true;QaSandboxStep=false;QaSandboxMenuOpen=false;
+        VkWorldPreview={};VkWorldPending=true;VkWorldLabel="VK ...";break;
+    case 8:QaSandboxMenuOpen=false;break;
+    case 9:
+        QaSandboxMonster=SandboxMonsterType(QaSandboxMonster+1);break;
+    case 10:SandboxSpawnMonster();break;
+    case 11:QaSandboxItem=(QaSandboxItem+1)%4;break;
+    case 12:SandboxSpawnItem();break;
+    case 13:GeometryLabMenu=true;QaSandboxMessage="Geometry Lab  •  finite burst";break;
+    case 14:
+        QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;
+        gbRunGameResult=false;gbRunGame=false;break;
+    }
+}
+
+void DrawSandboxMenu(const Surface &out)
+{
+    if(!QaSandboxMenuOpen||!SandboxMenuFits(out.w(),out.h()))return;
+    const auto type=SandboxMonsterType(QaSandboxMonster);
+    const std::string mon=type<LevelMonsterTypeCount&&leveltype!=DTYPE_TOWN
+        ?std::string(LevelMonsterTypes[type].data().name).substr(0,16):"No monster";
+    const std::array<std::string,4> itemNames{"Loot","Gold","Health pot","Mana pot"};
+    const std::array<std::string,15> labels{
+        "L -","GO L "+std::to_string(QaSandboxLevel),"L +",
+        "SPELL LV "+std::to_string(QaSandboxSpellLevel),QaSandboxGod?"GOD ON":"GOD OFF",
+        QaSandboxFrozen?"RESUME":"FREEZE","STEP","FREEZE+VK","CLOSE",
+        mon,"SPAWN MON",itemNames[size_t(QaSandboxItem)],"SPAWN ITEM",
+        "GEOMETRY LAB","EXIT LAB"};
+    const std::array<std::string,5> entry{QaMode?"QA 2X ON":"QA 2X OFF","START LAB","CLOSE","EXPORT REPORT","ARCH EDITOR"};
+    const std::array<std::string,3> modes{"RAW","PERSISTENT","REAL WORLD"};
+    const auto cap=GeometryLabCaps[GeometryLabCapIndex];
+    const std::array<std::string,15> geometry{
+        modes[GeometryLabModeIndex],std::to_string(GeometryLabCounts[GeometryLabCountIndex]),cap?std::to_string(cap)+" FPS":"UNLIMITED",
+        GeometryLabCull?"FRUSTUM":"CULL OFF","","",
+        "START","STOP","BACK","EXPORT REPORT",GeometryLabSustained?"SUSTAINED":"BURST","WARM "+std::to_string(GeometryLabWarmupMs/1000)+"S",
+        "RUN "+std::to_string(GeometryLabDurationMs/1000)+"S",GeometryLabShowOverlay?"HUD COMPARE":"HUD OFF",""};
+    const int count=QaSandboxSession?int(labels.size()):int(entry.size());
+    const int w=std::min(480,out.w()-16)/SandboxCols*SandboxCols;
+    DrawHalfTransparentRectTo(out,8,SandboxMenuY,w,((count+2)/3)*SandboxRowH+20);
+    for(int i=0;i<count;++i) {
+        if (QaSandboxSession && GeometryLabMenu && geometry[size_t(i)].empty()) continue;
+        const auto rect=SandboxButtonRect(out.w(),i);
+        DrawHalfTransparentRectTo(out,rect.position.x,rect.position.y,rect.size.width,rect.size.height);
+        DrawString(out,QaSandboxSession?(GeometryLabMenu?geometry[size_t(i)]:labels[size_t(i)]):entry[size_t(i)],rect,
+            {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
+    DrawString(out,QaSandboxMessage,Rectangle{{10,SandboxMenuY+((count+2)/3)*SandboxRowH},{w-4,20}},
+        {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+}
+
+// Supplement sparse grid with positions close to actual panel geometry.
+void AddAutoVkPanelTargets()
+{
+    if(!AutoQaGpu||!AutoQaAdaptive||leveltype==DTYPE_TOWN)return;
+    size_t added=0;
+    for(int x=0;x<MAXDUNX&&added<12;++x)for(int y=0;y<MAXDUNY&&added<12;++y) {
+        if(dPiece[x][y]==0||dPiece[x][y]>=MAXTILES)continue;
+        bool missing=false;
+        const auto *arch=EnsureCaptureArchitecture({x,y},missing);
+        if(!arch||missing)continue;
+        bool hasPanel=false;
+        for(int face=0;face<2;++face) {
+            const auto &p=arch->panelBounds[face];
+            hasPanel|=arch->wallCoverage[face]>=.01&&p.x0<p.x1&&p.y0<p.y1;
+        }
+        if(!hasPanel)continue;
+        bool chosen=false;
+        for(int r=1;r<=3&&!chosen;++r)for(int dx=-r;dx<=r&&!chosen;++dx)for(int dy=-r;dy<=r&&!chosen;++dy) {
+            if(std::max(std::abs(dx),std::abs(dy))!=r||!AutoQaWalkable(x+dx,y+dy))continue;
+            const Vec2 p{double(x+dx)+.5,double(y+dy)+.5};
+            if(std::any_of(AutoQaPoints.begin(),AutoQaPoints.end(),[&](Vec2 q){
+                return std::abs(q.x-p.x)<.01&&std::abs(q.y-p.y)<.01;
+            }))continue;
+            AutoQaPoints.push_back(p);++added;chosen=true;
+        }
+    }
+    AutoQaLog("L"+std::to_string(AutoQaLevel)+" panel target points="+std::to_string(added));
+}
+
+void QueueAutoVkEvidence()
+{
+    if(!AutoQaGpu||AutoQaLevel<0||AutoQaLevel>AutoQaLastLevel)return;
+    const bool capOk=!CaptureFailed&&LastScene&&LastScene->Complete();
+    const bool good=capOk&&VkWorldPreview.passed;
+    const bool panel=good&&std::find(VkWorldPreview.pixels.begin(),VkWorldPreview.pixels.end(),uint8_t(6))!=VkWorldPreview.pixels.end();
+    const bool sprite=good&&std::find(VkWorldPreview.pixels.begin(),VkWorldPreview.pixels.end(),uint8_t(7))!=VkWorldPreview.pixels.end();
+    const bool firstSprite=sprite&&!AutoQaSpriteShot[AutoQaLevel];
+    bool selected=false;
+    if(good&&!AutoQaRepresentative[AutoQaLevel]) {
+        AutoQaRepresentative[AutoQaLevel]=true;selected=true;
+    }
+    if(panel&&!AutoQaPanelShot[AutoQaLevel]) {
+        AutoQaPanelShot[AutoQaLevel]=true;selected=true;
+    }
+    if(firstSprite) {
+        AutoQaSpriteShot[AutoQaLevel]=true;selected=true;
+    }
+    if(!good&&AutoQaErrorShots[AutoQaLevel]<AutoQaErrorShotLimit) {
+        ++AutoQaErrorShots[AutoQaLevel];selected=true;
+    }
+    if(selected)
+        AutoQaShotName="shot-L"+std::to_string(AutoQaLevel)+"-X"+std::to_string(Tile(AutoQaCamera.x))
+            +"-Y"+std::to_string(Tile(AutoQaCamera.y))+"-V"+std::to_string(AutoQaView+1)
+            +"-S"+std::to_string(AutoQaSamples+1)+(good?(firstSprite?"-SPRITE":panel?"-PANEL":"-OK"):"-ISSUE")+".bmp";
+}
+
+void TickAutoQa()
+{
+    if (!AutoQaRunning || MyPlayer == nullptr) return;
+    const uint32_t now = SDL_GetTicks();
+    if (!gbActive) {
+        AutoQaProgressTime = now;
+        return;
+    }
+    if (now - AutoQaProgressTime > AutoQaTimeout) {
+        if (AutoQaLevel >= 0 && AutoQaLevel <= AutoQaLastLevel)
+            AutoQaResults[AutoQaLevel] = 3;
+        FinishAutoQa("AUTO stopped: timeout");
+        return;
+    }
+    if (MyPlayer->_pLvlChanging || !CameraReady || !FirstPersonEnabled() || Modal()) return;
+    if (currlevel < 0 || currlevel > AutoQaLastLevel || setlevel) {
+        FinishAutoQa("AUTO stopped: unexpected level");
+        return;
+    }
+    MyPlayer->_pInvincible = true;
+    // Do not sample Tristram or intervening levels for a single-level run.
+    // The isolated save has already been initialized before this request.
+    if (AutoQaRequestedLevel >= 0) {
+        if (currlevel != AutoQaRequestedLevel) return;
+        AutoQaRequestedLevel = -1;
+    }
+    if (AutoQaLevel < 0 && AutoQaSelectedLevel > 0 && currlevel == 0) {
+        AutoQaRequestLevel(AutoQaSelectedLevel, now);
+        return;
+    }
+    if (AutoQaSelectedLevel >= 0 && currlevel != AutoQaSelectedLevel) {
+        FinishAutoQa("AUTO stopped: unexpected target level");
+        return;
+    }
+    if (AutoQaLevel != currlevel) {
+        AutoQaLevel = currlevel;
+        AutoQaView = 0;
+        AutoQaPoint = 0;
+        AutoQaWorst = 0;
+        AutoQaPending = false;
+        // Test the camera independently of player occupancy and native pathfinding.
+        // Use native walkable nonempty map tiles, not actor occupancy.
+        AutoQaRefining = AutoQaPointIssue = false;
+        AutoQaIssues.clear();
+        AutoQaPoints = BuildQaGrid(MAXDUNX, MAXDUNY, AutoQaBaseSpacing(), AutoQaWalkable);
+        try { AddAutoVkPanelTargets(); } catch(const std::exception &error) {
+            AutoQaLog(std::string("Panel target scan failed: ")+error.what());
+        } catch(...) { AutoQaLog("Panel target scan failed: unknown"); }
+        if (AutoQaPoints.empty()) {
+            AutoQaResults[AutoQaLevel] = 3;
+            FinishAutoQa("AUTO stopped: no valid grid points");
+            return;
+        }
+        AutoQaLog("END level arrival L" + std::to_string(AutoQaLevel));
+        AutoQaLog("L" + std::to_string(AutoQaLevel) + " points=" + std::to_string(AutoQaPoints.size())
+            + " samples=" + std::to_string(AutoQaPoints.size() * AutoQaViews()));
+        AutoQaProgressTime = now;
+        AutoQaNextAt = now + AutoQaDwell;
+    }
+    if (AutoQaPending) {
+        if (CaptureNextFrame || CapturingScene || (AutoQaGpu&&(!AutoQaGpuAttempted||!AutoQaShotName.empty()))) return;
+        if (!CaptureFailed && (!LastScene || LastScene->sequence <= AutoQaBeforeSequence)) return;
+        // A fresh sequence alone is insufficient: verify the snapshot was
+        // produced at the requested camera pose before crediting a sample.
+        const bool poseMismatch = !CaptureFailed
+            && (std::abs(LastScene->view.camera.x - AutoQaCamera.x) > 0.001
+                || std::abs(LastScene->view.camera.y - AutoQaCamera.y) > 0.001
+                || std::abs(std::remainder(LastScene->view.yaw - AutoQaYaw, 2 * Pi)) > 0.001);
+        const int capResult = CaptureFailed || poseMismatch ? 3 : LastScene->Complete() ? 1 : 2;
+        const int result=AutoQaGpu&&capResult==1&&!VkWorldPreview.passed?3:capResult;
+        AutoQaWorst = std::max(AutoQaWorst, result);
+        std::string line = "L" + std::to_string(AutoQaLevel)
+            + " X" + std::to_string(Tile(AutoQaCamera.x)) + " Y" + std::to_string(Tile(AutoQaCamera.y))
+            + " V" + std::to_string(AutoQaView + 1);
+        if (poseMismatch) {
+            line += " ERR camera pose mismatch";
+        } else if (CaptureFailed) {
+            line += " " + std::string(CaptureError.data());
+        } else {
+            const auto &scene = *LastScene;
+            line += std::string(result==3?" ERR":result==1?" OK":" PARTIAL")
+                + " M=" + std::to_string(scene.materials.Images().size())
+                + " T=" + std::to_string(scene.triangles.size())
+                + " B=" + std::to_string(scene.billboards.size())
+                + " P=" + std::to_string(scene.panels.size())
+                + " Missing=" + std::to_string(scene.missingTerrainMaterials + scene.missingPanelMaterials + scene.invalidTiles)
+                + " MeshSkipped=" + std::to_string(scene.invalidMeshTriangles)
+                + " TerrainMissing=" + std::to_string(scene.missingTerrainMaterials)
+                + " PanelMissing=" + std::to_string(scene.missingPanelMaterials)
+                + " InvalidTiles=" + std::to_string(scene.invalidTiles);
+        }
+        if(AutoQaGpu)line+=std::string(capResult!=1?" VK=SKIP":VkWorldPreview.passed?" VK=OK ":" VK=ERR ")
+            +(capResult==1?VkWorldPreview.detail:std::string());
+        line += AutoQaRefining ? " pass=REFINE" : AutoQaAdaptive ? " pass=COARSE" : " pass=MANUAL";
+        AutoQaLog(line);
+        if (AutoQaAdaptive && !AutoQaRefining && result != 1 && !AutoQaPointIssue) {
+            AutoQaIssues.push_back(AutoQaCamera);
+            AutoQaPointIssue = true;
+        }
+        ++AutoQaSampleCounts[result];
+        if (result != 1 && AutoQaFirstIssue[AutoQaLevel].empty())
+            AutoQaFirstIssue[AutoQaLevel] = line;
+        ++AutoQaSamples;
+        if(AutoQaGpu&&capResult==1&&!VkWorldPreview.passed
+            &&((VkWorldPreview.detail=="Vulkan depth witness mismatch"
+                ||VkWorldPreview.detail=="Vulkan indexed material witness mismatch"
+                ||VkWorldPreview.detail=="Vulkan sprite material witness mismatch")
+                ||VkWorldPreview.detail=="No non-CPU Vulkan graphics device"
+                ||VkWorldPreview.detail=="Vulkan world probe not built")) {
+            AutoQaResults[AutoQaLevel]=3;
+            FinishAutoQa("AUTO stopped: Vulkan capability/depth failure");
+            return;
+        }
+        if (++AutoQaView >= AutoQaViews()) {
+            AutoQaView = 0;
+            AutoQaPointIssue = false;
+            ++AutoQaPoint;
+        }
+        AutoQaPending = false;
+        AutoQaProgressTime = now;
+        // No artificial dwell between samples: wait only for a new render.
+        AutoQaNextAt = now;
+        RedrawViewport();
+        return;
+    }
+    if (static_cast<int32_t>(now - AutoQaNextAt) < 0) return;
+    if (AutoQaPoint >= AutoQaPoints.size()) {
+        if (AutoQaAdaptive && !AutoQaRefining && !AutoQaIssues.empty()) {
+            auto refinement = BuildQaRefinement(MAXDUNX, MAXDUNY, AutoQaIssues,
+                AutoQaRefineRadius, AutoQaGpu?16:AutoQaRefineLimit, AutoQaWalkable);
+            AutoQaRefining = true;
+            AutoQaLog("L" + std::to_string(AutoQaLevel) + " refinement points="
+                + std::to_string(refinement.points.size()) + " issue centers="
+                + std::to_string(AutoQaIssues.size()) + " truncated="
+                + std::to_string(refinement.truncated));
+            if (!refinement.points.empty()) {
+                AutoQaPoints.swap(refinement.points);
+                AutoQaPoint = 0;
+                AutoQaView = 0;
+                AutoQaProgressTime = now;
+                return;
+            }
+        }
+        AutoQaResults[AutoQaLevel] = AutoQaWorst;
+        AutoQaLog("L" + std::to_string(AutoQaLevel) + " complete: "
+            + std::string(1, "-OPE"[AutoQaWorst]));
+        if (QaReachedLastLevel(AutoQaLevel, AutoQaSelectedLevel, AutoQaLastLevel)) {
+            FinishAutoQa("AUTO complete");
+            return;
+        }
+        AutoQaRequestLevel(AutoQaLevel + 1, now);
+        return;
+    }
+    AutoQaCamera = AutoQaPoints[AutoQaPoint];
+    AutoQaYaw = QaHeading(AutoQaView, AutoQaViews());
+    AutoQaBeforeSequence = SceneSequence;
+    AutoQaPending = true;
+    AutoQaGpuAttempted=false;
+    AutoQaLog("BEGIN CAP L" + std::to_string(AutoQaLevel)
+        + " X" + std::to_string(Tile(AutoQaCamera.x)) + " Y" + std::to_string(Tile(AutoQaCamera.y))
+        + " V" + std::to_string(AutoQaView + 1)
+        + (AutoQaRefining ? " pass=REFINE" : AutoQaAdaptive ? " pass=COARSE" : " pass=MANUAL"));
+    FirstPersonRequestSceneCapture(false);
+    RedrawViewport();
+}
+
+// The same predicate is used for painting and hit-testing. If the device
+// cannot fit the strip above the pad, do not install invisible hitboxes.
+bool DiagnosticStripVisible(int width,int height,int endX=ShotX+ShotW)
+{
+    if(AutoQaSession || QaSandboxMenuOpen || (AutoQaArmed && SDL_GetTicks()-AutoQaArmTime<=5000)
+        || width/2<endX || height<DiagnosticY+ToggleH
+        || WorldHeight()<DiagnosticY+ToggleH)return false;
+    const auto &pad=VirtualGamepadState;
+    const auto overlaps=[endX](const Circle &circle) {
+        return circle.radius>0 && circle.position.x+circle.radius>=VkProbeX
+            && circle.position.x-circle.radius<endX
+            && circle.position.y+circle.radius>=DiagnosticY
+            && circle.position.y-circle.radius<DiagnosticY+ToggleH+4;
+    };
+    return !overlaps(pad.directionPad.area)&&!overlaps(pad.healthButton.area)
+        &&!overlaps(pad.manaButton.area)&&!overlaps(pad.standButton.area)
+        &&!overlaps(pad.primaryActionButton.area)&&!overlaps(pad.secondaryActionButton.area)
+        &&!overlaps(pad.spellActionButton.area)&&!overlaps(pad.cancelButton.area);
+}
+
+// Old isolated QA sessions retain their dedicated controls while running.
+// Ordinary gameplay exposes only one compact menu; no hidden legacy hitboxes.
+bool CompactLegacyControls()
+{
+    return AutoQaSession||QaSandboxSession||GeometryLabRunning||GeometryLabPending
+        ||(AutoQaArmed&&SDL_GetTicks()-AutoQaArmTime<=5000);
+}
+Rectangle CompactTopRect(int width,int slot)
+{
+    const int w=std::min(104,(width-16)/4);
+    return {{8+slot*w,ToggleY},{w,ToggleH}};
+}
+Rectangle CompactDevRect(int width,int slot)
+{
+    const int w=std::min(480,width-16)/4;
+    return {{8+(slot%4)*w,72+(slot/4)*30},{w,30}};
+}
+constexpr int CompactDevSlots=12;
+void CompactSwitchView()
+{
+    FirstPersonReleaseMouse();Enabled=!Enabled;
+    if(!Enabled){ReleaseDirectInput();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();}
+    QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;QaMode=false;CursorReleased=false;
+    ArchitectureMapFingerActive=false;CompactDevOpen=false;
+    if(Enabled&&ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitecturePinValid) {
+        ArchitectureBlankCamera=ClampArchitecturePoint(ArchitecturePin-Forward(Yaw)*4.,MAXDUNX,MAXDUNY);
+        ArchitectureBlankCameraReady=true;
+        const auto aim=ArchitecturePin-ArchitectureBlankCamera;
+        Yaw=std::atan2(aim.y,aim.x);Pitch=0;
+    }
+    RedrawEverything();
+}
+void CompactDevButton(int slot)
+{
+    const bool threeD=FirstPersonEnabled();
+    switch(slot) {
+    case 0:OpenArchitectureEditor();break;
+    case 1:
+        if(leveltype==DTYPE_TOWN&&!gbIsMultiplayer) {
+            ToggleArchitectureCanvas();
+            CompactDevOpen=false;
+            if(ArchitectureBlankActive()&&ArchitectureEditorAvailable())OpenArchitectureEditor();
+        }
+        break;
+    case 2:
+        if(threeD) {
+            TouchFovIndex=(TouchFovIndex+1)%TouchFovPresets.size();
+            PlaneScale=PlaneScaleForFov(TouchFovPresets[TouchFovIndex]);
+        }
+        break;
+    case 3:if(threeD)FirstPersonRequestSceneCapture(false);break;
+    case 4:if(!gbIsMultiplayer)ExportPassiveReport();break;
+    case 5:if(threeD)RequestInGameScreenshot();break;
+    case 6:
+        if(threeD) {
+            if(!VkWorldPreview.pixels.empty()){VkWorldPreview={};VkWorldLabel="VK WORLD";}
+            else{VkWorldPending=true;VkWorldLabel="VK ...";}
+        }
+        break;
+    case 7:
+        if(threeD){const auto result=RunVulkanProbe();VkProbeLabel=result.passed?"VK OK":"VK ERR";VkProbeDetail=result.detail;}
+        break;
+    case 8:
+        if(threeD&&!gbIsMultiplayer) {
+            CompactDevOpen=false;QaSandboxMenuOpen=SandboxMenuFits(GetScreenWidth(),gnScreenHeight);
+            if(!QaSandboxMenuOpen)QaMode=!QaMode;
+            FirstPersonReleaseMouse();
+        }
+        break;
+    case 9:
+        if(threeD&&!gbIsMultiplayer&&!ArchitectureBlankActive()) {
+            CompactDevOpen=false;AutoQaArmed=true;AutoQaArmTime=SDL_GetTicks();
+            AutoQaMessage="Set MODE / LEVEL; tap AUTO to start";
+        }
+        break;
+    case 10:
+        CompactHud=!CompactHud;
+        if(CompactHud&&EffectiveDiagnosticsOverlay()==DiagnosticsOverlay::Off)
+            GetOptions().Graphics.diagnosticsOverlay.SetValue(DiagnosticsOverlay::Minimal);
+        break;
+    case 11:CompactDevOpen=false;break;
+    default:break;
+    }
+}
+bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
+{
+    if(ArchitectureMapFingerActive&&id==ArchitectureMapFinger) {
+        if(type==SDL_EVENT_FINGER_MOTION) {
+            const auto v=CurrentArchitectureMap(GetScreenWidth());
+            const int dx=point.x-ArchitectureMapStart.x,dy=point.y-ArchitectureMapStart.y;
+            if(ArchitectureMapDragged||std::abs(dx)+std::abs(dy)>5) {
+                ArchitectureMapDragged=true;
+                ArchitectureMapCenter=ClampArchitecturePoint(ArchitectureMapDragOrigin-Vec2{dx/v.pixelsPerTile,dy/v.pixelsPerTile},MAXDUNX,MAXDUNY);
+                RedrawEverything();
+            }
+        } else if(type==SDL_EVENT_FINGER_UP) {
+            ArchitectureMapFingerActive=false;
+            if(!ArchitectureMapDragged&&ArchitectureEditorOpen&&!FirstPersonEnabled()&&!Modal()&&ArchitectureMapRect(GetScreenWidth()).contains(point))
+                ArchitectureMapTap(point);
+            RedrawEverything();
+        }
+        return true;
+    }
+    if(type!=SDL_EVENT_FINGER_DOWN||Modal())return false;
+    const auto hit=[&]{ToggleFinger=id;ToggleFingerActive=true;RedrawEverything();return true;};
+    const int width=GetScreenWidth();
+    if(CompactTopRect(width,0).contains(point)) {
+        CompactMenuOpen=!CompactMenuOpen;
+        if(!CompactMenuOpen){CompactDevOpen=false;QaSandboxMenuOpen=false;}
+        return hit();
+    }
+    if(CompactMenuOpen)for(int slot=1;slot<4;++slot)if(CompactTopRect(width,slot).contains(point)) {
+        if(slot==1)CompactSwitchView();
+        else if(slot==2)FirstPersonCycleRenderer();
+        else{CompactDevOpen=!CompactDevOpen;QaSandboxMenuOpen=false;}
+        return hit();
+    }
+    if(CompactDevOpen) {
+        for(int i=0;i<CompactDevSlots;++i)if(CompactDevRect(width,i).contains(point)) {
+            CompactDevButton(i);return hit();
+        }
+    }
+    if(QaSandboxMenuOpen) {
+        for(int i=0;i<5;++i)if(SandboxButtonRect(width,i).contains(point)) {
+            SandboxButton(i);return hit();
+        }
+        QaSandboxMenuOpen=false;return hit();
+    }
+    if(!CompactDevOpen&&ArchitectureEditorOpen&&ArchitectureEditorAvailable()) {
+        for(int i=0;i<(ArchitectureNumericOpen?24:ArchitectureEditorSlots);++i)if(ArchitectureEditorRect(width,i).contains(point)) {
+            ArchitectureEditorButton(i);return hit();
+        }
+        if(!FirstPersonEnabled()) {
+            for(int i=0;i<5;++i)if(ArchitectureMapButtonRect(width,i).contains(point)) {
+                if(!ArchitectureNumericOpen)ArchitectureMapButton(i);
+                return hit();
+            }
+            if(ArchitectureMapRect(width).contains(point)) {
+                if(ArchitectureNumericOpen)return hit();
+                EnsureArchitectureMap();ArchitectureMapFinger=id;ArchitectureMapFingerActive=true;
+                ArchitectureMapDragged=false;ArchitectureMapStart=point;ArchitectureMapDragOrigin=ArchitectureMapCenter;
+                return true;
+            }
+        }
+    }
+    // Outside the panel ordinary controls continue to function, except for
+    // detached 2D Blank authoring where game-world clicks must not move player.
+    if(ArchitectureBlankActive()&&!FirstPersonEnabled()&&ArchitectureEditorOpen&&point.y<WorldHeight())return hit();
+    return false;
+}
+void DrawCompactMenu(const Surface &out)
+{
+    const auto draw=[&](Rectangle rect,const std::string &text) {
+        DrawHalfTransparentRectTo(out,rect.position.x,rect.position.y,rect.size.width,rect.size.height);
+        DrawString(out,text,rect,{.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    };
+    draw(CompactTopRect(out.w(),0),ArchitectureBlankActive()?"BLANK MENU":"MENU");
+    if(CompactMenuOpen) {
+        draw(CompactTopRect(out.w(),1),FirstPersonEnabled()?"GO 2D":"GO 3D");
+        draw(CompactTopRect(out.w(),2),LiveGpuRequested()?"GPU":"CPU");
+        draw(CompactTopRect(out.w(),3),CompactDevOpen?"DEV CLOSE":"DEV");
+    }
+    if(CompactDevOpen) {
+        const std::array<std::string,CompactDevSlots> names{
+            "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
+            "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
+            "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
+            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK"};
+        for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
+        if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
+            DrawString(out,ArchitectureEditorStatus,Rectangle{{8,164},{std::min(480,out.w()-16),18}},
+                {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    } else if(QaSandboxMenuOpen)DrawSandboxMenu(out);
+    else DrawArchitectureEditor(out);
+}
+
+void DrawAutoQaStatus(const Surface &out)
+{
+    if ((!AutoQaSession && AutoQaMessage.empty()) || out.w() <= 16 || out.h() < 150) return;
+    const int w = std::min(out.w(), 600), x = (out.w() - w) / 2;
+    std::string line = AutoQaMessage;
+    if (AutoQaRunning)
+        line = "L" + std::to_string(std::max(0, AutoQaLevel)) + "/16 " + (AutoQaRefining ? "REFINE " : AutoQaAdaptive ? "COARSE " : "GRID ")
+            + std::to_string(std::min(AutoQaPoint + 1, AutoQaPoints.size())) + "/" + std::to_string(AutoQaPoints.size())
+            + " V" + std::to_string(AutoQaView + 1) + "/" + std::to_string(AutoQaViews())
+            + (AutoQaGpu?"  VK ":"  CAP ") + std::to_string(AutoQaSamples);
+    DrawHalfTransparentRectTo(out, x, 108, w, 38);
+    DrawString(out, line, Rectangle{{x + 4, 109}, {w - 8, 17}}, {.flags=UiFlags::ColorWhite | UiFlags::AlignCenter});
+    if (AutoQaSession) {
+        std::string results = "0-16: ";
+        for (int result : AutoQaResults) results += "-OPE"[result];
+        results += "  O=OK P=PART E=ERR";
+        DrawString(out, results, Rectangle{{x + 4, 127}, {w - 8, 17}}, {.flags=UiFlags::ColorWhite | UiFlags::AlignCenter});
+    }
+}
+#endif
+} // namespace
+#endif
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+namespace first_person {
+namespace {
+bool AwaitFirstGameplayFrame = false;
+bool LoadingCheckpointStarted = false;
+bool FirstGameplayEntryRecorded = false;
+}
+void RecordPresentationIo(PresentationIoKind kind, uint64_t bytes)
+{
+    PassiveDiagnostics.presentationIo.Add(LiveGpuRequested(), kind, bytes);
+}
+void ServicePresentationDiagnostics()
+{
+    PreparePassivePath();
+    ServicePassiveReport(SDL_GetTicks(), true);
+}
+void RecordLoadingCheckpoint(const char *stage, bool awaitFirstFrame)
+{
+    AwaitFirstGameplayFrame = awaitFirstFrame;
+    if (std::strcmp(stage,"first gameplay frame begin")!=0)
+        FirstGameplayEntryRecorded=false;
+    Log("HELYS LOAD: {}", stage);
+    try {
+        PreparePassivePath();
+        if (!PassivePathReady) return;
+        const auto path = PassiveRoot + "auto-diagnostics-loading.txt";
+        if (!LoadingCheckpointStarted) {
+            ReplaceDiagnosticFile(path, PassiveRoot + "auto-diagnostics-loading-previous.txt");
+            LoadingCheckpointStarted = true;
+        }
+        WriteDiagnosticReportAtomically(path, [&](std::ostream &out) {
+            out << "HELYS LOAD CHECKPOINT version=" << DiagnosticsBuildVersion
+                << " tick=" << SDL_GetTicks() << " stage=" << stage << '\n';
+            PassiveDiagnostics.presentationIo.Write(out);
+        });
+    } catch (const std::exception &error) {
+        LogError("HELYS LOAD checkpoint: {}", error.what());
+    }
+}
+} // namespace first_person
+#endif
+
+bool FirstPersonHandleTouchEvent(const SDL_Event &event)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+	if (event.type != SDL_EVENT_FINGER_DOWN && event.type != SDL_EVENT_FINGER_UP && event.type != SDL_EVENT_FINGER_MOTION)
+		return false;
+	const auto &finger = event.tfinger;
+#ifdef USE_SDL3
+	const SDL_FingerID id = finger.fingerID;
+#else
+	const SDL_FingerID id = finger.fingerId;
+#endif
+	if (ToggleFingerActive && id == ToggleFinger) {
+		if (event.type == SDL_EVENT_FINGER_UP)
+			ToggleFingerActive = false;
+		return true;
+	}
+	if (!gbRunGame || MyPlayer == nullptr)
+		return false;
+	const Point point { static_cast<int>(finger.x * GetScreenWidth()), static_cast<int>(finger.y * gnScreenHeight) };
+    if (event.type==SDL_EVENT_FINGER_DOWN)
+        DetectInputMethod(event,{ControllerButton_NONE,false});
+#ifdef __ANDROID__
+    const bool legacyControls=CompactLegacyControls();
+    if(!legacyControls&&HandleCompactTouch(point,id,event.type))return true;
+    if(legacyControls) {
+    if (event.type==SDL_EVENT_FINGER_DOWN && (GeometryLabRunning||GeometryLabPending)
+        && Rectangle{{QaX,ToggleY},{QaW,ToggleH}}.contains(point)) {
+        FinishGeometryLab("Geometry Lab partial: cancelled");
+        ToggleFinger=id;ToggleFingerActive=true;
+        RedrawEverything();
+        return true;
+    }
+    if(event.type==SDL_EVENT_FINGER_DOWN&&ArchitectureEditorOpen&&ArchitectureEditorAvailable()) {
+        for(int i=0;i<(ArchitectureNumericOpen?24:ArchitectureEditorSlots);++i)if(ArchitectureEditorRect(GetScreenWidth(),i).contains(point)) {
+            ArchitectureEditorButton(i);ToggleFinger=id;ToggleFingerActive=true;
+            RedrawEverything();return true;
+        }
+    }
+    if(event.type==SDL_EVENT_FINGER_DOWN&&!gbIsMultiplayer&&!AutoQaSession&&FirstPersonEnabled()&&
+        !Modal()&&GetScreenWidth()>=QaX+QaW&&SandboxMenuFits(GetScreenWidth(),gnScreenHeight)) {
+        if(Rectangle{{QaX,ToggleY},{QaW,ToggleH}}.contains(point)) {
+            if(ArchitectureEditorOpen) {
+                if(!ArchitectureDirty||SaveArchitectureEdits())ArchitectureEditorOpen=false;
+            } else QaSandboxMenuOpen=!QaSandboxMenuOpen;
+            AutoQaArmed=false;AutoQaMessage.clear();
+            FirstPersonReleaseMouse();
+            if(QaSandboxMenuOpen&&QaSandboxMessage.empty())
+                QaSandboxMessage="QA lab: isolated single player";
+            ToggleFinger=id;ToggleFingerActive=true;
+            RedrawEverything();return true;
+        }
+        if(QaSandboxMenuOpen) {
+            const int count=QaSandboxSession?SandboxCols*SandboxRows:5;
+            bool hit=false;
+            for(int i=0;i<count;++i)if(SandboxButtonRect(GetScreenWidth(),i).contains(point)) {
+                SandboxButton(i);hit=true;break;
+            }
+            if(!hit)QaSandboxMenuOpen=false;
+            ToggleFinger=id;ToggleFingerActive=true;
+            RedrawEverything();return true;
+        }
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && !gbIsMultiplayer && !QaSandboxSession && FirstPersonEnabled()
+        && GetScreenWidth() >= AutoQaX + AutoQaW
+        && Rectangle{{AutoQaX,ToggleY},{AutoQaW,ToggleH}}.contains(point)
+        && (AutoQaSession || !Modal())) {
+        ToggleFinger = id;
+        ToggleFingerActive = true;
+        if (AutoQaSession) {
+            if (AutoQaRunning) FinishAutoQa("AUTO cancelled");
+            else { gbRunGameResult = false; gbRunGame = false; }
+        } else if (AutoQaArmed && SDL_GetTicks() - AutoQaArmTime <= 5000) {
+            AutoQaArmed = false;
+            StartAutoQa();
+        } else {
+            AutoQaArmed = true;
+            AutoQaArmTime = SDL_GetTicks();
+            AutoQaMessage = "Set MODE / LEVEL; tap AUTO to start";
+        }
+        RedrawViewport();
+        return true;
+    }
+    if (AutoQaSession) {
+        if (!AutoQaRunning && event.type == SDL_EVENT_FINGER_DOWN) {
+            const bool copy = Rectangle{{AutoQaGridX,AutoQaConfigY},{AutoQaGridW,ToggleH}}.contains(point);
+            const bool save = Rectangle{{AutoQaDirsX,AutoQaConfigY},{AutoQaDirsW,ToggleH}}.contains(point);
+            const bool share = GetScreenWidth() >= AutoQaModeX + AutoQaModeW
+                && Rectangle{{AutoQaModeX,AutoQaConfigY},{AutoQaModeW,ToggleH}}.contains(point);
+            if (copy || save || share) {
+                ToggleFinger = id;
+                ToggleFingerActive = true;
+                ExportAutoQaReport(share ? 2 : save ? 1 : 0);
+            }
+        }
+        return true;
+    }
+    if(event.type==SDL_EVENT_FINGER_DOWN&&!AutoQaSession&&!QaSandboxMenuOpen&&!gbIsMultiplayer&&
+        FirstPersonEnabled()&&ControlDevice==ControlTypes::VirtualGamepad&&GetScreenWidth()>=ReportX+ReportW&&
+        Rectangle{{ReportX,ToggleY},{ReportW,ToggleH}}.contains(point)){
+        ToggleFinger=id;ToggleFingerActive=true;
+        ExportPassiveReport();RedrawEverything();return true;
+    }
+    }
+#endif
+    if (Modal()) return false;
+#ifdef __ANDROID__
+    if(legacyControls) {
+    if(event.type==SDL_EVENT_FINGER_DOWN&&FirstPersonEnabled()&&!ToggleFingerActive&&
+        ControlDevice==ControlTypes::VirtualGamepad&&DiagnosticStripVisible(GetScreenWidth(),gnScreenHeight)&&
+        Rectangle{{BackendX,BackendY},{BackendW,BackendH}}.contains(point)) {
+        FirstPersonCycleRenderer();
+        ToggleFinger=id;ToggleFingerActive=true;
+        RedrawEverything();return true;
+    }
+    if(event.type==SDL_EVENT_FINGER_DOWN && FirstPersonEnabled()
+        && !ToggleFingerActive && ControlDevice==ControlTypes::VirtualGamepad
+        && DiagnosticStripVisible(GetScreenWidth(),gnScreenHeight)
+        && Rectangle{{ShotX,DiagnosticY},{ShotW,ToggleH}}.contains(point)) {
+        ToggleFinger=id;ToggleFingerActive=true;
+        RequestInGameScreenshot();
+        RedrawEverything();return true;
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && FirstPersonEnabled()
+        && !ToggleFingerActive && ControlDevice==ControlTypes::VirtualGamepad
+        && DiagnosticStripVisible(GetScreenWidth(),gnScreenHeight)
+        && Rectangle{{VkWorldX,DiagnosticY},{VkWorldW,ToggleH}}.contains(point)) {
+        ToggleFinger=id;ToggleFingerActive=true;
+        if(!VkWorldPreview.pixels.empty()){VkWorldPreview={};VkWorldLabel="VK WORLD";}
+        else {VkWorldPending=true;VkWorldLabel="VK ...";}
+        RedrawViewport();return true;
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && FirstPersonEnabled()
+        && !ToggleFingerActive && ControlDevice==ControlTypes::VirtualGamepad
+        && DiagnosticStripVisible(GetScreenWidth(),gnScreenHeight,ExtraProbeX+VkProbeW)
+        && Rectangle{{ExtraProbeX,DiagnosticY},{VkProbeW,ToggleH}}.contains(point)) {
+        ToggleFinger = id;
+        ToggleFingerActive = true;
+        const auto result = RunVulkanProbe();
+        VkProbeLabel = result.passed ? "VK OK" : "VK ERR";
+        VkProbeDetail = result.detail;
+        Log("Core3 Vulkan probe {}: {}", VkProbeLabel, VkProbeDetail);
+        RedrawViewport();
+        return true;
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && FirstPersonEnabled() && !gbIsMultiplayer
+        && AutoQaArmed && SDL_GetTicks() - AutoQaArmTime <= 5000) {
+        const bool grid = Rectangle{{AutoQaGridX,AutoQaConfigY},{AutoQaGridW,ToggleH}}.contains(point);
+        const bool dirs = Rectangle{{AutoQaDirsX,AutoQaConfigY},{AutoQaDirsW,ToggleH}}.contains(point);
+        const bool mode = GetScreenWidth() >= AutoQaModeX + AutoQaModeW
+            && Rectangle{{AutoQaModeX,AutoQaConfigY},{AutoQaModeW,ToggleH}}.contains(point);
+        const bool level = GetScreenWidth() >= AutoQaLevelX + AutoQaLevelW
+            && Rectangle{{AutoQaLevelX,AutoQaConfigY},{AutoQaLevelW,ToggleH}}.contains(point);
+        const bool vk=GetScreenWidth()>=AutoQaVkX+AutoQaVkW
+            && Rectangle{{AutoQaVkX,AutoQaConfigY},{AutoQaVkW,ToggleH}}.contains(point);
+        if (grid || dirs || mode || level || vk) {
+            if(vk)AutoQaGpu=!AutoQaGpu;
+            else if (level) AutoQaSelectedLevel = QaNextLevelChoice(AutoQaSelectedLevel, AutoQaLastLevel);
+            else if (mode) AutoQaAdaptive = !AutoQaAdaptive;
+            else if (AutoQaAdaptive) AutoQaAdaptive = false;
+            else {
+                if (grid) AutoQaSpacing = AutoQaSpacing % 4 + 1;
+                if (dirs) AutoQaHeadingIndex = (AutoQaHeadingIndex + 1) % AutoQaHeadings.size();
+            }
+            AutoQaArmTime = SDL_GetTicks();
+            ToggleFinger = id;
+            ToggleFingerActive = true;
+            RedrawViewport();
+            return true;
+        }
+    }
+    if (event.type == SDL_EVENT_FINGER_DOWN && FirstPersonEnabled() && !gbIsMultiplayer && !QaSandboxSession
+        && !SandboxMenuFits(GetScreenWidth(),gnScreenHeight) && GetScreenWidth() >= QaX + QaW
+        && Rectangle { { QaX, ToggleY }, { QaW, ToggleH } }.contains(point)) {
+        QaMode = !QaMode;
+        ToggleFinger = id;
+        ToggleFingerActive = true;
+        RedrawViewport();
+        return true;
+    }
+    }
+#endif
+#ifdef __ANDROID__
+    if(legacyControls) {
+#endif
+    if(event.type==SDL_EVENT_FINGER_DOWN&&FirstPersonEnabled()&&
+        Rectangle{{CaptureX,ToggleY},{CaptureW,ToggleH}}.contains(point)) {
+        FirstPersonRequestSceneCapture(false);
+        ToggleFinger=id;
+        ToggleFingerActive=true;
+        RedrawViewport();
+        return true;
+    }
+	if (event.type == SDL_EVENT_FINGER_DOWN && FirstPersonEnabled()
+	    && Rectangle { { FovX, ToggleY }, { FovW, ToggleH } }.contains(point)) {
+		TouchFovIndex = (TouchFovIndex + 1) % TouchFovPresets.size();
+		PlaneScale = PlaneScaleForFov(TouchFovPresets[TouchFovIndex]);
+		ToggleFinger = id;
+		ToggleFingerActive = true;
+		RedrawViewport();
+		return true;
+	}
+	if (event.type == SDL_EVENT_FINGER_DOWN && Rectangle { { ToggleX, ToggleY }, { ToggleW, ToggleH } }.contains(point)) {
+		DetectInputMethod(event, { ControllerButton_NONE, false });
+		FirstPersonReleaseMouse();
+		Enabled = !Enabled;
+        if(!Enabled){ReleaseDirectInput();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();}
+		QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;
+		QaMode = false;
+		CursorReleased = false;
+		ToggleFinger = id;
+		ToggleFingerActive = true;
+		RedrawEverything();
+		return true;
+	}
+#ifdef __ANDROID__
+    }
+#endif
+	if (!FirstPersonEnabled() || ControlMode != ControlTypes::VirtualGamepad || CursorReleased || AutomapActive)
+		return false;
+	if (LookFingerActive && id == LookFinger) {
+		if (event.type == SDL_EVENT_FINGER_UP)
+			LookFingerActive = false;
+		else if (event.type == SDL_EVENT_FINGER_MOTION) {
+			Yaw = std::remainder(Yaw + std::clamp(static_cast<double>(finger.dx), -0.15, 0.15) * 5.0, 2 * Pi);
+			Pitch = TouchLookPitch(Pitch, static_cast<double>(finger.dy));
+			RedrawViewport();
+		}
+		return true;
+	}
+	if (event.type != SDL_EVENT_FINGER_DOWN || LookFingerActive || finger.x < 0.5f || point.y >= WorldHeight())
+		return false;
+	auto &pad = VirtualGamepadState;
+	if (pad.menuPanel.area.contains(point) || pad.directionPad.area.contains(point)
+	    || pad.primaryActionButton.contains(point) || pad.secondaryActionButton.contains(point)
+	    || pad.spellActionButton.contains(point) || pad.cancelButton.contains(point)
+	    || pad.standButton.contains(point) || pad.healthButton.contains(point)
+	    || pad.manaButton.contains(point) || GetMainPanel().contains(point))
+		return false;
+	FirstPersonUpdateInput();
+	if (!TouchCaptured)
+		return false;
+	LookFinger = id;
+	LookFingerActive = true;
+	return true;
+#else
+	(void)event;
+	return false;
+#endif
+}
+
+void FirstPersonBeginFrameProfile()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (first_person::AwaitFirstGameplayFrame && !first_person::FirstGameplayEntryRecorded && gbRunGame && gbActive) {
+        first_person::FirstGameplayEntryRecorded=true;
+        first_person::RecordLoadingCheckpoint("first gameplay frame begin", true);
+    }
+    EndIndexedMenuPresentation();
+    ReleaseDirectInput();
+    SyncRendererPreference();
+    LiveProfileCurrent={};
+    PassiveFrameActive=gbRunGame&&MyPlayer!=nullptr&&!gbIsMultiplayer&&!AutoQaSession;
+    PassiveFrameDropped=false;PassiveBridgeReason=nullptr;
+    if ((GeometryLabRunning || GeometryLabPending) && (!gbActive || !gbRunGame || !FirstPersonEnabled()))
+        FinishGeometryLab("Geometry Lab partial: backgrounded or 3D exited");
+    if(PassiveFrameActive){
+        if(!QaSandboxSession)PreparePassivePath();
+        PassiveFrame={};PassiveFrame.requested=LiveGpuRequested();
+        if (LiveGpuRequested())
+            PassiveFrame.renderRoute=RenderState.Failed()?RenderRoute::VulkanRetry:RenderRoute::VulkanUnported;
+        PassiveFrame.overlayMode=unsigned(EffectiveDiagnosticsOverlay());
+        PassiveFrame.v79.labTimed=GeometryLabRunning && GeometryLabClockStarted
+            && uint32_t(SDL_GetTicks()-GeometryLabStart)>=GeometryLabWarmupMs;
+        PassiveReadbackStart=RenderReadbacks;
+    } else PassiveLastFrameEnd={};
+    ServicePassiveReport(SDL_GetTicks());
+    // Direct UI uses a fresh command stream, so all native panel components must redraw.
+    if(LiveGpuRequested()&&!RenderState.Failed()&&FirstPersonEnabled()&&!AutoQaSession)RedrawEverything();
+#endif
+}
+
+void FirstPersonRecordFramePacing(double milliseconds)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (PassiveFrameActive) PassiveFrame.v79.pacingMs += milliseconds;
+#else
+    (void)milliseconds;
+#endif
+}
+
+int FirstPersonGeometryLabFrameCap()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (QaSandboxSession && GeometryLabRunning)
+        return int(GeometryLabCaps[GeometryLabCapIndex]);
+#endif
+    return -1;
+}
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+bool FirstPersonVulkanOwnsOutput()
+{
+    // Explicit isolated QA/evidence runs are intentionally separate.
+    return LiveGpuRequested() && !AutoQaSession && DiagnosticDirectory.empty();
+}
+
+bool FirstPersonGameplayFrameDropped() { return PassiveFrameDropped; }
+
+bool FirstPersonCanDrawGameplayFrame()
+{
+    if (!FirstPersonVulkanOwnsOutput()) return true;
+    if (!gbActive || RenderState.Failed()) {
+        HoldGameplayFrame(RenderState.Failed()?RenderRoute::VulkanRetry:RenderRoute::VulkanSurfaceWait);
+        SDL_Delay(8);
+        return false;
+    }
+    DirectInput.window=PrepareDirectWindow();
+    if (!DirectInput.window) {
+        const auto decision=RenderState.Observe(RenderRequest::Vulkan,true,false);
+        if (decision.startedWait)
+            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"Vulkan output waiting; hold frame");
+        HoldGameplayFrame(RenderRoute::VulkanSurfaceWait);
+        SDL_Delay(8);
+        return false;
+    }
+    return true;
+}
+
+void PrepareIsometricPresentation(const Surface &out)
+{
+    // The CPU buffer can be stale after Direct rendering. A route change
+    // must rebuild the panel as well as the viewport before SDL presents.
+    if (DirectShown)
+        RedrawEverything();
+
+    if (!FirstPersonVulkanOwnsOutput()) return;
+    if (RenderDirectlyToOutputSurface || out.surface != PalSurface) {
+        HoldGameplayFrame(RenderRoute::VulkanUnported);
+        return;
+    }
+
+    try {
+        if (!DirectInput.window) DirectInput.window = PrepareDirectWindow();
+        const auto decision = RenderState.Observe(RenderRequest::Vulkan, true, DirectInput.window != nullptr);
+        if (!DirectInput.window) {
+            if (decision.startedWait)
+                PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, PassiveUiMask(),
+                    "Isometric surface wait; hold Vulkan frame");
+            HoldGameplayFrame(RenderRoute::VulkanSurfaceWait);
+            return;
+        }
+
+        DirectInput.width = out.w();
+        DirectInput.height = out.h();
+        DirectInput.vsync = *GetOptions().Graphics.frameRateControl == FrameRateControl::VerticalSync;
+        DirectInput.integerScale = *GetOptions().Graphics.integerScaling;
+        PrepareIndexedDisplayScene(IsometricScene, out.w(), out.h());
+        NativeUiCapture.Begin(out.surface, out.w(), out.h());
+        NativeUiCapture.Solid(out, 0, 0, out.w(), out.h(), 0);
+        IsometricDirectPrepared = DirectPrepared = true;
+        RedrawEverything();
+    } catch (const std::exception &error) {
+        RetryDirectAfterError(error.what());
+        HoldGameplayFrame(RenderRoute::VulkanRetry);
+    }
+}
+#endif
+
+bool FirstPersonDirectFramePrepared()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    return DirectPrepared;
+#else
+    return false;
+#endif
+}
+void FirstPersonStopDirectPresentation()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    StopDirectPresentation();
+#endif
+}
+
+bool FirstPersonPresentDirect(bool screenshot,std::vector<uint32_t> &argb,int &width,int &height)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(!DirectPrepared) {
+        SyncRendererPreference();
+        if (FirstPersonVulkanOwnsOutput()) {
+            HoldGameplayFrame(RenderState.Failed()?RenderRoute::VulkanRetry:RenderRoute::VulkanUnported);
+            SDL_Delay(8);
+            return true;
+        }
+        return false;
+    }
+    const auto start=LiveProfileClock::now();
+    try {
+        if (!DirectInput.window || !NativeUiCapture.Active() || NativeUiCapture.frame.failed
+            || (!IsometricDirectPrepared && (!LastScene || LastScene->sequence != LiveProfileCurrent.sequence)))
+            throw std::runtime_error("Invalid or stale native UI command frame");
+        if (IsometricDirectPrepared) {
+            for (size_t color = 0; color < IsometricScene.palette.size(); ++color) {
+                const auto &entry = system_palette[color];
+                IsometricScene.palette[color] = { entry.r, entry.g, entry.b };
+            }
+        }
+        const SceneFrame &scene = IsometricDirectPrepared ? IsometricScene : *LastScene;
+        DirectInput.screenshot=screenshot;
+        DirectInput.nativeUi=&NativeUiCapture.frame;
+        DirectInput.blendLut=&paletteTransparencyLookup[0][0];
+        DirectInput.uiQuads.clear();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        if(ControlMode==ControlTypes::VirtualGamepad) {
+            // Native button state and layout, GPU scaling/composition. Only
+            // original-sized asset texels are prepared on the CPU; no screen
+            // sized SDL touch overlay or software scaled blit.
+            VisitVirtualGamepadArt([&](const ButtonTexture &art,SDL_Rect *src,SDL_Rect *dst) {
+                if(!art.surface||!dst)throw std::runtime_error("Missing direct touch art");
+                if(dst->w<=0||dst->h<=0)return;
+                const SDL_Rect region=src?*src:SDL_Rect{0,0,art.surface->w,art.surface->h};
+                if(region.x<0||region.y<0||region.w<=0||region.h<=0||
+                    region.x>art.surface->w-region.w||region.y>art.surface->h-region.h)
+                    throw std::runtime_error("Invalid direct touch source");
+                const auto &pixels=art.DirectPixels();
+                VulkanDirectUiQuad q;
+                q.x=dst->x;q.y=dst->y;q.width=unsigned(dst->w);q.height=unsigned(dst->h);
+                q.texWidth=unsigned(region.w);q.texHeight=unsigned(region.h);
+                q.source = &pixels;
+                q.sourceGeneration = art.directPixelsGeneration;
+                q.srcX = unsigned(region.x); q.srcY = unsigned(region.y); q.stride = unsigned(art.surface->w);
+                DirectInput.uiQuads.push_back(std::move(q));
+            });
+        }
+#endif
+        const double uiMs=LiveElapsed(start);
+        LiveGpuFrame=RunVulkanDirectFrame(scene,DirectInput);
+        if(!LiveGpuFrame.passed)throw std::runtime_error(LiveGpuFrame.detail);
+        LiveProfileCurrent.gpu=LiveGpuFrame.timing;
+        LiveProfileCurrent.copy=uiMs;
+        LiveProfileCurrent.world+=LiveElapsed(start);
+        LiveProfileCurrent.valid=true;
+        LiveGpuShown=DirectShown=true;
+        StartGeometryLabClock();
+        width=int(LiveGpuFrame.width);height=int(LiveGpuFrame.height);
+        argb=std::move(LiveGpuFrame.screenshotArgb);
+        ReleaseDirectInput();
+        ClearVulkanTrouble();
+        first_person::RecordPresentationIo(PresentationIoKind::VulkanDirect);
+        return true;
+    } catch(const std::exception &error) {
+        LiveGpuError=error.what();
+    } catch(...) {
+        LiveGpuError="Unknown direct presentation error";
+    }
+    const std::string reason=LiveGpuError;
+    RetryDirectAfterError(reason);
+    HoldGameplayFrame(RenderRoute::VulkanRetry);
+    FinishGeometryLab("Geometry Lab partial: direct GPU failure");
+    return true;
+#else
+    (void)screenshot;(void)argb;(void)width;(void)height;
+    return false;
+#endif
+}
+
+void FirstPersonFinishFrameProfile(double drawMs,double viewMs,double blitMs,double presentMs)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (first_person::AwaitFirstGameplayFrame && gbRunGame && gbActive && !PassiveFrameDropped)
+        first_person::RecordLoadingCheckpoint("first gameplay frame completed");
+    if(PassiveFrameActive){
+        auto &f=PassiveFrame;
+        f.tick=SDL_GetTicks();f.level=currlevel;f.mask=PassiveUiMask();
+        f.draw=drawMs;f.view=viewMs;f.blit=blitMs;f.present=presentMs;
+        f.rb=RenderReadbacks.Since(PassiveReadbackStart);
+        f.shot=f.rb.count[unsigned(ReadbackKind::Shot)]!=0;
+        const auto now=LiveProfileClock::now();
+        if(PassiveLastFrameEnd!=LiveProfileClock::time_point{}){
+            const auto dt=std::chrono::duration<double,std::milli>(now-PassiveLastFrameEnd).count();
+            if(dt<=2000)f.interval=dt;
+        }
+        PassiveLastFrameEnd=now;
+        f.backend=PassiveFrameDropped||!gbActive?DiagBackend::Dropped:
+            LiveProfileCurrent.valid&&LiveGpuShown?
+                (LiveProfileCurrent.gpu.direct?DiagBackend::Direct:DiagBackend::Bridge):
+                (FirstPersonEnabled()?DiagBackend::Cpu3D:DiagBackend::Cpu2D);
+        if(LiveProfileCurrent.valid&&LiveGpuShown){
+            const auto &p=LiveProfileCurrent;const auto &g=p.gpu;
+            f.scene=p.scene;f.geometry=g.geometry;f.resources=g.resources;f.upload=g.upload;
+            f.record=g.record;f.submit=g.submit;f.wait=g.wait;f.readback=g.readback;
+            f.uiPrep=p.copy;f.gpuPresent=g.present;f.recreated=g.recreated;
+            f.vertexBytes=g.vertexBytes;f.materialBytes=g.materialBytes;
+            f.vertexUploaded=g.vertexUploaded;f.materialUploaded=g.materialUploaded;
+            f.materialHits=g.materialHits;f.materialMisses=g.materialMisses;
+            f.gpuTimed=g.gpuTimed;f.gpuMs=g.gpuMs;
+            f.captureSetup=p.setup;f.captureObjects=p.objects;f.captureTerrain=p.terrain;
+            f.captureRetained=LastScene && LastScene->terrainRetained;
+            f.sceneGeometry=g.sceneGeometry;f.uiPacket=g.uiPacket;
+            f.entityReused=g.entityReused;f.entityRevised=g.entityRevised;
+            f.entityCreated=g.entityCreated;f.entityRemoved=g.entityRemoved;
+            f.meshReused=g.meshReused;f.meshRevised=g.meshRevised;
+            f.atlasUploaded=g.atlasUploaded;f.rawUploaded=g.rawUploaded;f.uiUploaded=g.uiUploaded;
+            f.v79.terrainUploaded=g.terrainUploaded;f.v79.dynamicUploaded=g.dynamicUploaded;
+            f.v79.uiVertexUploaded=g.uiVertexUploaded;f.v79.geometryChunks=g.geometryChunks;
+            f.v79.lightChunks=g.lightChunks;f.v79.terrainUploadRanges=g.terrainUploadRanges;
+            f.v79.boundsChanges=g.terrainBoundsChanged;f.v79.compactions=g.terrainCompacted;
+            f.v79.uiExactHits=g.uiExactHits;f.v79.uiLayoutHits=g.uiLayoutHits;
+            f.v79.uiLayoutMisses=g.uiLayoutMisses;f.v79.uiResidentBytes=g.uiResidentBytes;
+            f.v79.uiAssetMs=g.uiAssetMs;f.v79.uiLayoutMs=g.uiLayoutMs;
+            f.v79.surfaceMs=p.surfaceMs;
+            f.v79.uiMissMask=g.uiMissMask;
+            f.v79.clay=g.clay;
+            f.v79.labMode=g.labMode;f.v79.labCap=g.labCap;f.v79.labFrustum=g.labFrustum;f.v79.labThermal=g.labThermal;f.v79.labSustained=g.labSustained;
+            f.v79.labUnique=g.labUnique;f.v79.labSubmitted=g.labSubmitted;f.v79.labCulled=g.labCulled;
+            f.v79.labInstances=g.labInstances;f.v79.labClusters=g.labClusters;f.v79.labUploadBytes=g.labUploadBytes;
+            f.v79.labFrames=unsigned(g.labMode!=0);
+            if (g.labMode!=0 && GeometryLabClockStarted) {
+                f.v79.labElapsedMs=uint32_t(f.tick-GeometryLabStart);
+
+            }
+            f.v79.billboardUploaded=g.billboardUploaded; f.v79.billboardOrderUploaded=g.billboardOrderUploaded;
+            f.v79.gpuPreviousSamples=g.gpuSamplePrevious;
+            f.v79.uiDirtyTiles=g.uiDirtyTiles;f.v79.uiTileRefs=g.uiTileRefs;f.v79.uiPeakOccupancy=g.uiPeakOccupancy;
+            f.v79.drawCalls=g.drawCalls;f.v79.visibleVertices=g.visibleVertices;f.v79.acquireMs=g.acquireMs;
+            f.v79.uiClxHits=g.uiClxHits;f.v79.uiClxDecodes=g.uiClxDecodes;f.v79.uiClxMs=g.uiClxMs;
+            f.v79.gpuRenderMs=g.gpuRenderMs;f.v79.gpuPostRenderMs=g.gpuPostRenderMs;f.v79.pipelineMs=g.pipelineMs;f.v79.allocationMs=g.allocationMs;
+            f.bufferGrowth=g.bufferGrowth;f.terrainReused=g.terrainReused;
+            f.terrainChunks=g.terrainChunks;f.culledChunks=g.culledChunks;
+            f.residentMaterials=g.residentMaterials;f.residentBytes=g.residentBytes;
+            f.vertexCapacity=g.vertexCapacity;f.materialCapacity=g.materialCapacity;f.allocationBytes=g.allocationBytes;
+            f.uiBytes=g.uiBytes;f.uiCommands=g.uiCommands;f.labels=g.labels;
+            f.width=LiveGpuFrame.width;f.height=LiveGpuFrame.height;
+        }
+        if(f.backend==DiagBackend::Bridge&&PassiveBridgeReason!=PassiveLastBridgeReason&&PassiveBridgeReason)
+            PassiveDiagnostics.Event(f.tick,f.level,f.mask,PassiveBridgeReason);
+        PassiveLastBridgeReason=f.backend==DiagBackend::Bridge?PassiveBridgeReason:nullptr;
+        if (f.backend == DiagBackend::Direct || f.backend == DiagBackend::Bridge) {
+            if (PassiveGpuObserved && (PassiveGpuBackend != f.backend || PassiveGpuLevel != f.level))
+                ++f.v79.transitions;
+            PassiveGpuObserved = true;
+            PassiveGpuBackend = f.backend;
+            PassiveGpuLevel = f.level;
+        }
+        if (f.backend == DiagBackend::Direct && PassiveLevelChangeStart != LiveProfileClock::time_point {}) {
+            f.v79.levelResumeMs = LiveElapsed(PassiveLevelChangeStart);
+            f.v79.levelResumes = 1;
+            f.v79.surfaceMisses = PassiveLevelSurfaceMisses;
+            if (PassiveLevelSurfaceReady != LiveProfileClock::time_point {}) {
+                f.v79.surfaceWaitSamples = 1;
+                f.v79.surfaceWaitMs = std::chrono::duration<double, std::milli>(PassiveLevelSurfaceReady - PassiveLevelSurfaceRequested).count();
+                f.v79.surfaceToDirectMs = std::chrono::duration<double, std::milli>(now - PassiveLevelSurfaceReady).count();
+            }
+            f.v79.levelResetMs = std::chrono::duration<double, std::milli>(PassiveLevelResetDone - PassiveLevelChangeStart).count();
+            if (PassiveLevelLoadDone != LiveProfileClock::time_point {}) {
+                f.v79.levelLoadSamples = 1;
+                f.v79.levelLoadMs = std::chrono::duration<double, std::milli>(PassiveLevelLoadDone - PassiveLevelResetDone).count();
+                f.v79.levelPostLoadMs = std::chrono::duration<double, std::milli>(now - PassiveLevelLoadDone).count();
+            }
+            PassiveLevelChangeStart = {};
+        } else if (!LiveGpuRequested()) {
+            PassiveLevelChangeStart = {};
+        }
+        if (f.backend==DiagBackend::Direct) f.renderRoute=RenderRoute::VulkanDirect;
+        else if (f.backend==DiagBackend::Bridge) f.renderRoute=RenderRoute::ExplicitBridge;
+        else if (f.requested && RenderState.Failed()) f.renderRoute=RenderRoute::VulkanRetry;
+        if (f.backend != DiagBackend::Dropped || f.requested) {
+            PassiveDiagnostics.Presentation(FirstPersonEnabled() ? FrameProducer::FirstPerson : FrameProducer::Isometric,
+                f.renderRoute);
+        }
+        PassiveDiagnostics.Frame(f);
+        PassiveFrameActive=false;
+        if (
+#ifdef FP_WIN32_DIRECT
+            f.overlayMode!=unsigned(DiagnosticsOverlay::Off)
+#else
+            f.overlayMode==unsigned(DiagnosticsOverlay::Minimal)
+#endif
+            && (MinimalOverlayText[0]==0 || f.backend!=MinimalOverlayBackend || uint32_t(f.tick)-MinimalOverlayTick>=500)) {
+            MinimalOverlayTick=uint32_t(f.tick);
+            MinimalOverlayBackend=f.backend;
+            const double fps=f.interval>0 ? 1000/f.interval : 0;
+            if (fps>0 && FirstPersonEnabled()) std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%.0f FPS  %s  G %u/%u/%u/%u/%u",
+                fps,DiagBackendNames[unsigned(f.backend)],PropGeneratorCounts[1],PropGeneratorCounts[2],PropGeneratorCounts[3],PropGeneratorCounts[4],PropGeneratorCounts[5]);
+            else if (fps>0) std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%.0f FPS  %s",fps,DiagBackendNames[unsigned(f.backend)]);
+            else std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%s",DiagBackendNames[unsigned(f.backend)]);
+        }
+    }
+    if(!LiveProfileCurrent.valid||!LiveGpuShown)return;
+    auto &profile=LiveProfileCurrent;
+    profile.draw=drawMs;profile.view=viewMs;profile.blit=blitMs;profile.present=presentMs;
+    const auto now=LiveProfileClock::now();
+    if(LiveProfileLastEnd!=LiveProfileClock::time_point{})
+        profile.interval=std::chrono::duration<double,std::milli>(now-LiveProfileLastEnd).count();
+    LiveProfileLastEnd=now;
+    LiveProfileLast=profile;
+    if (EffectiveDiagnosticsOverlay()!=DiagnosticsOverlay::Debug) return;
+    const uint32_t tick=SDL_GetTicks();
+    if(!LiveProfileLogTick||tick-LiveProfileLogTick>=2000||profile.gpu.recreated) {
+        LiveProfileLogTick=tick;
+        Log("Core3.5 profile ms seq={} L={} draw={} interval={} view={} scene={} setup={} objects={} terrain={} witness={} geometry={} resources={} recreated={} upload={} record={} submit={} wait={} readback={} copy={} world={} blit={} present={}",
+            profile.sequence,profile.level,profile.draw,profile.interval,profile.view,profile.scene,
+            profile.setup,profile.objects,profile.terrain,profile.gpu.witness,profile.gpu.geometry,
+            profile.gpu.resources,profile.gpu.recreated,profile.gpu.upload,profile.gpu.record,
+            profile.gpu.submit,profile.gpu.wait,profile.gpu.readback,profile.copy,profile.world,
+            profile.blit,profile.present);
+        const auto &rb=profile.gpu;
+        if(rb.direct)Log("Core3.5 direct seq={} present={} readback={}",profile.sequence,rb.present,rb.readback);
+        Log("Core3.5 readback ms seq={} type={} flags={} bytes={} map={} invalidate={} bulkCopy={} decode={} unmap={}",
+            profile.sequence,rb.readType,rb.readFlags,rb.readBytes,rb.map,rb.invalidate,
+            rb.bulkCopy,rb.decode,rb.unmap);
+    }
+#else
+    (void)drawMs;(void)viewMs;(void)blitMs;(void)presentMs;
+#endif
+}
+
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+static void DrawLiveFrameProfile(const Surface &out)
+{
+    if(!LiveGpuShown||!LiveProfileLast.valid||QaSandboxMenuOpen||AutoQaSession||out.w()<420||out.h()<148)return;
+    // Show one completed frame, not a mixture of current world and old SDL times.
+    const auto &p=LiveProfileLast;
+    const auto &g=p.gpu;
+    const double other=std::max(0.0,p.draw-(g.direct?p.scene:p.world)-p.blit-p.present);
+    char a[192],b[192];
+    std::snprintf(a,sizeof(a),"MS L%d F%.0f GAP%.0f SC%.1f (O%.1f T%.1f) GEO%.1f INIT%.1f%s WIT%.1f",
+        p.level,p.draw,p.interval,p.scene,p.objects,p.terrain,g.geometry,g.resources,g.recreated?"*":"",g.witness);
+    std::snprintf(b,sizeof(b),"UP%.1f CMD%.1f SUB%.1f WAIT%.1f RB%.1f CP%.1f UI%.1f BL%.1f SDL%.1f",
+        g.upload,g.record,g.submit,g.wait,g.readback,p.copy,other,p.blit,p.present);
+    DrawHalfTransparentRectTo(out,4,108,out.w()-8,36);
+    DrawString(out,a,Rectangle{{6,109},{out.w()-12,17}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    DrawString(out,b,Rectangle{{6,126},{out.w()-12,17}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    // Below the existing diagnostic strip; read-only, no extra hitbox.
+    if(out.h()>=204&&WorldHeight()>=204) {
+        char c[192];
+        if(g.direct)std::snprintf(c,sizeof(c),"VK DIRECT PRES%.1f RB%.1f UI PREP %.1f",g.present,g.readback,p.copy);
+        else std::snprintf(c,sizeof(c),"RB MEM%u FL%X B%llu MAP%.1f INV%.1f COPY%.1f DEC%.1f UNMAP%.1f",
+            static_cast<unsigned>(g.readType),static_cast<unsigned>(g.readFlags),
+            static_cast<unsigned long long>(g.readBytes),g.map,g.invalidate,g.bulkCopy,g.decode,g.unmap);
+        DrawHalfTransparentRectTo(out,4,184,out.w()-8,18);
+        DrawString(out,c,Rectangle{{6,184},{out.w()-12,17}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    }
+}
+#endif
+
+void FirstPersonDrawTouchToggle(const Surface &out)
+{
+#ifdef __ANDROID__
+	if (!gbRunGame || MyPlayer == nullptr || ControlDevice != ControlTypes::VirtualGamepad)
+		return;
+    if(!CompactLegacyControls()) {
+        if(Modal())return;
+        if(CompactHud&&FirstPersonEnabled()&&!ArchitectureEditorOpen&&!CompactDevOpen&&!QaSandboxMenuOpen) {
+            const auto overlay=EffectiveDiagnosticsOverlay();
+            if(overlay==DiagnosticsOverlay::Debug){DrawSceneCaptureStatus(out);DrawLiveFrameProfile(out);}
+            else if(overlay==DiagnosticsOverlay::Minimal&&MinimalOverlayText[0])
+                DrawString(out,MinimalOverlayText.data(),Rectangle{{6,108},{out.w()-12,17}},
+                    {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+        }
+        DrawCompactMenu(out);return;
+    }
+    if (FirstPersonEnabled()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxMenuOpen&&out.w()>=ReportX+ReportW) {
+        DrawHalfTransparentRectTo(out,ReportX,ToggleY,ReportW,ToggleH);
+        DrawString(out,"EXPORT REPORT",Rectangle{{ReportX,ToggleY},{ReportW,ToggleH}},
+            {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
+    if ((GeometryLabRunning||GeometryLabPending) && out.w()>=QaX+QaW) {
+        DrawHalfTransparentRectTo(out,QaX,ToggleY,QaW,ToggleH);
+        DrawString(out,GeometryLabPending?"LOAD / STOP":!GeometryLabClockStarted?"START / STOP":
+            uint32_t(SDL_GetTicks()-GeometryLabStart)<GeometryLabWarmupMs?"WARM / STOP":"RUN / STOP",
+            Rectangle{{QaX,ToggleY},{QaW,ToggleH}}, {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
+    if (Modal()) return;
+	DrawHalfTransparentRectTo(out, ToggleX, ToggleY, ToggleW, ToggleH);
+	DrawString(out, FirstPersonEnabled() ? "2D" : "3D",
+	    Rectangle { { ToggleX, ToggleY }, { ToggleW, ToggleH } },
+	    { .flags = UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter });
+	if (FirstPersonEnabled()) {
+		DrawHalfTransparentRectTo(out, FovX, ToggleY, FovW, ToggleH);
+		DrawString(out, "FOV " + std::to_string(TouchFovPresets[TouchFovIndex]),
+		    Rectangle { { FovX, ToggleY }, { FovW, ToggleH } },
+		    { .flags = UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter });
+        DrawHalfTransparentRectTo(out,CaptureX,ToggleY,CaptureW,ToggleH);
+        DrawString(out,CaptureFailed?"ERR":"CAP",Rectangle{{CaptureX,ToggleY},{CaptureW,ToggleH}},
+            {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+        const auto overlay=EffectiveDiagnosticsOverlay();
+        if (overlay==DiagnosticsOverlay::Debug && !AutoQaSession && !AutoQaArmed && !QaSandboxMenuOpen) {
+            DrawSceneCaptureStatus(out);
+            DrawLiveFrameProfile(out);
+        } else if (overlay==DiagnosticsOverlay::Minimal && !AutoQaSession && !QaSandboxMenuOpen && MinimalOverlayText[0]) {
+            DrawString(out,MinimalOverlayText.data(),Rectangle{{6,108},{out.w()-12,17}},
+                {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+        }
+        if (AutoQaSession || AutoQaArmed) DrawAutoQaStatus(out);
+        if(DiagnosticStripVisible(out.w(),out.h())) {
+            const auto button=[&](int x,int w,const std::string &label) {
+                DrawHalfTransparentRectTo(out,x,DiagnosticY,w,ToggleH);
+                DrawString(out,label,Rectangle{{x,DiagnosticY},{w,ToggleH}},
+                    {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+            };
+            button(BackendX,BackendW,DirectPrepared?(DirectShown?"VK DIRECT":"VK START"):
+                LiveGpuShown?"GPU BRIDGE":RenderState.Failed()?"VK RETRY":
+                LiveGpuRequested()?"GPU START":"CPU");
+            button(VkWorldX,VkWorldW,VkWorldLabel);
+            button(ShotX,ShotW,"SHOT");
+            const bool extraProbe=DiagnosticStripVisible(out.w(),out.h(),ExtraProbeX+VkProbeW);
+            if(extraProbe)button(ExtraProbeX,VkProbeW,VkProbeLabel);
+            // Detailed status stays in the debug panel, away from touch controls.
+        }
+        if (AutoQaSession && !AutoQaRunning) {
+            DrawHalfTransparentRectTo(out, AutoQaGridX, AutoQaConfigY, AutoQaGridW, ToggleH);
+            DrawHalfTransparentRectTo(out, AutoQaDirsX, AutoQaConfigY, AutoQaDirsW, ToggleH);
+            DrawString(out, "COPY", Rectangle{{AutoQaGridX,AutoQaConfigY},{AutoQaGridW,ToggleH}},
+                {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            DrawString(out, AutoQaGpu?"SAVE ZIP":"SAVE TXT", Rectangle{{AutoQaDirsX,AutoQaConfigY},{AutoQaDirsW,ToggleH}},
+                {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            if (out.w() >= AutoQaModeX + AutoQaModeW) {
+                DrawHalfTransparentRectTo(out, AutoQaModeX, AutoQaConfigY, AutoQaModeW, ToggleH);
+                DrawString(out, "SHARE TXT", Rectangle{{AutoQaModeX,AutoQaConfigY},{AutoQaModeW,ToggleH}},
+                    {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            }
+        }
+        if (!gbIsMultiplayer && !AutoQaSession && !QaSandboxSession && AutoQaArmed
+            && SDL_GetTicks() - AutoQaArmTime <= 5000) {
+            DrawHalfTransparentRectTo(out, AutoQaGridX, AutoQaConfigY, AutoQaGridW, ToggleH);
+            DrawHalfTransparentRectTo(out, AutoQaDirsX, AutoQaConfigY, AutoQaDirsW, ToggleH);
+            DrawString(out, "GRID " + std::to_string(AutoQaBaseSpacing()),
+                Rectangle{{AutoQaGridX,AutoQaConfigY},{AutoQaGridW,ToggleH}},
+                {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            DrawString(out, "DIRS " + std::to_string(AutoQaBaseViews()),
+                Rectangle{{AutoQaDirsX,AutoQaConfigY},{AutoQaDirsW,ToggleH}},
+                {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            if (out.w() >= AutoQaModeX + AutoQaModeW) {
+                DrawHalfTransparentRectTo(out, AutoQaModeX, AutoQaConfigY, AutoQaModeW, ToggleH);
+                DrawString(out, AutoQaAdaptive ? "ADAPT" : "MANUAL",
+                    Rectangle{{AutoQaModeX,AutoQaConfigY},{AutoQaModeW,ToggleH}},
+                    {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            }
+            if (out.w() >= AutoQaLevelX + AutoQaLevelW) {
+                DrawHalfTransparentRectTo(out, AutoQaLevelX, AutoQaConfigY, AutoQaLevelW, ToggleH);
+                DrawString(out, AutoQaLevelLabel(),
+                    Rectangle{{AutoQaLevelX,AutoQaConfigY},{AutoQaLevelW,ToggleH}},
+                    {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+            }
+        }
+        if(!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession&&AutoQaArmed&&SDL_GetTicks()-AutoQaArmTime<=5000
+            &&out.w()>=AutoQaVkX+AutoQaVkW) {
+            DrawHalfTransparentRectTo(out,AutoQaVkX,AutoQaConfigY,AutoQaVkW,ToggleH);
+            DrawString(out,AutoQaGpu?"VK ON":"VK OFF",Rectangle{{AutoQaVkX,AutoQaConfigY},{AutoQaVkW,ToggleH}},
+                {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+        }
+        if (!gbIsMultiplayer && !QaSandboxSession && out.w() >= AutoQaX + AutoQaW) {
+            DrawHalfTransparentRectTo(out, AutoQaX, ToggleY, AutoQaW, ToggleH);
+            DrawString(out, AutoQaSession ? (AutoQaRunning ? "STOP" : "EXIT") : (AutoQaGpu?"AUTO VK":"AUTO QA"),
+                Rectangle{{AutoQaX,ToggleY},{AutoQaW,ToggleH}},
+                {.flags=UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter});
+        }
+        if (!GeometryLabRunning && !GeometryLabPending && !gbIsMultiplayer && out.w() >= QaX + QaW) {
+            DrawHalfTransparentRectTo(out, QaX, ToggleY, QaW, ToggleH);
+            DrawString(out, QaSandboxSession?(QaSandboxFrozen?"LAB HOLD":"LAB MENU"):
+                SandboxMenuFits(out.w(),out.h())?"QA LAB":QaMode?"QA 2X ON":"QA OFF",
+                Rectangle { { QaX, ToggleY }, { QaW, ToggleH } },
+                { .flags = UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter });
+        }
+        DrawSandboxMenu(out);
+        DrawArchitectureEditor(out);
+	}
+#elif defined(FP_WIN32_DIRECT)
+    if (!gbRunGame || MyPlayer==nullptr) return;
+    const auto overlay=EffectiveDiagnosticsOverlay();
+    if (overlay==DiagnosticsOverlay::Debug) DrawLiveFrameProfile(out);
+    if (overlay!=DiagnosticsOverlay::Off && MinimalOverlayText[0])
+        DrawString(out,MinimalOverlayText.data(),Rectangle{{6,8},{out.w()-12,17}},
+            {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    if (ControlDevice==ControlTypes::VirtualGamepad && !Modal()) {
+        const auto button=[&](int x,int w,std::string_view text) {
+            DrawHalfTransparentRectTo(out,x,ToggleY,w,ToggleH);
+            DrawString(out,text,Rectangle{{x,ToggleY},{w,ToggleH}},
+                {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+        };
+        button(ToggleX,ToggleW,FirstPersonEnabled()?"2D":"3D");
+        if (FirstPersonEnabled()) {
+            button(FovX,FovW,"FOV "+std::to_string(TouchFovPresets[TouchFovIndex]));
+            button(CaptureX,CaptureW,CaptureFailed?"ERR":"CAP");
+        }
+    }
+#else
+	(void)out;
+#endif
+}
+
+bool FirstPersonHandleGameAction(const GameAction &action)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+	if (MyPlayer == nullptr || !FirstPersonEnabled()
+        || (ControlDevice != ControlTypes::VirtualGamepad && ControlDevice != ControlTypes::Gamepad)
+        || Modal() || CursorReleased)
+		return false;
+	if (action.type != GameActionType_PRIMARY_ACTION && action.type != GameActionType_SECONDARY_ACTION
+	    && action.type != GameActionType_CAST_SPELL)
+		return false;
+    if(ArchitectureBlankActive()||QaSandboxMenuOpen||(QaSandboxSession&&QaSandboxFrozen))return true;
+	FirstPersonUpdateInput();
+	if (!TouchCaptured && !GamepadCaptured)
+		return false;
+	if (TouchCaptured) ControllerActionHeld = GameActionType_NONE;
+	LastPlayerAction = PlayerActionType::None;
+	if (MyPlayer->CanChangeAction()) {
+		if (action.type == GameActionType_PRIMARY_ACTION)
+			Attack();
+		else if (action.type == GameActionType_SECONDARY_ACTION)
+			InteractWithTarget();
+		else
+			CastSpell();
+	}
+	return true;
+#else
+	(void)action;
+	return false;
+#endif
+}
+
+void FirstPersonToggleView()
+{
+    Enabled=!Enabled;
+    CursorReleased=false;
+    FirstPersonReleaseMouse();
+    RedrawEverything();
+}
+
+bool FirstPersonHandleEvent(const SDL_Event &event)
+{
+#ifdef FP_WIN32_DIRECT
+    if (event.type==SDL_EVENT_KEY_DOWN && SDLC_EventKey(event)==SDLK_F6 && !event.key.repeat) {
+        ExportPassiveReport();
+        return true;
+    }
+#endif
+	// Consumed camera/movement events must still activate the native input device.
+	// Otherwise switching from a controller (or the initial None state) drops WASD.
+	if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP
+	    || event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+		DetectInputMethod(event, { ControllerButton_NONE, event.type == SDL_EVENT_KEY_UP });
+	if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP)
+		LogVerbose("First person: key {} {}", SDLC_EventKey(event), event.type == SDL_EVENT_KEY_DOWN ? "down" : "up");
+#if !defined(USE_SDL1) && !defined(USE_SDL3)
+	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST)
+		FirstPersonResetDeviceInput();
+#elif defined(USE_SDL3)
+	if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+		FirstPersonResetDeviceInput();
+#endif
+	if (event.type == SDL_EVENT_KEY_DOWN && SDLC_EventKey(event) == SDLK_F10 && !event.key.repeat) {
+		FirstPersonToggleView();
+		return true;
+	}
+	if (!FirstPersonEnabled() || MyPlayer == nullptr)
+		return false;
+	if (event.type == SDL_EVENT_KEY_DOWN && SDLC_EventKey(event) == SDLK_F9 && !event.key.repeat) {
+		CursorReleased = !CursorReleased;
+		FirstPersonReleaseMouse();
+		return true;
+	}
+	if (CursorReleased && !Modal() && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN
+	    && event.button.button == SDL_BUTTON_LEFT && SDLC_EventButtonIntY(event) < WorldHeight()) {
+		CursorReleased = false;
+		FirstPersonUpdateInput();
+		return true; // The recapture click must not also attack.
+	}
+	if (Modal() || CursorReleased) {
+		FirstPersonReleaseMouse();
+		return false;
+	}
+	if (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP) {
+		const bool down = event.type == SDL_EVENT_KEY_DOWN;
+		// The native automap owns its original arrow-key panning controls.
+		// WASD still moves the player while the overlay is visible.
+		if (AutomapActive) {
+			int mapKey = -1;
+			switch (SDLC_EventKey(event)) {
+			case SDLK_UP: mapKey = 0; break;
+			case SDLK_DOWN: mapKey = 1; break;
+			case SDLK_LEFT: mapKey = 4; break;
+			case SDLK_RIGHT: mapKey = 5; break;
+			default: break;
+			}
+			if (mapKey >= 0) {
+				Keys[mapKey] = false;
+				if (mapKey < 4) PendingSteps[mapKey] = false;
+				return false;
+			}
+		}
+		int index = -1;
+		switch (SDLC_EventKey(event)) {
+        case SDLK_F7:
+            if(down&&!event.key.repeat)FirstPersonRequestSceneCapture(false);
+            return true;
+		case SDLK_F8:
+			if (down && !event.key.repeat) { VerticalLook = !VerticalLook; Pitch = 0; }
+			return true;
+		case SDLK_x:
+			if (down) Pitch = 0;
+			return true;
+		case SDLK_w: case SDLK_UP: index = 0; break;
+		case SDLK_s: case SDLK_DOWN: index = 1; break;
+		case SDLK_a: index = 2; break;
+		case SDLK_d: index = 3; break;
+		case SDLK_LEFT: index = 4; break;
+		case SDLK_RIGHT: index = 5; break;
+		case SDLK_e:
+			if (down && !event.key.repeat)
+				InteractWithTarget();
+			return true;
+		case SDLK_r:
+			if (down && !event.key.repeat)
+				ProcessGameAction(GameAction { GameActionType_TOGGLE_QUICK_SPELL_MENU });
+			return true;
+		default: break;
+		}
+		if (index >= 0) {
+			if (down && !event.key.repeat) {
+				if (index < 4) PendingSteps[index] = true;
+				else Yaw += (index == 4 ? -1 : 1) * Pi / 32;
+			}
+			Keys[index] = down;
+			return true;
+		}
+	}
+	if (!Captured)
+		FirstPersonUpdateInput();
+	if (!Captured) return false;
+	if (event.type == SDL_EVENT_MOUSE_MOTION) {
+		Yaw = std::remainder(Yaw + event.motion.xrel * 0.0035, 2 * Pi);
+		if (VerticalLook) Pitch = std::clamp(Pitch - event.motion.yrel * 0.0025, -0.22, 0.22);
+		return true;
+	}
+	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+		const bool down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+		if (event.button.button == SDL_BUTTON_LEFT)
+			AttackHeld = down;
+		if (event.button.button == SDL_BUTTON_RIGHT)
+			SpellHeld = down;
+		if (down && MyPlayer->CanChangeAction()) {
+			if (event.button.button == SDL_BUTTON_LEFT)
+				Attack();
+			if (event.button.button == SDL_BUTTON_RIGHT)
+				CastSpell();
+		}
+		return true;
+	}
+	return false;
+}
+
+void FirstPersonUpdateTarget()
+{
+	if (!FirstPersonEnabled() || MyPlayer == nullptr || Modal())
+		return;
+	if (!Captured && (GetMainPanel().contains(MousePosition)
+	        || (IsLeftPanelOpen() && GetLeftPanel().contains(MousePosition))
+	        || (IsRightPanelOpen() && GetRightPanel().contains(MousePosition))))
+		return;
+	UpdateCamera();
+	pcursmonst = -1;
+	pcursitem = -1;
+	pcursinvitem = -1;
+	ObjectUnderCursor = nullptr;
+	PlayerUnderCursor = nullptr;
+	pcursmissile = nullptr;
+	pcurstrig = -1;
+	pcursquest = Q_INVALID;
+	InfoString = std::string_view {};
+    if(ArchitectureBlankActive())return;
+	const double pointerX = Captured ? GetScreenWidth() * 0.5 : MousePosition.x;
+	const Vec2 forward = Forward(Yaw) + Right(Yaw) * ((2 * pointerX / GetScreenWidth() - 1) * PlaneScale);
+	const RayHit wall = CastRay(Camera, forward, TargetBlocked);
+	// Native doors and shop counters can be solid in the target's own cell.
+	// Include its center while retaining the separate wall-occlusion check.
+	const double range = std::min(12.0, wall.distance + 0.75);
+	double targetDepth = std::max(0.5, std::min(wall.distance - 0.2, 8.0));
+	const double focal = GetScreenWidth() / (2 * PlaneScale);
+	const double pointerY = Captured ? WorldHeight() * 0.5 : MousePosition.y;
+	const double horizon = WorldHeight() * 0.5 + Pitch * focal;
+	if (pointerY > horizon + 1)
+		targetDepth = std::min(targetDepth, 0.8 * focal / (pointerY - horizon));
+	const Vec2 endpoint = Camera + forward * targetDepth;
+	cursPosition = { std::clamp(Tile(endpoint.x), 0, MAXDUNX - 1), std::clamp(Tile(endpoint.y), 0, MAXDUNY - 1) };
+	double nearest = range;
+	auto candidate = [&](Point tile, double width, double maxRange, bool allowSolidTarget = false) {
+		const Projection p = Project(Camera, Yaw, { tile.x + 0.5, tile.y + 0.5 }, GetScreenWidth());
+		const double aimLateral = (pointerX - GetScreenWidth() * 0.5) * p.depth / focal;
+		if (p.depth <= 0 || p.depth > maxRange || p.depth > nearest || std::abs(p.lateral - aimLateral) > width)
+			return false;
+		const Vec2 toTarget = Vec2 { tile.x + 0.5, tile.y + 0.5 } - Camera;
+		const double distance = std::hypot(toTarget.x, toTarget.y);
+		const auto occluder = CastRay(Camera, toTarget * (1 / std::max(distance, 0.001)), TargetBlocked);
+		if (!HasLineOfSight(occluder, distance, tile.x, tile.y, allowSolidTarget))
+			return false;
+		nearest = p.depth;
+		cursPosition = tile;
+		return true;
+	};
+	if (leveltype == DTYPE_TOWN) {
+		for (size_t i = 0; i < Towners.size(); ++i) {
+			if (Towners[i].anim && candidate(Towners[i].position, 0.5, 3.0, true)) {
+				pcursmonst = static_cast<int>(i);
+				InfoString = Towners[i].name;
+			}
+		}
+	} else {
+		for (size_t i = 0; !PickingInteraction && !GeometryReview() && i < ActiveMonsterCount; ++i) {
+			const unsigned id = ActiveMonsters[i];
+			const Monster &monster = Monsters[id];
+			if (monster.hitPoints > 0 && !(monster.flags & MFLAG_HIDDEN) && IsTileVisible(monster.position.tile)
+			    && candidate(monster.position.tile, 0.45, range)) {
+				pcursmonst = static_cast<int>(id);
+				InfoString = monster.name();
+			}
+		}
+		for (const Player &player : Players) {
+			if (PickingInteraction) break;
+			if (&player != MyPlayer && player.plractive && player.isOnActiveLevel() && !player.hasNoLife()
+			    && candidate(player.position.tile, 0.4, range)) {
+				PlayerUnderCursor = &player;
+				pcursmonst = -1;
+			}
+		}
+	}
+	if (pcursmonst >= 0 || PlayerUnderCursor != nullptr)
+		return;
+	nearest = std::min(range, 3.5);
+	for (int i = 0; i < ActiveObjectCount; ++i) {
+		Object &object = Objects[ActiveObjects[i]];
+		if (!object.IsDisabled() && object.selectionRegion != SelectionRegion::None && candidate(object.position, 0.7, 3.5, true)) {
+			ObjectUnderCursor = &object;
+			if (object._oDoorFlag)
+				InfoString = std::string_view(object._oVar4 == 0 ? "Open door" : object._oVar4 == 2 ? "Door blocked - clear the doorway" : "Close door (open)");
+			else InfoString = object.name();
+		}
+	}
+	for (int i = 0; i < ActiveItemCount; ++i) {
+		const int id = ActiveItems[i];
+		const Item &item = Items[id];
+		// A nearby item behind the camera must not steal E from the door or
+		// stairs being aimed at. Use the same visible-forward test as objects.
+		if (item.selectionRegion != SelectionRegion::None && candidate(item.position, 0.6, 2.5)) {
+			pcursitem = static_cast<int8_t>(id);
+			ObjectUnderCursor = nullptr;
+			cursPosition = item.position;
+			InfoString = std::string_view(item._iIdentified ? item._iIName : item._iName);
+		}
+	}
+	if (pcursitem >= 0 || ObjectUnderCursor != nullptr)
+		return;
+	for (Missile &missile : Missiles) {
+		if ((missile._mitype == MissileID::TownPortal || missile._mitype == MissileID::RedPortal)
+		    && candidate(missile.position.tile, 0.7, 3.5)) {
+			pcursmissile = &missile;
+			InfoString = std::string_view(missile._mitype == MissileID::TownPortal ? "Town Portal" : "Red Portal");
+		}
+	}
+	if (pcursmissile != nullptr)
+		return;
+	for (int i = 0; i < numtrigs; ++i) {
+		if (candidate(trigs[i].position, 0.8, 4.0, true)) {
+			pcurstrig = i;
+			InfoString = std::string_view("Use stairs");
+		}
+	}
+	if (pcurstrig < 0) {
+		for (const Quest &quest : Quests) {
+			if (quest._qidx != Q_BETRAYER && currlevel == quest._qlevel && quest._qslvl != 0
+			    && candidate(quest.position, 0.8, 4.0, true)) {
+				pcursquest = quest._qidx;
+				InfoString = std::string_view("Enter quest area");
+			}
+		}
+	}
+}
+
+void FirstPersonGameTick()
+{
+    if (AutoQaSession || QaSandboxMenuOpen || (QaSandboxSession&&QaSandboxFrozen)) return;
+	if (!FirstPersonMouseLook() || MyPlayer == nullptr || Modal())
+		return;
+	FirstPersonUpdateTarget();
+	if (MyPlayer->hasNoLife() || MyPlayer->_pLvlChanging)
+		return;
+	if (!ArchitectureBlankActive()&&!MyPlayer->CanChangeAction())
+		return;
+	double forward = static_cast<int>(Keys[0] || PendingSteps[0]) - static_cast<int>(Keys[1] || PendingSteps[1]);
+	double sideways = static_cast<int>(Keys[3] || PendingSteps[3]) - static_cast<int>(Keys[2] || PendingSteps[2]);
+	bool attack = AttackHeld;
+	bool spell = SpellHeld;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (GamepadCaptured) {
+        const auto move=ControllerMoveAxes(leftStickX,leftStickY);
+        forward=move.y;sideways=move.x;
+        if (forward==0 && sideways==0) {
+            const auto dir=GetLeftStickOrDpadDirection(true);
+            forward=(dir.y==AxisDirectionY_UP)-(dir.y==AxisDirectionY_DOWN);
+            sideways=(dir.x==AxisDirectionX_RIGHT)-(dir.x==AxisDirectionX_LEFT);
+        }
+        attack=leveltype!=DTYPE_TOWN && ControllerActionHeld==GameActionType_PRIMARY_ACTION;
+        spell=ControllerActionHeld==GameActionType_CAST_SPELL;
+    }
+	if (TouchCaptured) {
+		const auto &pad = VirtualGamepadState;
+		const Displacement offset = pad.directionPad.position - pad.directionPad.area.position;
+		const Vec2 stick = TouchStickMovement(offset.deltaX, offset.deltaY, pad.directionPad.area.radius);
+		forward = stick.x;
+		sideways = stick.y;
+		attack = pad.isActive && leveltype != DTYPE_TOWN && pad.primaryActionButton.isHeld;
+		spell = pad.isActive && pad.spellActionButton.isHeld;
+		if (!pad.isActive)
+			forward = sideways = 0;
+	}
+#endif
+	const Vec2 movement = CameraMovement(Yaw, forward, sideways);
+	const double length = std::hypot(movement.x, movement.y);
+    if(ArchitectureBlankActive()) {
+        if(!ArchitectureBlankCameraReady) {
+            ArchitectureBlankCamera=Camera;ArchitectureBlankCameraReady=true;
+        }
+        if(length>=.01) {
+            ArchitectureBlankCamera=ArchitectureFreeCameraStep(ArchitectureBlankCamera,movement,MAXDUNX,MAXDUNY);
+            Camera=ArchitectureBlankCamera;RedrawViewport();
+        }
+        PendingSteps.fill(false);
+        return;
+    }
+
+    // Native attack/path/interaction animations retain authority. Free movement
+    // starts from the actual tile after such actions, not a stale camera offset.
+    if (!gbIsMultiplayer && MyPlayer->_pmode == PM_STAND) {
+        if (!FreeMatchesPlayer()) {
+            FreePosition = { MyPlayer->position.tile.x + 0.5, MyPlayer->position.tile.y + 0.5 };
+            FreePrevious = FreePosition;
+            // Exactly one authoritative occupancy tag in standing free mode.
+            FixPlrWalkTags(*MyPlayer);
+            MyPlayer->occupyTile(MyPlayer->position.tile, false);
+            FreeValid = true;
+        }
+        FreePrevious = FreePosition;
+        FreeTickTime = SDL_GetTicks();
+        if (length >= 0.01) {
+            MyPlayer->Stop();
+            PendingSteps.fill(false);
+            // Approximate the native walk duration from the class's animation
+            // frames; tune run-in-town and class balance with measured tests.
+            const int frames = std::max(4, int(MyPlayer->_pWFrames) + (leveltype == DTYPE_TOWN && sgGameInitInfo.bRunInTown ? -2 : 2));
+            const double distance = std::min(1.0, length) / frames;
+            std::vector<Vec2> actors;
+            if (leveltype != DTYPE_TOWN) {
+                for (size_t i = 0; i < ActiveMonsterCount; ++i) {
+                    const Monster &monster = Monsters[ActiveMonsters[i]];
+                    if (monster.hasNoLife()) continue;
+                    const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+                    if (std::hypot(center.x-FreePosition.x, center.y-FreePosition.y) < 3.0)
+                        actors.push_back(center);
+                }
+            }
+            const auto fits = [&](Vec2 p) {
+                const Point tile { Tile(p.x), Tile(p.y) };
+                return InDungeonBounds(tile) && PosOkPlayer(*MyPlayer, tile)
+                    && FreeCircleFits(p, FreeBlocked) && ActorFits(p, actors);
+            };
+            // QA speed uses two ordinary collision-checked substeps.
+            const int substeps = (QaSandboxSession?QaMode:FirstPersonQaEnabled()) ? 2 : 1;
+            for (int step = 0; step < substeps; ++step) {
+                const Vec2 next = SlideActors(FreePosition, movement * (distance / length), actors, fits);
+                const Point tile { Tile(next.x), Tile(next.y) };
+                if (tile == MyPlayer->position.tile || FirstPersonCommitFreeTile(*MyPlayer, tile))
+                    FreePosition = next;
+                else
+                    break;
+            }
+            RedrawViewport();
+            return;
+        }
+    } else if (MyPlayer->isWalking()) {
+        FreeValid = false;
+    }
+	if (length < 0.01) {
+		PendingSteps.fill(false);
+		MovementError = PreviousMovement = { 0, 0 };
+		if (attack) Attack();
+		else if (spell) CastSpell();
+		return;
+	}
+	const Vec2 direction = movement * (1 / length);
+	PendingSteps.fill(false);
+	if (direction.x * PreviousMovement.x + direction.y * PreviousMovement.y < 0.5)
+		MovementError = { 0, 0 };
+	PreviousMovement = direction;
+	const Point origin = MyPlayer->position.future;
+	const Vec2 step = SteeredStep(direction, MovementError, [&](int dx, int dy) {
+		const Point destination = origin + Displacement { dx, dy };
+		return InDungeonBounds(destination) && CanStep(origin, destination) && PosOkPlayer(*MyPlayer, destination);
+	});
+	const Point destination = origin + Displacement { static_cast<int>(step.x), static_cast<int>(step.y) };
+	if (destination != origin)
+		NetSendCmdLoc(MyPlayerId, true, CMD_WALKXY, destination);
+}
+
+// Opt-in developer smoke check. Uses the normal level loader and an isolated QA character/profile.
+void FirstPersonSetDiagnostics(const char *directory, bool tour)
+{
+	DiagnosticDirectory = directory;
+	DiagnosticTour = tour;
+	DiagnosticGameplay = std::getenv("DEVILUTIONX_FP_CHECK_GAMEPLAY") != nullptr;
+	if (const char *endLevel = std::getenv("DEVILUTIONX_FP_CHECK_END_LEVEL"))
+		DiagnosticEndLevel = std::clamp(std::atoi(endLevel), 0, 16);
+	if (const char *firstLevel = std::getenv("DEVILUTIONX_FP_CHECK_FIRST_LEVEL"))
+		DiagnosticFirstLevel = std::clamp(std::atoi(firstLevel), 0, DiagnosticEndLevel);
+	if (const char *dwell = std::getenv("DEVILUTIONX_FP_TOUR_DWELL_MS"))
+		DiagnosticTourDwell = std::clamp(std::atoi(dwell), 1000, 30000);
+	if (const char *quest = std::getenv("DEVILUTIONX_FP_CHECK_QUEST"))
+		DiagnosticQuest = std::clamp(std::atoi(quest), 0, 5);
+}
+bool FirstPersonDiagnosticsEnabled() { return !DiagnosticDirectory.empty(); }
+
+void FirstPersonDiagnosticTick()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if ((!gbActive || !LiveGpuRequested() || AutoQaSession)
+        && (DirectSurfaceRequested || DirectPrepared || DirectShown)) {
+        StopDirectPresentation();ResetVulkanWorldFrame();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
+    }
+#ifdef __ANDROID__
+    if (AutoQaSession) { TickAutoQa(); return; }
+    if(QaSandboxSession) {
+        if(MyPlayer!=nullptr&&!gbIsMultiplayer&&gbRunGame) {
+            if(QaSandboxMenuOpen&&Modal())QaSandboxMenuOpen=false;
+            if(FirstPersonQaSandboxUnlimited()&&!MyPlayer->hasNoLife()&&!MyPlayer->_pLvlChanging) {
+                MyPlayer->RestoreFullLife();MyPlayer->RestoreFullMana();
+            }
+        }
+        return;
+    }
+#endif
+#endif
+	if (DiagnosticDirectory.empty() || MyPlayer == nullptr)
+		return;
+	PauseMode = 0;
+	gbActive = true;
+	MyPlayer->_pInvincible = true;
+	if (DiagnosticQuest != 0 && !setlevel && !MyPlayer->_pLvlChanging) {
+		if (DiagnosticQuest == SL_MAZE) {
+			LogError("First person: Maze is an unused native set-map slot");
+			gbRunGame = false;
+			return;
+		}
+		setlvltype = DiagnosticQuest == SL_BONECHAMB ? DTYPE_CATACOMBS : DiagnosticQuest == SL_POISONWATER ? DTYPE_CAVES : DTYPE_CATHEDRAL;
+		StartNewLvl(*MyPlayer, WM_DIABSETLVL, DiagnosticQuest);
+		return;
+	}
+	if (currlevel < DiagnosticFirstLevel && !MyPlayer->_pLvlChanging) {
+		DungeonSeeds[DiagnosticFirstLevel] = 0xD1AB1000U + DiagnosticFirstLevel * 7919;
+		LevelSeeds[DiagnosticFirstLevel].reset();
+		StartNewLvl(*MyPlayer, WM_DIABNEXTLVL, DiagnosticFirstLevel);
+		return;
+	}
+	if (const char *review = std::getenv("DEVILUTIONX_FP_OBJECT_VIEW")) {
+		const int map = currlevel + (setlevel ? 100 * static_cast<int>(setlvlnum) : 0);
+		if (leveltype != DTYPE_TOWN && !MyPlayer->_pLvlChanging && DiagnosticObjectMap != map) {
+			for (int i = 0; i < ActiveObjectCount; ++i) {
+				const Object &object = Objects[ActiveObjects[i]];
+				const bool match = std::string_view(review) == "sarc" ? object._otype == OBJ_SARC || object._otype == OBJ_L5SARC : object._oDoorFlag;
+				if (match && (DiagnosticStandNear(object.position, 3) || DiagnosticStandNear(object.position, 2) || DiagnosticStandNear(object.position))) {
+					Log("First person: geometry review at native object {},{}", object.position.x, object.position.y);
+					break;
+				}
+			}
+			DiagnosticObjectMap = map;
+		}
+	}
+	if (DiagnosticGameplay && !DiagnosticGameplayTick()) return;
+	if (!DiagnosticAdvance)
+		return;
+	DiagnosticAdvance = false;
+	if (DiagnosticQuest != 0 && setlevel) {
+		Log("First person: native quest map {} rendered in four directions", DiagnosticQuest);
+		gbRunGame = false;
+		gbRunGameResult = false;
+		return;
+	}
+	if (currlevel >= DiagnosticEndLevel) {
+		if (DiagnosticEndLevel < 16) Log("First person: visual check completed through level {}", currlevel);
+		else Log(DiagnosticTour ? "First person: representative campaign render tour completed" : "First person: all 17 campaign levels rendered successfully");
+		gbRunGame = false;
+		gbRunGameResult = false;
+		return;
+	}
+	const int next = DiagnosticTour
+	    ? (currlevel == 0 ? 1 : currlevel == 1 ? 5 : currlevel == 5 ? 9 : currlevel == 9 ? 13 : 16)
+	    : currlevel + 1;
+	DungeonSeeds[next] = 0xD1AB1000U + next * 7919;
+	LevelSeeds[next].reset();
+	StartNewLvl(*MyPlayer, WM_DIABNEXTLVL, next);
+}
+
+void FirstPersonDiagnosticFrame(const Surface &out)
+{
+#ifdef __ANDROID__
+    // Capture the composed logical game surface, HUD and GPU inset at the
+    // exact pending camera sample. SDL's separate touch overlay is excluded.
+    if(AutoQaSession&&AutoQaGpu&&AutoQaPending&&!AutoQaShotName.empty()) {
+        const std::string path=AutoQaEvidenceDir+AutoQaShotName;
+        DrawHalfTransparentRectTo(out,8,150,std::max(0,out.w()-16),24);
+        DrawString(out,VkWorldLabel+" "+VkWorldPreview.detail,
+            Rectangle{{10,150},{std::max(0,out.w()-20),24}},
+            {.flags=UiFlags::ColorWhite|UiFlags::VerticalCenter});
+#ifdef USE_SDL3
+        const bool saved=SDL_SaveBMP(out.surface,path.c_str());
+#else
+        const bool saved=SDL_SaveBMP(out.surface,path.c_str())==0;
+#endif
+        if(!saved)std::remove(path.c_str());
+        AutoQaLog(std::string(saved?"SHOT OK ":"SHOT ERR ")+AutoQaShotName
+            +(saved?std::string():" "+std::string(SDL_GetError())));
+        AutoQaShotName.clear();
+    }
+#endif
+	if (DiagnosticDirectory.empty() || MyPlayer == nullptr || MyPlayer->_pLvlChanging)
+		return;
+	const int diagnosticMap = currlevel + (setlevel ? 100 * static_cast<int>(setlvlnum) : 0);
+	if (GeometryReview())
+		DrawString(out, "DEVELOPER GEOMETRY REVIEW - ACTORS HIDDEN", Rectangle { { 12, 12 }, { out.w() - 24, 25 } }, { .flags = UiFlags::ColorGold });
+	if (DiagnosticGameplay) {
+		DrawString(out, "DEVELOPER GAMEPLAY CHECK", Rectangle { { 12, 12 }, { out.w() - 24, 25 } }, { .flags = UiFlags::ColorGold });
+		if (!GameplayShot.empty()) {
+			SDL_SaveBMP(out.surface, (DiagnosticDirectory + "/" + GameplayShot + ".bmp").c_str());
+			GameplayShot.clear();
+		}
+		if (leveltype == DTYPE_TOWN ? !GameplayTownDone : !GameplayDungeonDone) return;
+	}
+	if (DiagnosticLevel != diagnosticMap) {
+		DiagnosticLevel = diagnosticMap;
+		DiagnosticFrame = 0;
+		DiagnosticStart = SDL_GetTicks();
+		DiagnosticStageTime = DiagnosticStart;
+		DiagnosticEntryYaw = Yaw;
+		FindTerrainDefaults();
+		for (int x = 0; x < MAXDUNX; ++x)
+			for (int y = 0; y < MAXDUNY; ++y)
+				if (dPiece[x][y] > 0) GetTexture(dPiece[x][y]);
+	}
+	if (DiagnosticAdvance)
+		return;
+	const uint32_t now = SDL_GetTicks();
+	const uint32_t dwell = DiagnosticTour ? DiagnosticTourDwell : 750;
+	if (DiagnosticFrame < 4) {
+		if (now - DiagnosticStart < dwell) {
+			if (DiagnosticTour) {
+				Yaw = DiagnosticEntryYaw + (now - DiagnosticStart) * (Pi / 2) / dwell;
+				DrawString(out, "DEVELOPER RENDER TOUR", Rectangle { { 12, 12 }, { out.w() - 24, 25 } }, { .flags = UiFlags::ColorGold });
+			}
+			return;
+		}
+		if (leveltype == DTYPE_TOWN && !DiagnosticTour && !DiagnosticMovementChecked) {
+			if (!DiagnosticMovementStarted) {
+				for (int direction = 0; direction < 8; ++direction) {
+					const double angle = direction * Pi / 4;
+					const Vec2 forward = Forward(angle);
+					const Point destination = MyPlayer->position.future + Displacement { StepComponent(forward.x), StepComponent(forward.y) };
+					if (!InDungeonBounds(destination) || !CanStep(MyPlayer->position.future, destination) || !PosOkPlayer(*MyPlayer, destination))
+						continue;
+					Yaw = angle;
+					DiagnosticMovementDestination = destination;
+					Log("First person: movement start at {},{} toward {},{}; capture={}, modal={}, action={}, changing={}", MyPlayer->position.tile.x, MyPlayer->position.tile.y, destination.x, destination.y, Captured, Modal(), MyPlayer->CanChangeAction(), MyPlayer->_pLvlChanging);
+					SDL_Event input {};
+#if defined(USE_SDL3)
+					input.key.key = SDLK_w;
+#else
+					input.key.keysym.sym = SDLK_w;
+#endif
+					input.type = SDL_EVENT_KEY_DOWN;
+					FirstPersonHandleEvent(input);
+					input.type = SDL_EVENT_KEY_UP;
+					FirstPersonHandleEvent(input);
+					DiagnosticMovementStarted = true;
+					DiagnosticStart = now;
+					return;
+				}
+				LogError("First person: no walkable diagnostic movement destination");
+				DiagnosticMovementChecked = true;
+				return;
+			} else {
+				if (now - DiagnosticStart < 1000 || (MyPlayer->isWalking() && now - DiagnosticStart < 5000))
+					return;
+				if (MyPlayer->position.tile == DiagnosticMovementDestination)
+					Log("First person: W key down/up completed one native tile step");
+				else
+					LogError("First person: native keyboard movement check failed; ended at {},{}; capture={}, modal={}, held={}, pending={}", MyPlayer->position.tile.x, MyPlayer->position.tile.y, Captured, Modal(), Keys[0], PendingSteps[0]);
+				DiagnosticMovementChecked = true;
+				return; // Render the restored facing before exporting the viewport.
+			}
+		}
+		DiagnosticFrame = 4;
+	} else {
+		if (now - DiagnosticStageTime < (DiagnosticTour ? 2000U : 500U))
+			return;
+		++DiagnosticFrame;
+	}
+	DiagnosticStageTime = now;
+	if (DiagnosticFrame == 4 && !DiagnosticTour)
+		ExportTerrainAtlas();
+	std::string label = "level-" + std::to_string(currlevel);
+	if (setlevel) label = "quest-" + std::to_string(static_cast<int>(setlvlnum));
+	if (leveltype == DTYPE_TOWN && DiagnosticFrame > 4) {
+		constexpr const char *Panels[] = { "town-inventory", "town-character", "town-spells", "town-isometric" };
+		label = Panels[std::min(DiagnosticFrame - 5, 3)];
+	}
+	if (leveltype != DTYPE_TOWN && !DiagnosticTour && DiagnosticFrame > 4)
+		label += DiagnosticFrame == 8 ? "-isometric" : "-view-" + std::to_string(DiagnosticFrame - 4);
+	const std::string name = DiagnosticDirectory + "/" + label + ".bmp";
+	LogVerbose("First person: capture {} camera {},{} yaw {} tile {} properties {} stairs {}", label, Camera.x, Camera.y, Yaw, dPiece[Tile(Camera.x)][Tile(Camera.y)], static_cast<int>(SOLData[dPiece[Tile(Camera.x)][Tile(Camera.y)]]), StairTiles[Tile(Camera.x)][Tile(Camera.y)]);
+	if (SDL_SaveBMP(out.surface, name.c_str()) != 0)
+		LogError("First person: screenshot export failed: {}", SDL_GetError());
+	Log("First person: campaign level {} rendered; {} terrain textures decoded", currlevel, TileTextures.size());
+	if (DiagnosticFrame == 4 && !DiagnosticTour) {
+		DrawAutomap(out);
+		SDL_SaveBMP(out.surface, (DiagnosticDirectory + "/" + label + "-navigation.bmp").c_str());
+	}
+	if (leveltype == DTYPE_TOWN) {
+		switch (DiagnosticFrame) {
+		case 4: ProcessGameAction(GameAction { GameActionType_TOGGLE_INVENTORY }); return;
+		case 5:
+			if (!invflag) LogError("First person: inventory check failed");
+			ProcessGameAction(GameAction { GameActionType_TOGGLE_INVENTORY });
+			ProcessGameAction(GameAction { GameActionType_TOGGLE_CHARACTER_INFO }); return;
+		case 6:
+			if (!CharFlag) LogError("First person: character panel check failed");
+			ProcessGameAction(GameAction { GameActionType_TOGGLE_CHARACTER_INFO });
+			ProcessGameAction(GameAction { GameActionType_TOGGLE_QUICK_SPELL_MENU }); return;
+		case 7:
+			if (!SpellSelectFlag) LogError("First person: spell menu check failed");
+			ProcessGameAction(GameAction { GameActionType_TOGGLE_QUICK_SPELL_MENU });
+			Enabled = false; return;
+		case 8:
+			Enabled = true;
+			Log("First person: inventory, character, spell menu, and isometric view checks passed");
+			break;
+		default: break;
+		}
+	}
+	if (leveltype != DTYPE_TOWN && !DiagnosticTour) {
+		if (DiagnosticFrame < 7) { Yaw += Pi / 2; return; }
+		if (DiagnosticFrame == 7) { Enabled = false; return; }
+		Enabled = true;
+	}
+	DiagnosticAdvance = true;
+}
+
+void FirstPersonRequestSceneCapture(bool continuous)
+{
+    CaptureEveryFrame=continuous;
+    CaptureNextFrame=true;
+    CaptureFailed=false;
+}
+std::shared_ptr<const first_person::SceneFrame> FirstPersonLastScene()
+{
+    return LastScene;
+}
+
+namespace {
+void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double horizon,double focal,int height)
+{
+    const int width=out.w();
+    const Vec2 forward=Forward(Yaw);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    const auto staticStart = LiveProfileClock::now();
+#endif
+	if(!ArchitectureBlankActive())DrawStairways(out, pixelDepths, horizon, focal, height);
+	DrawTerrainProps(out, pixelDepths, horizon, focal, height);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    const double staticMs = LiveElapsed(staticStart);
+    if (PassiveFrameActive && LiveGpuCapture && staticMs >= 15) {
+        char event[120];
+        std::snprintf(event, sizeof(event), "STATIC OBJECT CAPTURE %.2f ms (stairs/native props)", staticMs);
+        PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, PassiveUiMask(), event);
+    }
+#endif
+
+	static std::vector<Billboard> sprites;
+	sprites.clear();
+	if (leveltype == DTYPE_TOWN) {
+		for (const Towner &towner : Towners) {
+			if (towner.anim)
+				AddSprite(sprites, towner.position, towner.currentSprite(), 1.8, 0, nullptr, true,
+                    { SceneEntityKind::Towner, unsigned(&towner - &Towners[0]) });
+		}
+		if (pSpecialCels&&!ArchitectureBlankActive()) {
+			for (int x = std::max(0, Tile(Camera.x) - 20); x < std::min(MAXDUNX, Tile(Camera.x) + 21); ++x) {
+				for (int y = std::max(0, Tile(Camera.y) - 20); y < std::min(MAXDUNY, Tile(Camera.y) + 21); ++y) {
+					const int frame = dSpecial[x][y] - 1;
+                    if(frame>=0&&TownVegetationSpecialClaimed[size_t(x)*MAXDUNY+y]==uint8_t(dSpecial[x][y]))continue;
+					if (frame >= 0 && frame < static_cast<int>(pSpecialCels->numSprites()))
+						AddSprite(sprites, { x, y }, (*pSpecialCels)[frame], 2.6, 0.6, nullptr, false,
+                            { SceneEntityKind::Scenery, unsigned(x * MAXDUNY + y), uint64_t(frame) });
+				}
+			}
+		}
+	} else {
+		for (size_t i = 0; !GeometryReview() && i < ActiveMonsterCount; ++i) {
+			const Monster &monster = Monsters[ActiveMonsters[i]];
+			if (!monster.animInfo.sprites || (monster.flags & MFLAG_HIDDEN) || !IsTileLit(monster.position.tile))
+				continue;
+			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+			const Projection p = Project(Camera, Yaw, position, width);
+			if (p.depth < 0.05 || p.depth > FarPlane)
+				continue;
+			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
+			sprites.push_back({ position, MonsterSprite(monster, position), trn, LightAt(monster.position.tile.x, monster.position.tile.y, p.depth), 1.8, 0, false,
+                { SceneEntityKind::Monster, unsigned(ActiveMonsters[i]) } });
+		}
+		for (int i = 0; i < ActiveObjectCount; ++i) {
+			const Object &object = Objects[ActiveObjects[i]];
+			if (!object._oAnimData || object._oDelFlag) continue;
+            AddSprite(sprites, object.position, object.currentSprite(), object._oDoorFlag ? 2.5 : 1.7, 0, nullptr,
+                object._oDoorFlag || object.IsChest() || object.IsBarrel() || object._otype == OBJ_SARC || object._otype == OBJ_L5SARC,
+                { SceneEntityKind::Object, unsigned(ActiveObjects[i]), uint64_t(object._otype) });
+		}
+		for (int x = std::max(0, Tile(Camera.x) - 16); x < std::min(MAXDUNX, Tile(Camera.x) + 17); ++x) {
+			for (int y = std::max(0, Tile(Camera.y) - 16); y < std::min(MAXDUNY, Tile(Camera.y) + 17); ++y) {
+				const uint8_t data = static_cast<uint8_t>(dCorpse[x][y]);
+				if ((data & 31) == 0 || !IsTileLit({ x, y }))
+					continue;
+				const Corpse &corpse = Corpses[(data & 31) - 1];
+				if (corpse.sprites)
+					AddSprite(sprites, { x, y }, corpse.spritesForDirection(static_cast<Direction>(data >> 5))[corpse.frame], 1.1, 0, nullptr, true,
+                        { SceneEntityKind::Corpse, unsigned(x * MAXDUNY + y), data });
+			}
+		}
+	}
+	for (const Player &player : Players) {
+		if (&player != MyPlayer && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites)
+			AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
+                { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
+	}
+	for (int i = 0; i < ActiveItemCount; ++i) {
+		const Item &item = Items[ActiveItems[i]];
+		if (item.AnimInfo.sprites)
+			AddSprite(sprites, item.position, item.AnimInfo.currentSprite(), 0.85, 0, nullptr, true,
+                { SceneEntityKind::Item, unsigned(ActiveItems[i]), item._iSeed });
+	}
+	for (const Missile &missile : Missiles) {
+		if (!missile._miDrawFlag || !missile._miAnimData || missile._miAnimFrame < 1 || missile._miAnimFrame > static_cast<int>(missile._miAnimData->numSprites()))
+			continue;
+		const Vec2 position = Vec2 { missile.position.tile.x + 0.5, missile.position.tile.y + 0.5 }
+		    + FromScreenOffset(missile.position.offset.deltaX, missile.position.offset.deltaY);
+		const Projection p = Project(Camera, Yaw, position, width);
+		const bool portal = missile._mitype == MissileID::TownPortal || missile._mitype == MissileID::RedPortal;
+		// Guardian is a stationary creature rooted in its native spawn tile.
+		// Its visible base belongs on the floor, unlike airborne projectiles.
+		const bool guardian = missile._mitype == MissileID::Guardian;
+		ClxSprite frame = (*missile._miAnimData)[missile._miAnimFrame - 1];
+		const auto &data = GetMissileSpriteData(missile._miAnimType);
+		if (!portal && data.animFAmt == 16 && missile.position.velocity != Displacement {}) {
+			const Vec2 velocity = FromScreenOffset(missile.position.velocity.deltaX, missile.position.velocity.deltaY);
+			const double angle = std::atan2(velocity.y, velocity.x) - std::atan2(Camera.y - position.y, Camera.x - position.x);
+			const int group = (static_cast<int>(std::lround(angle / (Pi / 8))) % 16 + 16) % 16;
+			const auto list = data.spritesForDirection(static_cast<Direction16>(group));
+			if (list && missile._miAnimFrame <= static_cast<int>(list->numSprites())) frame = (*list)[missile._miAnimFrame - 1];
+		}
+		sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : 0.55, portal || guardian ? 0.0 : 1.0, guardian,
+            { SceneEntityKind::Missile, reinterpret_cast<uintptr_t>(&missile), uint64_t(missile._mitype) } });
+	}
+	std::sort(sprites.begin(), sprites.end(), [&](const Billboard &a, const Billboard &b) {
+		const Vec2 da = a.position - Camera;
+		const Vec2 db = b.position - Camera;
+		return da.x * forward.x + da.y * forward.y > db.x * forward.x + db.y * forward.y;
+	});
+	for (const Billboard &billboard : sprites)
+		DrawBillboard(out, billboard, pixelDepths, horizon, focal);
+}
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+bool DrawLiveVulkanWorld(const Surface &out,double horizon,double focal,int height)
+{
+    if(!LiveGpuRequested()||AutoQaSession||!gbActive)return false;
+    const auto ticks=SDL_GetTicks();
+    if (GeometryLabLoad.valid()
+        && GeometryLabLoad.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
+        try {
+            auto geometry=GeometryLabLoad.get();
+            if (QaSandboxSession && GeometryLabMenu && GeometryLabPending) {
+                GeometryLabMesh=std::move(geometry);
+                GeometryLabStart=ticks;
+                GeometryLabRunning=true;
+                QaSandboxMenuOpen=false;
+            }
+        } catch (const std::exception &error) {
+            if (QaSandboxSession && GeometryLabMenu && GeometryLabPending) {
+                FinishGeometryLab("Geometry Lab partial: import or allocation failed");
+                QaSandboxMessage=error.what();
+            }
+        }
+        GeometryLabPending=false;
+    }
+    if (GeometryLabRunning && ticks-GeometryLabLastPressure>=500) {
+        GeometryLabLastPressure=ticks;
+        ReadGeometryLabPressure();
+    }
+    if ((GeometryLabRunning || GeometryLabPending) && !QaSandboxSession)
+        FinishGeometryLab("Geometry Lab partial: sandbox exited");
+    if ((GeometryLabRunning || GeometryLabPending) && !GeometryLabClockStarted && ticks-GeometryLabRequestedAt>=15000)
+        FinishGeometryLab("Geometry Lab partial: startup timeout");
+    if (GeometryLabRunning && GeometryLabThermal>=3)
+        FinishGeometryLab(GeometryLabThermal==7?"Geometry Lab partial: memory pressure":"Geometry Lab partial: thermal status");
+    if (GeometryLabRunning && GeometryLabClockStarted && ticks-GeometryLabStart>=GeometryLabWarmupMs+GeometryLabDurationMs)
+        FinishGeometryLab("Geometry Lab complete");
+    if (!LiveGpuRequested()) { StopDirectPresentation();return false; }
+    const auto worldStart=LiveProfileClock::now();
+    LiveFrameProfile profile{};
+    const auto priorSequence=SceneSequence;
+    struct Guard {
+        Guard(){CollectOnly=true;LiveGpuCapture=true;}
+        ~Guard(){CollectOnly=false;LiveGpuCapture=false;}
+    };
+    try {
+        // Check the Android window before collecting an expensive GPU scene.
+        // An unavailable window cannot reliably retain a presented image.
+        // While waiting, draw a complete native CPU frame on SDL instead of
+        // rendering on the GPU only to read it back through the bridge.
+        const bool explicitBridge=!DiagnosticDirectory.empty();
+        const bool directEligible=PalSurface&&!RenderDirectlyToOutputSurface&&PalSurface->w==out.w();
+        const bool unported=!explicitBridge && !directEligible;
+        if (RenderState.Failed() || unported) {
+            if (unported && !RenderState.Failed() && !DirectUnportedReported)
+                PassiveDiagnostics.Event(ticks,currlevel,PassiveUiMask(),"Vulkan target unsupported; hold frame");
+            DirectUnportedReported=unported;
+            if (FirstPersonVulkanOwnsOutput()) {
+                HoldGameplayFrame(unported?RenderRoute::VulkanUnported:RenderRoute::VulkanRetry);
+                return true;
+            }
+            return false;
+        }
+        DirectUnportedReported=false;
+        if (directEligible && !explicitBridge) {
+            const auto surfaceStart=LiveProfileClock::now();
+            if (PassiveLevelChangeStart != LiveProfileClock::time_point {} && PassiveLevelSurfaceRequested == LiveProfileClock::time_point {})
+                PassiveLevelSurfaceRequested=surfaceStart;
+            if (!DirectInput.window) DirectInput.window=PrepareDirectWindow();
+            profile.surfaceMs=LiveElapsed(surfaceStart);
+            if (PassiveLevelChangeStart != LiveProfileClock::time_point {} && PassiveLevelSurfaceReady == LiveProfileClock::time_point {}) {
+                if (DirectInput.window) PassiveLevelSurfaceReady=LiveProfileClock::now();
+                else ++PassiveLevelSurfaceMisses;
+            }
+        }
+        const auto surfaceDecision=RenderState.Observe(RenderRequest::Vulkan,directEligible,DirectInput.window!=nullptr,explicitBridge);
+        if (surfaceDecision.route==RenderRoute::VulkanSurfaceWait) {
+            if (PassiveFrameActive) PassiveFrame.v79.surfaceMs=profile.surfaceMs;
+            if (surfaceDecision.startedWait)
+                PassiveDiagnostics.Event(ticks,currlevel,PassiveUiMask(),"SURFACE: waiting; Vulkan frame held");
+            HoldGameplayFrame(RenderRoute::VulkanSurfaceWait);
+            return true;
+        }
+        if (surfaceDecision.resumedDirect)
+            PassiveDiagnostics.Event(ticks,currlevel,PassiveUiMask(),"SURFACE: window ready, retrying Vulkan Direct");
+        const auto sceneStart=LiveProfileClock::now();
+        CaptureNextFrame=true;
+        {
+            Guard guard;
+            auto stage=LiveProfileClock::now();
+            BeginSceneCapture(out.w(),height,focal,horizon);
+            profile.setup=LiveElapsed(stage);
+            stage=LiveProfileClock::now();
+            std::vector<float> unused;
+            VisitSceneObjects(out,unused,horizon,focal,height);
+            profile.objects=LiveElapsed(stage);
+            stage=LiveProfileClock::now();
+            if (QaSandboxSession && GeometryLabRunning)
+                RecordScene("geometry lab",[](SceneFrame &scene) {
+                    scene.lab=MakeNativeGeometryLabScene(GeometryLabModeIndex==2 ? nullptr : GeometryLabMesh,
+                        GeometryLabCounts[GeometryLabCountIndex],GeometryLabCaps[GeometryLabCapIndex],
+                        GeometryLabModeIndex==0,GeometryLabCull,GeometryLabSustained,GeometryLabThermal);
+                });
+            FinishSceneCapture();
+            profile.terrain=LiveElapsed(stage);
+        }
+        profile.scene=LiveElapsed(sceneStart);
+        if(CaptureFailed||!LastScene||LastScene->sequence<=priorSequence||!LastScene->Complete())
+            throw std::runtime_error("Incomplete live Vulkan scene");
+        // All ordinary in-game native UI shares the indexed GPU command path.
+        // Explicit QA/evidence capture retains the exact v66 CPU-visible bridge.
+        if(surfaceDecision.route==RenderRoute::VulkanDirect) {
+            DirectInput.width=unsigned(PalSurface->w);DirectInput.height=unsigned(PalSurface->h);
+            DirectInput.vsync=FirstPersonGeometryLabFrameCap()<0 && *GetOptions().Graphics.frameRateControl==FrameRateControl::VerticalSync;
+            DirectInput.integerScale=*GetOptions().Graphics.integerScaling;
+            NativeUiCapture.Begin(PalSurface,DirectInput.width,DirectInput.height);
+            DirectPrepared=true;
+            profile.sequence=LastScene->sequence;profile.level=currlevel;
+            profile.world=LiveElapsed(worldStart);profile.valid=true;
+            profile.gpu.direct=true;LiveProfileCurrent=profile;
+            LiveGpuShown=DirectShown;
+            return true;
+        } else {
+            PassiveBridgeReason="BRIDGE: explicit legacy evidence";
+            StopDirectPresentation();
+        }
+        LiveGpuFrame=RunVulkanWorldFrame(*LastScene);
+        if(!LiveGpuFrame.passed)throw std::runtime_error(LiveGpuFrame.detail);
+        profile.gpu=LiveGpuFrame.timing;
+        profile.sequence=LastScene->sequence;profile.level=currlevel;
+        const auto copyStart=LiveProfileClock::now();
+        const auto w=LiveGpuFrame.width,h=LiveGpuFrame.height;
+        if(!w||!h||LiveGpuFrame.indexedPixels.size()!=size_t(w)*h||
+            LiveGpuFrame.depth16.size()!=size_t(w)*h)throw std::runtime_error("Invalid live Vulkan frame");
+        for(int y=0;y<out.h();++y) {
+            const auto *row=LiveGpuFrame.indexedPixels.data()+size_t(y)*h/out.h()*w;
+            auto *dst=out.at(0,y);
+            if(w==unsigned(out.w()))std::memcpy(dst,row,w);
+            else for(int x=0;x<out.w();++x)dst[x]=row[size_t(x)*w/out.w()];
+        }
+        profile.copy=LiveElapsed(copyStart);
+        profile.world=LiveElapsed(worldStart);
+        profile.valid=true;
+        LiveProfileCurrent=profile;
+        LiveGpuShown=true;
+        return true;
+    } catch(const std::exception &e) {
+        LiveGpuError=e.what();
+    } catch(...) {
+        LiveGpuError="Unknown live Vulkan error";
+    }
+    const std::string reason=LiveGpuError;
+    AbortSceneCapture("live Vulkan",reason.c_str());
+    RetryDirectAfterError(reason);
+    FinishGeometryLab("Geometry Lab partial: renderer failure");
+    if (FirstPersonVulkanOwnsOutput()) {
+        HoldGameplayFrame(RenderRoute::VulkanRetry);
+        return true;
+    }
+    return false;
+}
+
+void QueueDirectLabel(const Surface &out,int x,int y,double depth,std::string_view text,UiFlags flags)
+{
+    // Same native font/CLX command capture; only the projection depth differs.
+    const double d=std::max(.04,depth-.2);
+    NativeUiCapture.depth=float(std::clamp(FarPlane/(FarPlane-.04)*(d-.04)/d,0.0,1.0));
+    DrawString(out,text,Rectangle{{x-90,y},{180,16}},{.flags=flags});
+    NativeUiCapture.depth=-1;
+}
+
+bool LiveVulkanLabelVisible(const Surface &out,int x,int y,double depth)
+{
+    if(!LiveGpuShown||!LiveGpuFrame.width||!LiveGpuFrame.height)return false;
+    const size_t i=(size_t(y)*LiveGpuFrame.height/out.h())*LiveGpuFrame.width+
+        size_t(x)*LiveGpuFrame.width/out.w();
+    const double d=std::max(.04,depth-.2);
+    const double z=FarPlane/(FarPlane-.04)*(d-.04)/d;
+    return z<=double(LiveGpuFrame.depth16.at(i))/65535.0+1.0/65535.0;
+}
+
+void TestWorldSnapshot(const Surface &out,double horizon,double focal,int height)
+{
+    VkWorldPending=false;
+    VkWorldPreview={};
+    const auto priorSequence=SceneSequence;
+    CaptureNextFrame=true;
+    BeginSceneCapture(out.w(),height,focal,horizon);
+    // Exception-safe guard; no CPU depth buffer is allocated or indexed.
+    struct Guard { Guard(){CollectOnly=true;} ~Guard(){CollectOnly=false;} };
+    try {
+        std::vector<float> unused;
+        { Guard guard; VisitSceneObjects(out,unused,horizon,focal,height); }
+        FinishSceneCapture();
+        if(CaptureFailed||!LastScene||LastScene->sequence<=priorSequence)
+            VkWorldPreview={false,"Independent CAP failed",0,0,{}};
+        else {
+            VkWorldView=LastScene->view;
+            if(AutoQaSession&&!LastScene->Complete())VkWorldPreview={false,"CAP partial; Vulkan skipped",0,0,{}};
+            else VkWorldPreview=RunVulkanWorldProbe(*LastScene);
+        }
+    } catch(const std::exception &e) {
+        AbortSceneCapture("collector",e.what());VkWorldPreview={false,e.what(),0,0,{}};
+    } catch(...) {
+        AbortSceneCapture("collector","unknown");VkWorldPreview={false,"Collector failure",0,0,{}};
+    }
+    VkWorldLabel=VkWorldPreview.passed?"WORLD OK":"WORLD ERR";
+    Log("Core3.5 {}: {}",VkWorldLabel,VkWorldPreview.detail);
+}
+void DrawWorldPreview(const Surface &out,int viewHeight)
+{
+    if(!VkWorldPreview.passed||VkWorldPreview.pixels.empty()||!VkWorldPreview.width||!VkWorldPreview.height)return;
+    // Letterbox the inset using one uniform scale, preserving the captured
+    // scene's aspect ratio. Mark stale camera poses rather than imply parity.
+    const double scale=std::min(double(std::min(384,out.w()/2))/VkWorldPreview.width,
+        double(viewHeight/3)/VkWorldPreview.height);
+    const int w=int(VkWorldPreview.width*scale),h=int(VkWorldPreview.height*scale);
+    if(w<32||h<18)return;
+    const int left=out.w()-w-8,top=std::max(0,std::min(110,viewHeight-h-20));
+    // Exact readback category mapped onto the native indexed surface only for
+    // presentation; this is not CPU rasterization of world geometry.
+    constexpr uint8_t colors[]{0,PAL16_GRAY+5,PAL16_GRAY+9,PAL16_BLUE+7,PAL16_BEIGE+5,PAL16_GRAY+15,PAL16_BEIGE+12,PAL16_GRAY+12};
+    for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+        const size_t i=size_t(y)*VkWorldPreview.height/h*VkWorldPreview.width+size_t(x)*VkWorldPreview.width/w;
+        const uint8_t k=VkWorldPreview.pixels[i];
+        out[{left+x,top+y}]=VkWorldPreview.indexedPixels.size()==VkWorldPreview.pixels.size()
+            ?VkWorldPreview.indexedPixels[i]:colors[k];
+    }
+    const bool stale=std::hypot(Camera.x-VkWorldView.camera.x,Camera.y-VkWorldView.camera.y)>.025
+        || std::abs(std::remainder(Yaw-VkWorldView.yaw,2*Pi))>.01
+        || std::abs(Pitch-VkWorldView.pitch)>.01 || std::abs(PlaneScale-VkWorldView.planeScale)>.001
+        || out.w()!=VkWorldView.width || out.h()!=VkWorldView.height;
+    if(top+h+16<=out.h()) {
+        DrawHalfTransparentRectTo(out,left,top+h,w,16);
+        DrawString(out,stale?"GPU TEXTURED (old pose)":"GPU TEXTURED (same pose)",
+            Rectangle{{left,top+h},{w,16}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    }
+}
+#endif
+} // namespace
+
+void DrawFirstPerson(const Surface &output)
+{
+	UpdateCamera();
+#ifdef __ANDROID__
+    // Only the render camera moves; no occupancy, vision or path mutations.
+    if (AutoQaRunning && AutoQaPending && AutoQaLevel == currlevel) {
+        Camera = AutoQaCamera;
+        Yaw = AutoQaYaw;
+        Pitch = 0;
+    }
+#endif
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    const auto staticStart = LiveProfileClock::now();
+#endif
+	FindTerrainDefaults();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    const double staticMs = LiveElapsed(staticStart);
+    if (PassiveFrameActive && staticMs >= 15) {
+        char event[120];
+        std::snprintf(event, sizeof(event), "LAZY STATIC PREP %.2f ms (defaults)", staticMs);
+        PassiveDiagnostics.Event(SDL_GetTicks(), currlevel, PassiveUiMask(), event);
+    }
+#endif
+	if (!DiagnosticDirectory.empty() && leveltype == DTYPE_TOWN && DiagnosticMovementChecked && !DiagnosticGameplay) {
+		const char *view = std::getenv("DEVILUTIONX_FP_TOWN_VIEW");
+		if (view != nullptr) DiagnosticTownView = std::clamp(std::atoi(view), 0, 7);
+		if (DiagnosticTownView >= 0) {
+			constexpr std::array<std::array<Vec2, 2>, 8> views {{
+				{{ { 78, 69 }, { 60, 62 } }}, {{ { 64, 68 }, { 66, 60 } }},
+				{{ { 60, 66 }, { 51, 58 } }}, {{ { 59, 84 }, { 51, 78 } }},
+				{{ { 83, 24 }, { 76, 18 } }}, {{ { 26, 36 }, { 33, 26 } }},
+				{{ { 43.5, 71.5 }, { 40, 66 } }}, {{ { 74.5, 85.5 }, { 71.5, 84.5 } }},
+			}};
+			Camera = views[DiagnosticTownView][0];
+			const Vec2 goal = views[DiagnosticTownView][1];
+			Yaw = std::atan2(goal.y - Camera.y, goal.x - Camera.x);
+		} else if (DiagnosticMovementChecked) {
+			Yaw = DiagnosticEntryYaw;
+		}
+	}
+	const Surface out = output.subregionY(0, std::min(output.h(), static_cast<int>(GetViewportHeight())));
+	const int width = out.w();
+	const int viewHeight = WorldHeight();
+	const int height = out.h(); // Render around both sides of the centered native HUD.
+	const double focal = width / (2 * PlaneScale);
+	const double horizon = viewHeight * 0.5 + Pitch * focal;
+	const Vec2 forward = Forward(Yaw);
+	const Vec2 right = Right(Yaw) * PlaneScale;
+	// Reuse frame storage; every depth entry is overwritten or reset each frame.
+	static std::vector<double> depths;
+	static std::vector<float> pixelDepths;
+	bool gpuWorld=false;
+#ifdef __ANDROID__
+    if(AutoQaSession&&AutoQaRunning&&AutoQaPending&&AutoQaGpu&&!AutoQaGpuAttempted&&currlevel==AutoQaLevel) {
+        AutoQaGpuAttempted=true;
+        AutoQaLog("BEGIN VK L"+std::to_string(AutoQaLevel)+" X"+std::to_string(Tile(AutoQaCamera.x))
+            +" Y"+std::to_string(Tile(AutoQaCamera.y))+" V"+std::to_string(AutoQaView+1));
+        TestWorldSnapshot(out,horizon,focal,height);
+        QueueAutoVkEvidence();
+    } else if(VkWorldPending&&!AutoQaSession)TestWorldSnapshot(out,horizon,focal,height);
+#endif
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    LiveGpuShown=false;
+    gpuWorld=DrawLiveVulkanWorld(out,horizon,focal,height);
+    if (PassiveFrameDropped && FirstPersonVulkanOwnsOutput()) return;
+#endif
+    if(!gpuWorld) {
+    depths.assign(width,FarPlane);
+    pixelDepths.resize(static_cast<size_t>(width)*out.h());
+    BeginSceneCapture(width,height,focal,horizon);
+    const bool blank=ArchitectureBlankActive();
+
+	// Floor and ceiling casting: square textures recovered directly from every active Diablo tileset.
+	for (int y = 0; y < out.h(); ++y) {
+		const bool floor = y > horizon;
+		const double distance = (floor ? EyeHeight : RoomHeight - EyeHeight) * focal / std::max(1.0, std::abs(y - horizon));
+		const Vec2 leftRay = forward - right;
+		Vec2 point = Camera + leftRay * distance;
+		const Vec2 step = right * (2 * distance / width);
+		// Adjacent pixels often sample the same map cell. Cache its material,
+		// stair mask and light for this scanline only (distance is constant).
+		int lastX = -100000, lastY = -100000, cellLight = 0;
+		bool stairHole = false;
+		const Texture *cellTexture = nullptr;
+		const Texture *fallback = nullptr;
+		for (int x = 0; x < width; ++x, point = point + step) {
+			pixelDepths[y * width + x] = static_cast<float>(!floor && leveltype == DTYPE_TOWN ? FarPlane : distance);
+			if (distance >= FarPlane || (!floor && leveltype == DTYPE_TOWN)) {
+				out[{ x, y }] = leveltype == DTYPE_TOWN && !floor ? PAL16_BLUE + 15 : 0;
+				continue;
+			}
+			const int tx = Tile(point.x);
+			const int ty = Tile(point.y);
+			if (cellTexture == nullptr || tx != lastX || ty != lastY) {
+				lastX = tx;
+				lastY = ty;
+				stairHole = floor && !blank && HasFloorHole(tx,ty);
+				cellTexture = &GetTexture(floor?ResolveFloorArt(tx,ty):FloorPiece);
+				cellLight = LightAt(tx, ty, distance) + (floor ? 0 : 1);
+			}
+			if (stairHole) {
+				out[{ x, y }] = 0;
+				pixelDepths[y * width + x] = static_cast<float>(FarPlane);
+				continue;
+			}
+			const int u = std::clamp(static_cast<int>((point.x - tx) * 64), 0, 63);
+			const int v = std::clamp(static_cast<int>((point.y - ty) * 64), 0, 63);
+			uint8_t color = floor ? cellTexture->floor[v * 64 + u] : CeilingMaterial[v * 64 + u];
+			if (color == 0) {
+				if (fallback == nullptr) fallback = &GetTexture(FloorPiece);
+				color = fallback->floor[v * 64 + u];
+			}
+			out[{ x, y }] = Shade(color, cellLight);
+		}
+	}
+	if(!blank)for (int x = 0; x < width; ++x) {
+		const double planeX = (2.0 * x + 1) / width - 1;
+		const Vec2 ray = forward + right * planeX;
+		DrawArchitectureColumn(out, pixelDepths, x, ray, { Tile(Camera.x), Tile(Camera.y) }, horizon, focal, height);
+		const RayHit hit = CastRay(Camera, ray, [&](int tx, int ty) {
+			if (VisualWallAt(tx, ty)) return true;
+			DrawArchitectureColumn(out, pixelDepths, x, ray, { tx, ty }, horizon, focal, height);
+			return false;
+		});
+		if (!hit.hit)
+			continue;
+		depths[x] = hit.distance;
+		const double distance = std::max(0.08, hit.distance);
+		const int top = static_cast<int>(horizon - (RoomHeight - EyeHeight) * focal / distance);
+		const int bottom = static_cast<int>(horizon + EyeHeight * focal / distance);
+		const int face = hit.side ? 1 : 0;
+		const Texture &wallTexture = GetTexture(ResolveWallPiece(hit.x,hit.y));
+		const bool useNativeWall = UseNativeWall(wallTexture,face);
+
+		const int u = std::clamp(static_cast<int>(hit.u * 64), 0, 63);
+		// Solid cells often have no native light. Bleed the visible room's light
+		// onto the wall face, as the original isometric renderer does.
+		const int roomX = hit.x - (!hit.side ? (ray.x > 0 ? 1 : -1) : 0);
+		const int roomY = hit.y - (hit.side ? (ray.y > 0 ? 1 : -1) : 0);
+		const int light = LightAt(roomX, roomY, distance, hit.side);
+		for (int y = std::max(0, top); y < std::min(height, bottom); ++y) {
+			if (distance > pixelDepths[y * width + x])
+				continue;
+			const int v = 12 + std::clamp((y - top) * 116 / std::max(1, bottom - top), 0, 115);
+			// A solid cell stays opaque. Prefer the actual rectified face when
+			// it has adequate support; leave incomplete fragments to the fallback.
+			// Open architecture retains its independent alpha-tested pass.
+			const uint8_t color = SampleSolidWall(wallTexture.wall[face], PlainWallMaterial, useNativeWall, u, v);
+			out[{ x, y }] = Shade(color, light);
+			pixelDepths[y * width + x] = static_cast<float>(distance);
+		}
+	}
+    VisitSceneObjects(out,pixelDepths,horizon,focal,height);
+    FinishSceneCapture();
+    }
+#ifdef __ANDROID__
+    if(!gpuWorld&&(!AutoQaSession||(AutoQaGpu&&AutoQaPending&&AutoQaGpuAttempted)))DrawWorldPreview(out,viewHeight);
+#endif
+
+	// Always-visible ground labels use the same projection and occlusion as the world.
+	if (!Modal()) {
+		for (int i = 0; i < ActiveItemCount; ++i) {
+			const Item &item = Items[ActiveItems[i]];
+			const Projection p = Project(Camera, Yaw, { item.position.x + 0.5, item.position.y + 0.5 }, width);
+			const int x = static_cast<int>(p.screenX);
+			if (p.depth < 0.25 || p.depth > 10 || x < 0 || x >= width || (!gpuWorld&&p.depth > depths[x] + 0.1))
+				continue;
+			const int y = std::clamp(static_cast<int>(horizon + focal * EyeHeight / p.depth) - 18, 0, viewHeight - 16);
+			if(!gpuWorld&&p.depth > pixelDepths[y * width + x] + 0.2) continue;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+            if(gpuWorld&&DirectPrepared) {
+                QueueDirectLabel(out,x,y,p.depth,std::string_view(item._iIdentified ? item._iIName : item._iName),
+                    item._iMagical == ITEM_QUALITY_MAGIC ? UiFlags::ColorBlue | UiFlags::AlignCenter : UiFlags::ColorWhite | UiFlags::AlignCenter);
+                continue;
+            }
+            if(gpuWorld&&!LiveVulkanLabelVisible(out,x,y,p.depth))continue;
+#endif
+			DrawString(out, std::string_view(item._iIdentified ? item._iIName : item._iName),
+			    Rectangle { { x - 90, y }, { 180, 16 } }, { .flags = item._iMagical == ITEM_QUALITY_MAGIC ? UiFlags::ColorBlue | UiFlags::AlignCenter : UiFlags::ColorWhite | UiFlags::AlignCenter });
+		}
+	}
+    // Touch mode draws the status with its controls, after the world pass.
+    // Other control modes must show it even when mouse look is released.
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (EffectiveDiagnosticsOverlay()==DiagnosticsOverlay::Debug
+        && (ControlDevice != ControlTypes::VirtualGamepad || Modal()))
+#endif
+        DrawSceneCaptureStatus(out);
+	if (!FirstPersonMouseLook())
+		return;
+	DrawViewWeapon(out, viewHeight);
+	const uint32_t now = SDL_GetTicks();
+	const Point center { width / 2, viewHeight / 2 };
+	const bool attackable = leveltype != DTYPE_TOWN && pcursmonst >= 0
+	    && (MyPlayer->UsesRangedWeapon() || MyPlayer->position.future.WalkingDistance(Monsters[pcursmonst].position.tile) < 2);
+	const uint8_t color = attackable ? PAL8_RED + 1 : PAL16_GRAY + 2;
+	DrawHorizontalLine(out, center + Displacement { -7, 0 }, 4, color);
+	DrawHorizontalLine(out, center + Displacement { 4, 0 }, 4, color);
+	DrawVerticalLine(out, center + Displacement { 0, -7 }, 4, color);
+	DrawVerticalLine(out, center + Displacement { 0, 4 }, 4, color);
+	if (pcursmonst >= 0 && leveltype != DTYPE_TOWN) {
+		const int hp = Monsters[pcursmonst].hitPoints;
+		if (pcursmonst == PreviousTarget && hp < TargetHP)
+			HitTime = now;
+		PreviousTarget = pcursmonst;
+		TargetHP = hp;
+	} else {
+		PreviousTarget = -1;
+	}
+	if (now - HitTime < 160 && HitTime != 0) {
+		for (int i = 5; i < 11; ++i) {
+			out.SetPixel(center + Displacement { i, i }, PAL16_GRAY);
+			out.SetPixel(center + Displacement { -i, i }, PAL16_GRAY);
+			out.SetPixel(center + Displacement { i, -i }, PAL16_GRAY);
+			out.SetPixel(center + Displacement { -i, -i }, PAL16_GRAY);
+		}
+	}
+	if (pcursitem >= 0 || ObjectUnderCursor != nullptr || pcursmissile != nullptr || pcurstrig >= 0
+	    || pcursquest != Q_INVALID || (leveltype == DTYPE_TOWN && pcursmonst >= 0))
+		DrawString(out, "E - " + std::string(InfoString.str()), Rectangle { { width / 2 - 185, viewHeight - 42 }, { 370, 22 } }, { .flags = UiFlags::ColorWhite | UiFlags::AlignCenter });
+	if (leveltype == DTYPE_TOWN && !Modal()&&!ArchitectureBlankActive()) {
+		const Vec2 delta = Vec2 { 25.5, 29.5 } - Camera;
+		const double bearing = std::remainder(std::atan2(delta.y, delta.x) - Yaw, 2 * Pi);
+		const char *turn = std::abs(bearing) < 0.25 ? "ahead" : std::abs(bearing) > Pi * 0.75 ? "behind" : bearing < 0 ? "left" : "right";
+		DrawHalfTransparentRectTo(out, width / 2 - 190, 24, 380, 22);
+		DrawString(out, "Cathedral: " + std::to_string(static_cast<int>(std::hypot(delta.x, delta.y))) + " tiles " + turn + "  -  TAB map", Rectangle { { width / 2 - 190, 27 }, { 380, 18 } }, { .flags = UiFlags::ColorGold | UiFlags::AlignCenter });
+	}
+    // The native F1 help and included controls document carry the key guide.
+	// Keep the dungeon view clear during play.
+}
+
+} // namespace devilution

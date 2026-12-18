@@ -1,0 +1,885 @@
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// Regression gate: the shared headers must compile after the real Windows SDK.
+#include <windows.h>
+#endif
+#include "engine/render/first_person_world_probe.hpp"
+#include "engine/render/first_person_readback.hpp"
+#include "engine/render/first_person_direct_contract.hpp"
+#include "engine/render/first_person_native_ui.hpp"
+#include "engine/render/first_person_indexed_ui_reference.hpp"
+#include "engine/render/indexed_video_frame.hpp"
+#include "engine/render/dun_tile_runs.hpp"
+#include "engine/render/first_person_geometry_lab.hpp"
+#include "engine/render/first_person_auto_diagnostics.hpp"
+#include <sstream>
+#include <filesystem>
+#include <memory>
+#include <chrono>
+#include <cassert>
+#include <cmath>
+using namespace devilution::first_person;
+int main()
+{
+    {
+        struct Target {
+            const void *surface;
+            NativeUiRect region;
+            int w() const { return region.w; }
+            int h() const { return region.h; }
+        };
+        NativeUiCaptureState capture;
+        std::array<uint8_t, 65536> blend {};
+        for (int height = 1; height <= 7; ++height) {
+            for (int width = 1; width <= 7; ++width) {
+                for (int panel : {0, 3}) {
+                    constexpr int Width = 12;
+                    constexpr int Height = 10;
+                    const Target view {&capture, {1, 1, Width - 1, height}};
+                    capture.Begin(view.surface, Width, Height);
+                    std::vector<uint8_t> pixels(Width * Height);
+                    for (size_t i = 0; i < pixels.size(); ++i)
+                        pixels[i] = static_cast<uint8_t>(i % 39);
+                    const auto source = pixels;
+                    assert(capture.Zoom2x(view, panel, width, height));
+                    assert(!capture.frame.failed && capture.frame.commands.size() == 1);
+                    ReplayIndexedUi(capture.frame, pixels, blend.data());
+
+                    auto expected = source;
+                    // Independent bottom-right traversal, as in the CPU blit.
+                    for (int dy = height - 1; dy >= 0; --dy) {
+                        for (int dx = width - 1; dx >= 0; --dx) {
+                            const int sx = (width - 1) / 2 - (width - 1 - dx) / 2;
+                            const int sy = (height - 1) / 2 - (height - 1 - dy) / 2;
+                            expected[(1 + dy) * Width + 1 + panel + dx] = source[(1 + sy) * Width + 1 + sx];
+                        }
+                    }
+                    assert(pixels == expected);
+
+                    std::vector<uint32_t> words;
+                    const auto packet = capture.frame.Append(words, blend.data(), 65536);
+                    const auto record = words[packet.header + 4];
+                    assert(words[record] == 6);
+                    assert(words[record + 5] == 1 && words[record + 6] == 1);
+                    assert(words[record + 7] == (256U | unsigned((width & 1) | ((height & 1) << 1))));
+                }
+            }
+        }
+
+        const Target clipped {&capture, {0, 0, 6, 5}};
+        capture.Begin(clipped.surface, 6, 5);
+        assert(capture.Zoom2x(clipped, -1, 7, 5));
+        assert(!capture.frame.failed && capture.frame.commands.front().arg == 1);
+        assert(capture.frame.commands.front().flags == 2);
+        assert(capture.Copy(clipped, 0, 0, 2, 1, 4, 0));
+        assert(!capture.frame.failed);
+        std::vector<uint8_t> pixels(30, 0);
+        pixels[3] = 77;
+        ReplayIndexedUi(capture.frame, pixels, blend.data());
+        assert(pixels[0] == 77 && pixels[1] == 77);
+        assert(capture.Copy(clipped, 2, 0, 2, 1, 0, 0));
+        assert(!capture.frame.failed && capture.frame.commands.back().targetReadDepth == 3);
+        pixels.assign(30, 0);
+        pixels[3] = 77;
+        ReplayIndexedUi(capture.frame, pixels, blend.data());
+        assert(pixels[2] == 77 && pixels[3] == 77);
+        for (unsigned depth = 4; depth <= NativeUiTargetReadLimit; ++depth) {
+            assert(capture.Copy(clipped, 2, 0, 2, 1, 2, 0));
+            assert(!capture.frame.failed && capture.frame.commands.back().targetReadDepth == depth);
+        }
+        assert(capture.Copy(clipped, 2, 0, 2, 1, 2, 0));
+        assert(capture.frame.failed);
+    }
+
+    {
+        using devilution::TileType;
+        using devilution::VisitDunTileRuns;
+        using devilution::DunFrameWidth;
+        std::array<uint8_t, 1024> packed {};
+        const auto checkShape = [&](TileType tile, int height, bool left, bool diamond, bool trapezoid, int size) {
+            int rows = 0;
+            int consumed = 0;
+            assert(VisitDunTileRuns(tile, packed.data(), height, [&](int row, int x, const uint8_t *source, int width) {
+                const int expected = diamond ? 2 * std::min(row + 1, height - row)
+                    : trapezoid && row < 16 ? 2 * (row + 1) : DunFrameWidth;
+                assert(row == rows++ && width == expected);
+                assert(x == (left ? DunFrameWidth - expected : 0));
+                assert(source == packed.data() + consumed);
+                consumed += width;
+            }));
+            assert(rows == height && consumed == size);
+        };
+        checkShape(TileType::Square, 32, false, false, false, 1024);
+        checkShape(TileType::LeftTriangle, 31, true, true, false, 512);
+        checkShape(TileType::RightTriangle, 31, false, true, false, 512);
+        checkShape(TileType::LeftTrapezoid, 32, true, false, true, 784);
+        checkShape(TileType::RightTrapezoid, 32, false, false, true, 784);
+
+        const uint8_t runs[] { 254, 2, 0, 7, 228, 224 };
+        int count = 0;
+        assert(VisitDunTileRuns(TileType::TransparentSquare, runs, 2,
+            [&](int row, int x, const uint8_t *source, int width) {
+                assert(row == 0 && x == 2 && width == 2 && source[0] == 0 && source[1] == 7);
+                ++count;
+            }));
+        assert(count == 1);
+        const uint8_t invalid[] { 33 };
+        assert(!VisitDunTileRuns(TileType::TransparentSquare, invalid, 1,
+            [](int, int, const uint8_t *, int) { assert(false); }));
+    }
+
+    {
+        SceneFrame video;
+        NativeUiFrame commands;
+        const std::vector<uint8_t> indices { 0, 3, 255, 254, 0, 7 };
+        assert(!PrepareIndexedVideoFrame(video, commands, nullptr, 3, 2));
+        assert(!PrepareIndexedVideoFrame(video, commands, indices.data(), 3, 721));
+        assert(PrepareIndexedVideoFrame(video, commands, indices.data(), 3, 2));
+        const auto geometry = BuildWorldProbeGeometry(video, true, true);
+        assert(geometry.width == 3 && geometry.height == 2);
+        assert(geometry.skyVertices == 6);
+        std::array<uint8_t, 65536> blend {};
+        std::vector<uint8_t> output(indices.size(), 42);
+        ReplayIndexedUi(commands, output, blend.data());
+        assert(output == indices);
+        const uint8_t next[] { 9 };
+        assert(PrepareIndexedVideoFrame(video, commands, next, 1, 1));
+        output.assign(1, 42);
+        ReplayIndexedUi(commands, output, blend.data());
+        assert(output[0] == 9 && commands.commands.size() == 1 && commands.payload.size() == 1);
+    }
+
+    // Pending direct SurfaceView must never select the legacy GPU readback.
+    RendererFrameState render;
+    auto route=render.Observe(RenderRequest::Vulkan,true,false);
+    assert(route.route==RenderRoute::VulkanSurfaceWait && route.startedWait);
+    assert(!render.Observe(RenderRequest::Vulkan,true,false).startedWait);
+    route=render.Observe(RenderRequest::Vulkan,true,true);
+    assert(route.route==RenderRoute::VulkanDirect && route.resumedDirect);
+    assert(!render.Observe(RenderRequest::Vulkan,true,true).resumedDirect);
+    assert(render.Observe(RenderRequest::Vulkan,false,true).route==RenderRoute::VulkanUnported);
+    assert(render.Observe(RenderRequest::Vulkan,false,false,true).route==RenderRoute::ExplicitBridge);
+    assert(render.Observe(RenderRequest::Vulkan,true,false).startedWait);
+    render.ResetSurface();
+    assert(!render.Observe(RenderRequest::Vulkan,true,true).resumedDirect);
+    render.MarkFailed();
+    render.ResetSurface();
+    assert(render.Observe(RenderRequest::Vulkan,true,true).route==RenderRoute::VulkanRetry);
+    assert(render.Observe(RenderRequest::Cpu,true,true).route==RenderRoute::CpuManual);
+    render.Retry();
+    assert(render.Observe(RenderRequest::Vulkan,true,true).route==RenderRoute::VulkanDirect);
+    VisualReplacementLayer replacements;
+    assert(!replacements.Contains(0) && !replacements.Add(0));
+    const auto forge=TownBuildingVisualKey(0);
+    assert(replacements.Add(forge) && replacements.Contains(forge));
+    assert(!replacements.Add(forge) && !replacements.Contains(TownBuildingVisualKey(1)));
+    assert(!VisualReplacementLayer{}.Contains(forge));
+    const auto lab=LabGeometry::Synthetic();
+    assert(lab->indices.size()==LabGeometry::SyntheticTriangles*3 && lab->clusters.size()==1);
+    const auto nativeLab=MakeNativeGeometryLabScene(nullptr,100000,120,false,true,true,0);
+    assert(nativeLab.active && !nativeLab.geometry && !nativeLab.clay && !nativeLab.worldReplacement
+        && !nativeLab.raw && nativeLab.frustum && nativeLab.sustained && nativeLab.cap==120);
+    const auto rawLab=MakeNativeGeometryLabScene(lab,100000,60,true,false,false,-1);
+    assert(rawLab.active && rawLab.geometry==lab && rawLab.raw && !rawLab.clay && !rawLab.worldReplacement);
+    const auto persistentLab=MakeNativeGeometryLabScene(lab,100000,60,false,true,false,-1);
+    assert(persistentLab.active && persistentLab.geometry==lab && !persistentLab.raw
+        && !persistentLab.clay && !persistentLab.worldReplacement);
+    for (size_t i=0;i<lab->indices.size();i+=3) {
+        const auto &a=lab->vertices.at(lab->indices[i]);
+        const auto &b=lab->vertices.at(lab->indices[i+1]);
+        const auto &c=lab->vertices.at(lab->indices[i+2]);
+        assert((b.x-a.x)*(c.y-a.y)>0);
+    }
+    SceneView labView {};
+    labView.width=640;labView.height=360;labView.horizon=180;labView.focal=320;
+    labView.farPlane=24;
+    assert(LabClusterVisible({0,3,0,{-1,-1,-1},{2,1,1}},labView));
+    const auto forward=Forward(labView.yaw);
+    const std::array<float,3> behind{float(-10*forward.x),float(-10*forward.y),0};
+    assert(!LabClusterVisible({0,3,0,behind,behind},labView));
+    std::istringstream malformed("GE82");
+    try { LabGeometry::ReadClay(malformed);assert(false); } catch (const std::runtime_error &) {}
+    const auto fit=DirectPresentationRect(1920,1080,1000,500,false);
+    assert(fit.x==0&&fit.y==60&&fit.w==1920&&fit.h==960);
+    const auto integer=DirectPresentationRect(1920,1080,1000,500,true);
+    assert(integer.x==460&&integer.y==290&&integer.w==1000&&integer.h==500);
+    const auto down=DirectPresentationRect(500,500,1000,500,true);
+    assert(down.x==0&&down.y==125&&down.w==500&&down.h==250);
+    const auto itemCorners=DirectItemCorners(100,200,20,40,2,0,40);
+    assert(itemCorners[0][0]==80&&itemCorners[0][1]==120);
+    assert(itemCorners[2][0]==120&&itemCorners[2][1]==200);
+    const auto rotatedItem=DirectItemCorners(0,0,2,2,1,1.5707963267948966,1);
+    assert(std::abs(rotatedItem[0][0]-1)<0.0001f&&std::abs(rotatedItem[0][1]+1)<0.0001f);
+    assert(DirectPremultiply(255,128,64,128)==DirectRgba(128,64,32,128));
+    assert(DirectPremultiply(255,255,255,0)==0);
+    assert(DirectPremultiply(12,34,56,255)==DirectRgba(12,34,56,255));
+    assert(DirectHalfOver(0,0,0,0)==0x80000000u);
+    assert(DirectHalfOver(0x80000000u,0,0,0)==0xc0000000u);
+    // Native UI preserves covered index zero and 254, and transparent CLX
+    // runs crossing rows, rather than keying a composed CPU framebuffer.
+    const uint8_t clx[]={0xfe,0,254,1,0xbd,7,1};
+    std::vector<uint16_t> art;
+    assert(DecodeNativeUiClx(clx,sizeof(clx),3,2,nullptr,art));
+    assert((art==std::vector<uint16_t>{263,263,0,256,510,0}));
+    // Keep this translation table separate from the later world sprite witness.
+    uint8_t uiTrn[256]{};
+    for(unsigned i=0;i<256;++i)uiTrn[i]=uint8_t(255-i);
+    assert(DecodeNativeUiClx(clx,sizeof(clx),3,2,uiTrn,art));
+    assert(art[3]==511&&art[4]==257&&art[5]==0);
+    const uint8_t bad[]={0xff};
+    assert(!DecodeNativeUiClx(bad,sizeof(bad),1,1,nullptr,art));
+    struct TestSurface {
+        const void *surface;
+        NativeUiRect region;
+        int w()const{return region.w;}
+        int h()const{return region.h;}
+    };
+    NativeUiCaptureState capture;
+    int target=0,other=0;
+    TestSurface sub{&target,{10,20,20,20}},offscreen{&other,{0,0,16,16}};
+    capture.Begin(&target,64,64);
+    assert(!capture.Solid(offscreen,0,0,10,10,1));
+    assert(capture.Solid(sub,-3,-4,8,8,254));
+    const auto &rect=capture.frame.commands[0].rect;
+    assert(rect.x==10&&rect.y==20&&rect.w==5&&rect.h==4);
+    assert(capture.Pixels(sub,-1,0,3,1,false,[](int x,int){return uint16_t(256+x);}));
+    assert(capture.frame.payload[0]==(257u|(258u<<16)));
+    assert(capture.Map(sub,0,0,3,3,uiTrn));
+    assert(capture.Solid(sub,0,0,2,2,7,true));
+    assert(capture.Copy(sub,0,10,3,3,10,20));
+    capture.depth=.5f;
+    assert(capture.Solid(sub,2,3,4,1,0));
+    capture.depth=-1;
+    assert(capture.frame.labels.size()==1&&capture.frame.labels[0].depth==.5f);
+    assert(capture.frame.commands.size()==5&&!capture.frame.failed);
+    std::vector<uint8_t> blend(65536);
+    blend[7*256+254]=42;
+    std::vector<uint32_t> packetWords{123};
+    const auto packet=capture.frame.Append(packetWords,blend.data(),100000);
+    NativeUiPacketCache uiCache;
+    for (size_t base : { 0U, 0U, 7U, 7U }) {
+        std::vector<uint32_t> cached(base, 42), expected = cached;
+        const auto actualUi = uiCache.Append(capture.frame, cached, blend.data(), 100000);
+        const auto expectedUi = capture.frame.Append(expected, blend.data(), 100000);
+        assert(cached == expected && actualUi.header == expectedUi.header && actualUi.payload == expectedUi.payload);
+    }
+    auto changedBlend = blend;
+    changedBlend[0] ^= 1;
+    std::vector<uint32_t> changedUi(7, 42), expectedUi(7, 42);
+    uiCache.Append(capture.frame, changedUi, changedBlend.data(), 100000);
+    capture.frame.Append(expectedUi, changedBlend.data(), 100000);
+    assert(changedUi == expectedUi);
+    constexpr uint32_t UiBase = ResidentWorldMaterials::UiBase;
+    std::vector<uint32_t> sparseUi;
+    const auto sparsePacket = uiCache.Append(capture.frame, sparseUi, blend.data(), 100000, UiBase);
+    assert(sparsePacket.header == UiBase && sparsePacket.payload > UiBase + 8 + blend.size() / 4);
+    assert(sparseUi[3] >= UiBase && sparseUi[4] >= UiBase && sparseUi[5] >= UiBase);
+    std::vector<uint32_t> reusedUi;
+    uiCache.Append(capture.frame, reusedUi, blend.data(), 100000, UiBase);
+    assert(reusedUi == sparseUi);
+    for (const uint32_t base : { 0U, UiBase }) {
+        NativeUiFrame mutableUi = capture.frame;
+        NativeUiPacketCache layoutCache;
+        const auto parity = [&](size_t prefix) {
+            std::vector<uint32_t> cached(prefix, 42), reference = cached;
+            const auto one = layoutCache.Append(mutableUi, cached, changedBlend.data(), 100000, base);
+            const auto two = mutableUi.Append(reference, changedBlend.data(), 100000, base);
+            assert(cached == reference && one.header == two.header && one.payload == two.payload);
+        };
+        parity(5);
+        parity(5);
+        assert(layoutCache.exactHits == 1);
+        assert(!mutableUi.commands.empty() && !mutableUi.payload.empty());
+        mutableUi.payload[0] ^= 1;
+        mutableUi.commands[0].op = NativeUiOp::Copy;
+        mutableUi.commands[0].arg = 2;
+        mutableUi.commands[0].sourceY = 3;
+        mutableUi.commands[0].flags = 1;
+        changedBlend[7] ^= 42;
+        parity(5);
+        assert(layoutCache.layoutHits == 1);
+        mutableUi.commands[0].rect = { 1, 1, 2, 2 };
+        parity(5);
+        auto &rect = mutableUi.commands[0].rect;
+        rect.w = 1;
+        parity(5);
+        assert(mutableUi.commands.size() > 1);
+        std::swap(mutableUi.commands[0], mutableUi.commands[1]);
+        parity(5);
+        mutableUi.payload.push_back(1);
+        parity(5);
+        mutableUi.commands.pop_back();
+        parity(5);
+        parity(0);
+        assert(layoutCache.layoutMisses == 6);
+        layoutCache = {};
+        parity(0);
+        assert(layoutCache.layoutMisses == 1);
+    }
+    NativeUiFrame shared;
+    shared.Reset(40, 2);
+    std::array<uint8_t,65536> sharedBlend{};
+    for (unsigned source=0;source<256;++source)
+        for (unsigned destination=0;destination<256;++destination)
+            sharedBlend[source*256+destination]=uint8_t(source+destination);
+    std::array<uint8_t,256> remap{};
+    for (unsigned index=0;index<256;++index) remap[index]=uint8_t(index+1);
+    shared.Add({ {0,0,4,1},NativeUiOp::Solid,7 });
+    shared.Pixels({0,0,4,1},NativeUiOp::Pixels,-1,[](int x,int) {
+        constexpr uint16_t texels[]{0,256,510,260};
+        return texels[x];
+    });
+    shared.Add({ {0,0,1,1},NativeUiOp::BlendSolid,8 });
+    shared.Pixels({2,0,2,1},NativeUiOp::BlendPixels,-1,[](int x,int) { return x==0 ? 259 : 0; });
+    shared.Map({2,0,1,1},remap.data(),-1);
+    shared.AddCopy({ {32,0,4,1},NativeUiOp::Copy,0,0,1 });
+    shared.Add({ {0,0,4,1},NativeUiOp::Solid,99 });
+    shared.Add({ {0,1,2,1},NativeUiOp::Pixels,1000,0,0,-1,true });
+    std::vector<uint8_t> indexedPixels(80,42);
+    ReplayIndexedUi(shared,indexedPixels,sharedBlend.data(),{(511u<<16)|256},1000);
+    assert(indexedPixels[32]==15 && indexedPixels[33]==42 && indexedPixels[34]==2 && indexedPixels[35]==4);
+    assert(indexedPixels[0]==99 && indexedPixels[40]==0 && indexedPixels[41]==255);
+    const auto validPixels=indexedPixels;
+    shared.commands.back().arg=999;
+    bool badAsset=false;
+    try { ReplayIndexedUi(shared,indexedPixels,sharedBlend.data(),{256},1000); }
+    catch (const std::invalid_argument &) { badAsset=true; }
+    assert(badAsset && indexedPixels==validPixels);
+    NativeUiFrame moving;
+    moving.Reset(128, 64);
+    moving.Add({ { 0, 0, 8, 8 }, NativeUiOp::Solid, 10 });
+    moving.Add({ { 32, 0, 8, 8 }, NativeUiOp::BlendSolid, 20 });
+    moving.AddCopy({ { 64, 0, 8, 8 }, NativeUiOp::Copy, 0, 0 });
+    moving.Add({ { 0, 0, 8, 8 }, NativeUiOp::Solid, 99 });
+    NativeUiPacketCache movingCache;
+    const auto compareMoving = [&] {
+        std::vector<uint32_t> cached, reference;
+        movingCache.Append(moving, cached, blend.data(), 100000, UiBase);
+        moving.Append(reference, blend.data(), 100000, UiBase);
+        assert(cached == reference);
+        // Independent per-pixel order witness for the solid, blend and copy
+        // stream. The copy must see the earlier source, even across tiles.
+        const auto resolve = [&](auto &&self, unsigned x, unsigned limit) -> unsigned {
+            unsigned pixel = 2;
+            const size_t table = cached[3] - UiBase + (x / NativeUiFrame::Tile) * 2;
+            const unsigned count = cached[table + 1];
+            for (unsigned i = 0; i < count; ++i) {
+                const unsigned id = cached[cached[table] - UiBase + i];
+                if (id >= limit) break;
+                const size_t record = cached[4] - UiBase + id * 8;
+                const unsigned left = cached[record + 1];
+                const unsigned width = cached[record + 3];
+                if (x < left || x >= left + width) continue;
+                const auto op = NativeUiOp(cached[record]);
+                const unsigned arg = cached[record + 5];
+                if (op == NativeUiOp::Copy) pixel = self(self, arg + x - left, id);
+                else if (op == NativeUiOp::BlendSolid) {
+                    const unsigned entry = arg * 256 + pixel;
+                    pixel = (cached[cached[5] - UiBase + entry / 4] >> (8 * (entry % 4))) & 255;
+                } else pixel = arg;
+            }
+            return pixel;
+        };
+        std::vector<uint8_t> cpu(size_t(moving.width) * moving.height,2);
+        ReplayIndexedUi(moving,cpu,blend.data());
+        for (unsigned x = 0; x < moving.width; ++x)
+            assert(resolve(resolve,x,unsigned(moving.commands.size()))==cpu[x]);
+    };
+    compareMoving();
+    assert(movingCache.dirtyTiles == 8);
+    moving.commands[0].rect.x = 1;
+    moving.payload.push_back(42);
+    compareMoving();
+    assert(movingCache.dirtyTiles == 0);
+    assert(movingCache.miss == (NativeUiPacketCache::Rect | NativeUiPacketCache::PayloadSize));
+    moving.commands[0].rect.x = 35;
+    compareMoving();
+    assert(movingCache.dirtyTiles == 2 && movingCache.PeakTileOccupancy() == 2);
+    moving.commands.erase(moving.commands.begin() + 1);
+    compareMoving();
+    assert(movingCache.TileReferences() == 3);
+    NativeUiClxCache clxCache;
+    std::vector<uint16_t> largeAsset;
+    assert(clxCache.Decode(moving, clx, sizeof(clx), 3, 2, uiTrn, largeAsset) != nullptr);
+    assert(clxCache.Decode(moving, clx, sizeof(clx), 3, 2, uiTrn, largeAsset) != nullptr);
+    assert(moving.clxHits == 1 && moving.clxDecodes == 1);
+    uiTrn[7] ^= 1;
+    const auto *changedArt = clxCache.Decode(moving, clx, sizeof(clx), 3, 2, uiTrn, largeAsset);
+    assert(changedArt != nullptr && moving.clxDecodes == 2);
+    assert(DecodeNativeUiClx(clx, sizeof(clx), 3, 2, uiTrn, art) && art == *changedArt);
+    NativeUiFrame sourceUi, residentUi;
+    sourceUi.Reset(64, 64);
+    sourceUi.Pixels({ 0, 0, 32, 16 }, NativeUiOp::BlendPixels, -1, [](int x, int y) { return x + y; });
+    sourceUi.Pixels({ 4, 4, 32, 16 }, NativeUiOp::Pixels, .5f, [](int x, int y) { return x + y; });
+    sourceUi.Add({ { 0, 0, 2, 2 }, NativeUiOp::Copy, 3, 5, 1, -1 });
+    sourceUi.Pixels({ 0, 0, 2, 2 }, NativeUiOp::Pixels, -1, [](int x, int y) { return x + y; });
+    ResidentWorldMaterials uiAtlas;
+    assert(PackResidentUi(sourceUi, residentUi, [&](const uint32_t *p, size_t count) { return uiAtlas.AddRaw(p, count); }) == 512);
+    assert(residentUi.payload.size() == 2 && uiAtlas.raw.size() == 256);
+    assert(residentUi.commands[0].residentAsset && residentUi.labels[0].residentAsset);
+    assert(residentUi.commands[0].arg == residentUi.labels[0].arg);
+    assert(residentUi.commands[1].arg == 3 && residentUi.commands[1].sourceY == 5 && residentUi.commands[1].flags == 1);
+    assert(NativeUiArgument(residentUi.labels[0], UiBase) < UiBase);
+
+
+    assert(packet.header==1&&packetWords[packet.header]==64&&packetWords[packet.header+1]==64);
+    assert(packetWords[packet.header+2]==2&&packetWords[packet.header+6]==5);
+    const uint32_t lookup=packetWords[packet.header+5],index=7*256+254;
+    assert(((packetWords[lookup+index/4]>>((index%4)*8))&255)==42);
+    const uint32_t tile=packetWords[packet.header+3];
+    assert(packetWords[tile+1]==5);
+    for(unsigned i=0;i<5;++i)assert(packetWords[packetWords[tile]+i]==i);
+    const uint32_t records=packetWords[packet.header+4];
+    assert(packetWords[records+8]==uint32_t(NativeUiOp::Pixels));
+    assert(packetWords[records+8+5]==packet.payload);
+    assert(capture.Copy(sub,0,15,3,3,10,30));
+    assert(!capture.frame.failed && capture.frame.commands.back().targetReadDepth == 2);
+    capture.Reset();
+    assert(!capture.Active());
+    // Passive diagnostics counts every frame but bounds detailed records.
+    // Match production ownership: the bounded diagnostic sample ring is ~850 KiB.
+    // Keeping it on the heap avoids exhausting the default Windows 1 MiB stack.
+    auto diagnosticStorage = std::make_unique<AutoDiagnostics>();
+    auto &diag = *diagnosticStorage;
+    ReadbackTotals rbBase;
+    rbBase.Add(ReadbackKind::ExplicitProbe,64);
+    auto rbNow=rbBase;
+    rbNow.Add(ReadbackKind::Bridge,4096);rbNow.Add(ReadbackKind::Shot,2048);
+    auto rbDelta=rbNow.Since(rbBase);
+    assert(rbDelta.count[0]==1&&rbDelta.bytes[0]==4096);
+    assert(rbDelta.count[1]==1&&rbDelta.bytes[1]==2048&&rbDelta.count[2]==0);
+    DiagFrame df;
+    df.tick=1;df.mask=1;df.backend=DiagBackend::Direct;df.requested=true;
+    df.draw=20;df.interval=25;df.vertexCapacity=1024;
+    diag.Frame(df);
+    df.tick=2;df.mask=(1u<<1)|(1u<<11);df.backend=DiagBackend::Bridge;
+    df.draw=50;df.interval=50;df.rb=rbDelta;df.allocationBytes=8192;
+    diag.Frame(df);
+    df.tick=3;df.backend=DiagBackend::Dropped;df.rb={};
+    diag.Failure(df.tick,df.level,df.mask,"test\nerror");
+    diag.Frame(df);
+    assert(diag.total.frames==3&&diag.total.backends[2]==1&&diag.total.backends[3]==1&&diag.total.backends[4]==1);
+    assert(diag.ui[1].frames==2&&diag.ui[1].transitions==1&&diag.ui[11].rb.bytes[0]==4096);
+    assert(diag.total.rb.count[0]==1&&diag.total.rb.bytes[1]==2048&&diag.Fallbacks==1);
+    assert(diag.total.intervalMin==25&&diag.total.intervalMax==50&&diag.peakAllocation==8192);
+    df.backend=DiagBackend::Direct;df.mask=1;
+    for(unsigned i=0;i<700;++i){df.tick=1000ULL*(i+1);diag.Frame(df);}
+    std::ostringstream diagnosticsText;
+    diag.Presentation(FrameProducer::Video, RenderRoute::VulkanSurfaceWait);
+    diag.Presentation(FrameProducer::Video, RenderRoute::VulkanDirect);
+    diag.Presentation(FrameProducer::Video, RenderRoute::VulkanDirect);
+    diag.Presentation(FrameProducer::Menu, RenderRoute::CpuManual);
+    diag.presentationIo.Add(true, PresentationIoKind::SdlFrameUpload, 4096);
+    diag.presentationIo.Add(true, PresentationIoKind::SdlFrameUpload, 2048);
+    diag.presentationIo.Add(false, PresentationIoKind::SdlFrameUpload, 1024);
+    diag.presentationIo.Add(true, PresentationIoKind::VulkanDirect);
+    assert(PresentationPayload(640, 480, 4) == 1228800);
+    assert(PresentationPayload(-1, 480, 4) == 0);
+    diag.Write(diagnosticsText,rbNow);
+    assert(diagnosticsText.str().find("PRESENT_IO requested=vulkan operation=sdl_frame_upload calls=2 payload_bytes=6144") != std::string::npos);
+    assert(diagnosticsText.str().find("PRESENT_IO requested=cpu operation=sdl_frame_upload calls=1 payload_bytes=1024") != std::string::npos);
+    assert(diagnosticsText.str().find("PRESENT_IO requested=vulkan operation=vulkan_direct calls=1 payload_bytes=0") != std::string::npos);
+    assert(diagnosticsText.str().find("PRESENT_DECISION producer=video cpu_manual=0 cpu_unported=0 cpu_surface_wait=0 cpu_vulkan_failed=0 vulkan_direct=2 explicit_bridge=0 vk_surface_wait=1") != std::string::npos);
+    assert(diagnosticsText.str().find("PRESENT_DECISION producer=menu cpu_manual=1") != std::string::npos);
+    assert(diag.total.frames==703);
+    assert(diagnosticsText.str().find("SAMPLES total=703 retained=600")!=std::string::npos);
+    // A one-off slow frame between periodic samples is retained without
+    // changing the all-frame aggregate or requiring a state transition.
+    auto stutters = std::make_unique<AutoDiagnostics>();
+    DiagFrame stutter;
+    stutter.backend=DiagBackend::Direct;
+    stutter.tick=100;stutter.draw=8;stutter.interval=9;stutters->Frame(stutter);
+    stutter.tick=110;stutters->Frame(stutter);
+    stutter.tick=140;stutter.draw=30;stutter.interval=30;stutters->Frame(stutter);
+    stutter.tick=150;stutter.draw=8;stutter.interval=9;stutters->Frame(stutter);
+    std::ostringstream stutterText;stutters->Write(stutterText,{});
+    assert(stutters->total.frames==4);
+    assert(stutterText.str().find("SAMPLES total=2 retained=2")!=std::string::npos);
+    assert(diagnosticsText.str().find("test error")!=std::string::npos);
+    assert(diagnosticsText.str().find("PROCESS_READBACK bridge=1 bytes=4096")!=std::string::npos);
+    auto presentation = std::make_unique<AutoDiagnostics>();
+    DiagFrame timed;
+    timed.backend=DiagBackend::Direct;
+    timed.interval=10;
+    timed.draw=8;
+    timed.gpuTimed=true;
+    timed.gpuMs=2;
+    timed.vertexUploaded=400;
+    timed.v79.labMode=2;
+    timed.v79.labSubmitted=100000;
+    timed.v79.gpuPreviousSamples=1;
+    presentation->Frame(timed);
+    timed.v79.labTimed=true;
+    for (unsigned mode=0;mode<3;++mode) {
+        timed.overlayMode=mode;
+        timed.tick+=10;
+        presentation->Frame(timed);
+    }
+    assert(presentation->total.frames==4 && presentation->total.vertexUploaded==1600);
+    assert(presentation->lab[1].frames==3 && presentation->lab[1].intervals==2 && presentation->lab[1].gpuSamples==2);
+    assert(presentation->lab[1].v79.labSubmitted==300000 && presentation->lab[1].vertexUploaded==1200);
+    const auto frozen=std::make_unique<AutoDiagnostics>(*presentation);
+    presentation->Frame(timed);
+    assert(frozen->total.frames==4 && presentation->total.frames==5);
+    std::ostringstream snapshot;
+    frozen->Write(snapshot,{});
+    assert(snapshot.str().find("OVERLAY_FRAMES off=1 minimal=2 debug=1")!=std::string::npos);
+    assert(snapshot.str().find("GEOMETRY_LAB PERSISTENT BURST")!=std::string::npos);
+    const auto reportDirectory=std::filesystem::temp_directory_path()/
+        ("helys-report-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    assert(std::filesystem::create_directory(reportDirectory));
+    const auto reportPath=(reportDirectory/"report.txt").string();
+    assert(WriteDiagnosticReportAtomically(reportPath,[](std::ostream &out){out<<"valid";}));
+    assert(!WriteDiagnosticReportAtomically(reportPath,[](std::ostream &out){
+        out<<"incomplete";
+        out.setstate(std::ios::badbit);
+    }));
+    {
+        std::ifstream input(reportPath);
+        std::string value;
+        input>>value;
+        assert(value=="valid");
+    }
+    assert(std::filesystem::remove(reportDirectory/"report.txt"));
+    assert(std::filesystem::remove(reportDirectory));
+    // Synthetic memory properties: prefer cached+coherent, then cached
+    // noncoherent, then coherent, and never an incompatible memory type.
+    constexpr uint32_t V=2,C=4,H=8;
+    const uint32_t flags[]={1,V|C,V|H,V|C|H,V};
+    assert(SelectReadbackMemoryType(31,5,flags,V,C,H)==3);
+    assert(SelectReadbackMemoryType(23,5,flags,V,C,H)==2);
+    assert(SelectReadbackMemoryType(19,5,flags,V,C,H)==1);
+    assert(SelectReadbackMemoryType(17,5,flags,V,C,H)==4);
+    bool noHost=false;
+    try{SelectReadbackMemoryType(1,5,flags,V,C,H);}catch(const std::runtime_error&){noHost=true;}
+    assert(noHost);
+    uint32_t highFlags[32]{};highFlags[31]=V|H;
+    assert(SelectReadbackMemoryType(uint32_t(1)<<31,32,highFlags,V,C,H)==31);
+    SceneFrame scene;
+    scene.view={{0,.5},0,0,1,2,1,100,50,32,200,100};
+    const auto nearVertex=WorldProbeProject(scene.view,{{.04,.5},1,0,0},1);
+    assert(std::abs(nearVertex.z)<1e-6&&std::abs(nearVertex.x)<1e-6&&std::abs(nearVertex.y)<1e-6);
+    const auto farVertex=WorldProbeProject(scene.view,{{32,.5},1,0,0},1);
+    assert(std::abs(farVertex.z-farVertex.w)<1e-5);
+    const auto right=WorldProbeProject(scene.view,{{1,1.5},1,0,0},1);
+    assert(std::abs(right.x-right.w)<1e-6);
+    for (double yaw : { 0.0, .35, -1.2 }) {
+        auto view = scene.view;
+        view.yaw = yaw;
+        const auto camera = BuildWorldCameraPush(view, .75f);
+        for (const auto point : { Vec2 { .04, .5 }, Vec2 { 4, 2 }, Vec2 { -2, 1 } }) {
+            const auto reference = WorldProbeProject(view, { point, 0, 0, 0 }, 1);
+            const float dx = float(point.x) - camera.lens[0], dy = float(point.y) - camera.lens[1];
+            const float depth = dx * camera.axis[0] + dy * camera.axis[1];
+            const float lateral = dx * camera.axis[2] + dy * camera.axis[3];
+            const float y = camera.depth[1] * depth + camera.lens[3] * camera.depth[0];
+            assert(std::abs(reference.w - depth) < 1e-5);
+            assert(std::abs(reference.x - lateral * camera.lens[2]) < 1e-5);
+            assert(std::abs(reference.z - camera.depth[2] * (depth - .04f)) < 1e-5);
+            assert(std::abs(reference.y * .75f - reference.w * .25f - (y * .75f - depth * .25f)) < 1e-5);
+        }
+    }
+    const std::vector<uint8_t> previous(9000, 17);
+    auto next = previous;
+    assert(WorldDirtyRanges(next.data(), next.size(), previous).empty());
+    next[4096] = 18;
+    const auto dirty = WorldDirtyRanges(next.data(), next.size(), previous);
+    assert(dirty.size() == 1 && dirty.front().offset == 4096 && dirty.front().size == 4096);
+    const auto fine = WorldDirtyRanges(next.data(), next.size(), previous, 0, 0, 512);
+    assert(fine.size() == 1 && fine.front().offset == 4096 && fine.front().size == 512);
+    next.resize(9100);
+    const auto grown = WorldDirtyRanges(next.data(), next.size(), previous);
+    assert(grown.size() == 1 && grown.front().offset == 4096 && grown.front().size == 5004);
+    assert(diag.total.FrameTimePercentile(95) == 50);
+    assert(diag.backend[unsigned(DiagBackend::Direct)].frames == 701);
+    assert(diagnosticsText.str().find("BACKEND VK_DIRECT") != std::string::npos);
+    const auto immutable = WorldDirtyRanges(next.data(), next.size(), previous, 4096, 8192);
+    assert(immutable.size() == 1 && immutable.front().offset == 8192);
+    assert(diagnosticsText.str().find("schema=9 version=") != std::string::npos);
+
+    const auto floor=WorldProbeProject(scene.view,{{1,.5},0,0,0},1);
+    assert(floor.y>0);
+    std::array<WorldProbeVertex,3> clipping{nearVertex,right,farVertex};
+    assert(!WorldProbeOutside(clipping));
+    for(auto &p:clipping){p.x=2;p.w=1;}
+    assert(WorldProbeOutside(clipping));
+    assert(WorldProbeDegenerate({MeshVertex{{1,1},0,0,0},MeshVertex{{1,2},1,0,0},MeshVertex{{1,2},1,0,0}}));
+    const uint8_t solid=1;
+    const auto mat=scene.materials.Intern(&solid,1,1);
+    scene.floorFallback=scene.ceiling=scene.wallFallback=mat;
+    scene.town=true;scene.x0=1;scene.x1=2;scene.y0=0;scene.y1=1;
+    scene.cells.push_back({1,0,mat,{mat,mat},0,false,false});
+    WorldTerrainCache terrainCache;
+    PackedImageCache imageCache;
+    const auto compareWorld = [&] {
+        scene.lighting.resize(1);
+        const auto reference = BuildWorldProbeGeometry(scene, true, true);
+        const auto cached = BuildWorldProbeGeometry(scene, true, true, &terrainCache, &imageCache);
+        assert(reference.material.words == cached.material.words);
+        assert(reference.vertices.size() == cached.vertices.size());
+        for (size_t i = 0; i < reference.vertices.size(); ++i) {
+            const auto &a = reference.vertices[i], &b = cached.vertices[i];
+            assert(a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w
+                && a.u == b.u && a.v == b.v && a.light == b.light && a.image == b.image);
+        }
+    };
+    compareWorld();
+    const auto terrainFront = BuildWorldProbeGeometry(scene, true, true, &terrainCache, &imageCache, true);
+    scene.view.yaw = 2.8;
+    const auto terrainTurned = BuildWorldProbeGeometry(scene, true, true, &terrainCache, &imageCache, true);
+    assert(terrainFront.vertices.size() == terrainTurned.vertices.size() && terrainFront.terrain == 2);
+    for (size_t i = 0; i < terrainFront.vertices.size(); ++i) {
+        const auto &a = terrainFront.vertices[i], &b = terrainTurned.vertices[i];
+        assert(a.flags == b.flags && a.x == b.x && a.y == b.y && a.z == b.z);
+    }
+    scene.view.yaw = 0;
+    ResidentWorldMaterials atlas;
+    const std::array<uint32_t, 4> raw { 1, 2, 3, 4 };
+    const auto rawOffset = atlas.AddRaw(raw.data(), raw.size());
+    assert(rawOffset == ResidentWorldMaterials::RawBase);
+    assert(atlas.AddRaw(raw.data(), raw.size()) == rawOffset && atlas.raw.size() == raw.size());
+    ResidentBillboards entities;
+    const SceneEntityId itemId { SceneEntityKind::Item, 6, 123 };
+    SceneBillboard item { { 1, 2 }, 0, 1, 2, 0, mat, NoMaterial, 3, 0, 0, 1, 1, itemId };
+    std::vector<WorldProbeVertex> entityVertices;
+    const auto emitItem = [&] {
+        entityVertices.clear();
+        entities.Begin();
+        entities.Emit(item, item.image, item.translation, entityVertices);
+        entities.End();
+        assert(entityVertices.size() == 6);
+    };
+    emitItem();
+    assert(entities.created == 1 && entities.revised == 1);
+    emitItem();
+    assert(entities.reused == 1 && entities.created == 0);
+    item.position.x += .25;
+    item.light = 6;
+    item.image = mat + 1;
+    emitItem();
+    assert(entities.revised == 1 && entities.created == 0 && entityVertices[0].x == 1.25f
+        && entityVertices[0].light == 6 && entityVertices[0].image == mat + 1);
+    ++item.entity.incarnation;
+    emitItem();
+    assert(entities.created == 1 && entities.revised == 1);
+    entities.Begin();
+    entities.End();
+    assert(entities.removed == 1);
+    emitItem();
+    assert(entities.created == 1);
+
+    GpuBillboardSlots gpuSlots;
+    auto otherItem = item;
+    ++otherItem.entity.slot;
+    otherItem.position.y += 2;
+    gpuSlots.Begin();
+    const auto itemSlot = gpuSlots.Add(item, item.image, item.translation, 0);
+    const auto otherSlot = gpuSlots.Add(otherItem, otherItem.image, otherItem.translation, 1);
+    gpuSlots.End();
+    assert(itemSlot != otherSlot && gpuSlots.created == 2);
+    const auto packedItem = gpuSlots.Records()[itemSlot];
+    float model[5];
+    std::memcpy(model, packedItem.data(), sizeof(model));
+    assert(model[0] == entityVertices[0].x && model[1] == entityVertices[0].y);
+    assert(model[2] == entityVertices[2].z && model[3] == entityVertices[0].z && -model[4] == entityVertices[0].w);
+    assert(packedItem[5] == item.image && packedItem[6] == item.translation && packedItem[7] == unsigned(item.light));
+    gpuSlots.Begin();
+    assert(gpuSlots.Add(otherItem, otherItem.image, otherItem.translation, 0) == otherSlot);
+    ++item.light;
+    assert(gpuSlots.Add(item, item.image, item.translation, 1) == itemSlot);
+    gpuSlots.End();
+    assert(gpuSlots.reused == 1 && gpuSlots.revised == 1 && gpuSlots.Records()[itemSlot][7] == unsigned(item.light));
+    gpuSlots.Begin();
+    gpuSlots.Add(otherItem, otherItem.image, otherItem.translation, 0);
+    gpuSlots.End();
+    assert(gpuSlots.removed == 1);
+    ++item.entity.incarnation;
+    gpuSlots.Begin();
+    assert(gpuSlots.Add(item, item.image + 1, item.translation, 0) == itemSlot);
+    gpuSlots.End();
+    assert(gpuSlots.created == 1 && gpuSlots.Records()[itemSlot][5] == item.image + 1);
+
+    SceneFrame liveMaterials;
+    liveMaterials.lighting.resize(1);
+    liveMaterials.materialGeneration = 1;
+    const auto oldId = liveMaterials.materials.Intern(&solid, 1, 1);
+    WorldMaterialData livePacket;
+    livePacket.Init(liveMaterials, &atlas);
+    const auto oldResident = livePacket.Add(liveMaterials, oldId);
+    liveMaterials.BeginLiveFrame();
+    const uint8_t newPixel = 99;
+    const auto newId = liveMaterials.materials.Intern(&newPixel, 1, 1);
+    livePacket.Init(liveMaterials, &atlas);
+    assert(livePacket.Add(liveMaterials, oldId) == oldResident);
+    assert(livePacket.Add(liveMaterials, newId) != oldResident);
+    SceneFrame newLevel;
+    newLevel.lighting.resize(1);
+    newLevel.materialGeneration = 2;
+    const auto firstNewId = newLevel.materials.Intern(&newPixel, 1, 1);
+    assert(firstNewId == oldId);
+    livePacket.Init(newLevel, &atlas);
+    assert(livePacket.Add(newLevel, firstNewId) != oldResident);
+    ResidentTerrain chunks;
+    const auto residentFront = BuildWorldProbeGeometry(scene, true, true, nullptr, nullptr, true, &atlas, &chunks);
+    const auto firstRevision = chunks.Revision();
+    assert(firstRevision && chunks.ChunkCount() == 1 && residentFront.terrain == 2);
+    const auto firstMaterial = chunks.Vertices().front().image;
+    const auto firstOffset = residentFront.material.words[ResidentWorldMaterials::Table + firstMaterial * 3];
+    scene.view.yaw = 3.141592653589793;
+    const auto residentBack = BuildWorldProbeGeometry(scene, true, true, nullptr, nullptr, true, &atlas, &chunks);
+    assert(chunks.Revision() == firstRevision && residentBack.terrainReused);
+    assert(residentBack.terrainDraws.empty());
+    assert(residentBack.material.words[ResidentWorldMaterials::Table + firstMaterial * 3] == firstOffset);
+    scene.view.yaw = .25;
+    scene.cells.front().nativeLight = 3;
+    const uint8_t otherPixel = 2;
+    const auto otherMaterial = scene.materials.Intern(&otherPixel, 1, 1);
+    scene.cells.front().floor = otherMaterial;
+    const auto changedResident = BuildWorldProbeGeometry(scene, true, true, nullptr, nullptr, true, &atlas, &chunks);
+    assert(chunks.Revision() > firstRevision && chunks.Vertices().front().light == 3);
+    assert(changedResident.material.Texel(chunks.Vertices().front().image, 0, 0) == otherPixel);
+    assert(changedResident.material.words[ResidentWorldMaterials::Table + firstMaterial * 3] == firstOffset);
+    SceneFrame chunkScene;
+    chunkScene.view = scene.view;
+    chunkScene.town = true;
+    chunkScene.lighting.resize(1);
+    chunkScene.floorFallback = chunkScene.wallFallback = chunkScene.ceiling = chunkScene.materials.Intern(&solid, 1, 1);
+    chunkScene.x0 = -1; chunkScene.x1 = 9; chunkScene.y0 = 0; chunkScene.y1 = 1;
+    chunkScene.terrainRevision = 1; chunkScene.lightRevision = 1;
+    for (int x = -1; x < 9; ++x)
+        chunkScene.cells.push_back({ x, 0, chunkScene.floorFallback,
+            { chunkScene.wallFallback, chunkScene.wallFallback }, 3, false, false });
+    ResidentTerrain localChunks;
+    ResidentWorldMaterials localAtlas;
+    WorldMaterialData localPacket;
+    localPacket.Init(chunkScene, &localAtlas);
+    localChunks.Refresh(chunkScene, localPacket);
+    assert(localChunks.ChunkCount() == 3 && localChunks.geometryChunks == 3);
+    const auto revisionBeforeLight = localChunks.Revision();
+    chunkScene.cells.front().nativeLight = 7;
+    ++chunkScene.lightRevision;
+    localChunks.Refresh(chunkScene, localPacket);
+    const auto lightRanges = localChunks.DirtySince(revisionBeforeLight);
+    assert(localChunks.geometryChunks == 0 && localChunks.lightChunks == 1);
+    assert(lightRanges.size() == 1 && lightRanges[0].size == 6 * sizeof(WorldProbeVertex));
+    assert(localChunks.Vertices().front().light == 7);
+    const auto beforeWindowMove = localChunks.Revision();
+    chunkScene.x0 = 0;
+    chunkScene.cells.erase(chunkScene.cells.begin());
+    ++chunkScene.terrainRevision;
+    localChunks.Refresh(chunkScene, localPacket);
+    assert(localChunks.boundsChanged && localChunks.ChunkCount() == 2);
+    assert(localChunks.DirtySince(beforeWindowMove).empty());
+    assert(localChunks.Vertices()[6].x == 0);
+    chunkScene.cells.front().floorHole = true;
+    ++chunkScene.terrainRevision;
+    localChunks.Refresh(chunkScene, localPacket);
+    assert(localChunks.geometryChunks == 1 && localChunks.lightChunks == 0);
+    assert(localChunks.DirtySince(beforeWindowMove).size() == 1);
+
+    compareWorld();
+    scene.cells.front().floorHole = true;
+    compareWorld();
+    scene.cells.front().floorHole = false;
+    scene.cells.front().floor = mat;
+    scene.cells.front().nativeLight = 0;
+    scene.view.yaw = 0;
+
+    // Equal fingerprints still require equal dimensions and source bytes.
+    std::vector<uint32_t> collision;
+    imageCache.Append({ 1, 1, 42, { 11 } }, collision);
+    imageCache.Append({ 1, 1, 42, { 12 } }, collision);
+    imageCache.Append({ 1, 1, 42, { 11 } }, collision);
+    assert((collision == std::vector<uint32_t> { 11, 12, 11 }));
+
+    // Two separated strips: preserve hole and mirror face zero as TracePanel.
+    PanelPixels pixels{};
+    for(int y=16;y<112;++y) {
+        for(int x=4;x<12;++x)pixels[y*64+x]=1;
+        for(int x=32;x<44;++x)pixels[y*64+x]=1;
+    }
+    const auto panelMat=scene.materials.Intern(pixels.data(),64,128);
+    scene.panels.push_back({1,0,0,.12,FindPanelBounds(pixels),panelMat,0});
+    size_t panelTriangles=0;
+    EmitScenePanelGeometry(scene,scene.panels[0],[&](const WorldSurfaceTriangle &tri) {
+        ++panelTriangles;
+        assert(tri.image==panelMat&&tri.kind==WorldSurfaceKind::Panel);
+        for(const auto &v:tri.vertices) {
+            assert(std::abs(v.position.y-(1-v.u))<1e-8);
+            assert(v.u<=12.0/64 || v.u>=32.0/64);
+            assert(v.position.x>=1&&v.position.x<=1.12+1e-8);
+        }
+    });
+    assert(panelTriangles==24);
+    auto second=scene.panels[0];second.face=1;
+    EmitScenePanelGeometry(scene,second,[&](const WorldSurfaceTriangle &tri){
+        for(const auto &v:tri.vertices)assert(std::abs(v.position.x-(1+v.u))<1e-8);
+    });
+    size_t terrain=0;
+    EmitSceneWorld(scene,[&](const WorldSurfaceTriangle &tri){
+        if(tri.kind==WorldSurfaceKind::Floor)++terrain;
+    },[](const ScenePanel&){return false;});
+    assert(terrain==2);
+    auto data=BuildWorldProbeGeometry(scene);
+    assert(data.terrain>0&&data.panels>0&&data.width==384&&data.height==192);
+    scene.cells[0].floorHole=true;
+    data=BuildWorldProbeGeometry(scene);
+    assert(data.terrain==0&&data.panels>0);
+    // Exposed solid wall only on the boundary toward an open tile.
+    scene.town=false;scene.x1=3;
+    scene.cells.push_back({2,0,mat,{mat,mat},0,true,false});
+    size_t walls=0;
+    EmitSceneWorld(scene,[&](const WorldSurfaceTriangle &tri){
+        if(tri.kind==WorldSurfaceKind::Wall){++walls;assert(tri.lightX==1&&tri.lightY==0);}
+    },[](const ScenePanel&){return false;});
+    assert(walls==2);
+    const auto witness=BuildWorldDepthWitness();
+    assert(witness.vertices.size()==6&&witness.vertices[0].z<witness.vertices[3].z);
+    // Packed bytes, row stride and palette/light data are independent of SDL.
+    const auto indexed=BuildIndexedMaterialWitness();
+    assert(indexed.Textured()&&indexed.material.uploaded==3&&indexed.vertices.size()==18);
+    assert(indexed.material.Texel(0,0,0)==0&&indexed.material.Texel(0,1,0)==5);
+    assert(indexed.material.Texel(1,1,0)==9&&indexed.material.Texel(2,0,0)==7);
+    assert(indexed.material.words[WorldMaterialData::Light+256+5]==22);
+    assert(indexed.material.words[WorldMaterialData::Palette+22]==(22U|(233U<<8)|(118U<<16)));
+    scene.lighting.resize(1);
+    for(unsigned n=0;n<256;++n)scene.lighting[0][n]=uint8_t(n);
+    const auto textured=BuildWorldProbeGeometry(scene,true);
+    assert(textured.Textured()&&textured.material.uploaded==2);
+    assert(textured.material.Texel(panelMat,4,16)==1&&textured.material.Texel(panelMat,20,16)==0);
+    const auto spriteWitness=BuildSpriteMaterialWitness();
+    assert(spriteWitness.Textured()&&spriteWitness.material.uploaded==4&&spriteWitness.vertices.size()==18);
+    assert(spriteWitness.material.Texel(0,0,0)==0&&spriteWitness.material.Texel(1,5,0)==33);
+    assert(spriteWitness.material.Texel(1,6,0)==0&&spriteWitness.vertices[0].flags==16);
+    std::array<uint8_t,256> trn{};
+    trn[1]=42;
+    const auto translation=scene.materials.Intern(trn.data(),256,1);
+    scene.AddBillboard({{2,.5},0,1,2,.25,mat,translation,0,0,0,0,0});
+    const auto withSprite=BuildWorldProbeGeometry(scene,true);
+    assert(withSprite.sprites==1&&withSprite.translatedSprites==1);
+    assert(withSprite.material.Texel(translation,1,0)==42);
+    const auto n=withSprite.vertices.size();
+    assert(n>=6);
+    const auto &topLeft=withSprite.vertices[n-6],&bottomRight=withSprite.vertices[n-4];
+    assert(topLeft.kind==7&&topLeft.flags==16&&topLeft.image==mat&&topLeft.fallback==translation);
+    assert(topLeft.u==0&&topLeft.v==0&&bottomRight.u==1&&bottomRight.v==1);
+    assert(topLeft.y<bottomRight.y&&std::abs(topLeft.w-2)<1e-6&&std::abs(bottomRight.w-2)<1e-6);
+    assert(std::abs(topLeft.y+1.5)<1e-6&&std::abs(bottomRight.y-2.5)<1e-6);
+    scene.AddBillboard({{-1,.5},0,1,2,0,mat,NoMaterial,0,0,0,0,0});
+    assert(BuildWorldProbeGeometry(scene,true).sprites==1);
+    scene.billboards[0].translation=mat;
+    bool badTrn=false;try{BuildWorldProbeGeometry(scene,true);}catch(const std::runtime_error&){badTrn=true;}
+    assert(badTrn);
+    scene.billboards.clear();
+    const auto live=BuildWorldProbeGeometry(scene,true,true);
+    assert(live.width==200&&live.height==100&&live.Textured());
+    assert(live.material.words[3]==0); // live backend sets the output-mode flag only for live frames
+    scene.invalidTiles=1;
+    bool rejected=false;try{BuildWorldProbeGeometry(scene);}catch(const std::runtime_error&){rejected=true;}
+    assert(rejected);
+}

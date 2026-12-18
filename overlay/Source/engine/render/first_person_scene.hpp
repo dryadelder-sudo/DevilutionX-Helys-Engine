@@ -1,0 +1,238 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <tuple>
+#include <vector>
+
+#include "engine/render/first_person_world.hpp"
+#include "engine/render/first_person_architecture.hpp"
+
+namespace devilution::first_person {
+
+// Frame-owned indexed images. IDs are local to the immutable snapshot;
+// a backend can cache GPU uploads by content fingerprint, dimensions and
+// byte equality. Source-address memoization is only valid within a capture,
+// for immutable level/frame storage, never for stack or changing pixels.
+using MaterialId = uint32_t;
+constexpr MaterialId NoMaterial = std::numeric_limits<MaterialId>::max();
+struct OwnedIndexedImage {
+    int width, height;
+    uint64_t fingerprint;
+    std::vector<uint8_t> pixels;
+};
+
+class SceneMaterials {
+public:
+    static bool IsValidImage(const uint8_t *pixels, int width, int height)
+    {
+        return pixels != nullptr && width > 0 && height > 0 && width <= 8192 && height <= 8192;
+    }
+
+    MaterialId Intern(const uint8_t *pixels,int w,int h,bool stable=false)
+    {
+        if (!IsValidImage(pixels, w, h))
+            throw std::invalid_argument("Invalid scene image");
+        const auto key=std::make_tuple(reinterpret_cast<uintptr_t>(pixels),w,h);
+        if(stable) {
+            const auto found=borrowed_.find(key);
+            if(found!=borrowed_.end())return found->second;
+        }
+        const size_t count=size_t(w)*h;
+        uint64_t hash=14695981039346656037ULL;
+        for(size_t i=0;i<count;++i){hash^=pixels[i];hash*=1099511628211ULL;}
+        const auto range=hashes_.equal_range(hash);
+        for(auto it=range.first;it!=range.second;++it) {
+            const auto &image=images_[it->second];
+            if(image.width==w&&image.height==h&&std::equal(image.pixels.begin(),image.pixels.end(),pixels)) {
+                if(stable)borrowed_.emplace(key,it->second);
+                return it->second;
+            }
+        }
+        constexpr size_t MaxOwnedImageBytes=64U*1024U*1024U;
+        if(count>MaxOwnedImageBytes-ownedBytes_)throw std::runtime_error("Scene image memory budget exceeded");
+        if(images_.size()>=NoMaterial)throw std::overflow_error("Scene image ID overflow");
+        const auto id=static_cast<MaterialId>(images_.size());
+        images_.push_back({w,h,hash,std::vector<uint8_t>(pixels,pixels+count)});
+        ownedBytes_+=count;
+        hashes_.emplace(hash,id);
+        if(stable)borrowed_.emplace(key,id);
+        return id;
+    }
+    const OwnedIndexedImage &Get(MaterialId id)const{return images_.at(id);}
+    const std::vector<OwnedIndexedImage> &Images()const{return images_;}
+    void Seal() { borrowed_.clear(); hashes_.clear(); }
+    void BeginLiveFrame() { borrowed_.clear(); }
+    size_t OwnedBytes() const { return ownedBytes_; }
+private:
+    size_t ownedBytes_=0;
+    std::vector<OwnedIndexedImage> images_;
+    std::map<std::tuple<uintptr_t,int,int>,MaterialId> borrowed_;
+    std::multimap<uint64_t,MaterialId> hashes_;
+};
+
+struct SceneView {
+    Vec2 camera;
+    double yaw, pitch, eyeHeight, roomHeight, planeScale, focal, horizon, farPlane;
+    int width,height;
+};
+struct SceneTriangle {
+    std::array<MeshVertex,3> vertices;
+    MaterialId image;
+    int light;
+    uint32_t visualKey=0;
+};
+struct SceneCell {
+    int x,y;
+    MaterialId floor;
+    std::array<MaterialId,2> walls;
+    int nativeLight;
+    bool solidWall, floorHole;
+};
+struct ScenePanel {
+    int x,y,face;
+    double thickness;
+    PanelBounds bounds;
+    MaterialId image;
+    int nativeLight;
+};
+enum class SceneEntityKind : uint8_t { Anonymous, Towner, Monster, Object, Corpse, Player, Item, Missile, Scenery };
+struct SceneEntityId {
+    SceneEntityKind kind = SceneEntityKind::Anonymous;
+    uintptr_t slot = 0;
+    uint64_t incarnation = 0;
+};
+struct SceneBillboard {
+    Vec2 position;
+    double elevation,worldWidth,worldHeight,basePadding;
+    MaterialId image,translation;
+    int light;
+    // Legacy software billboard rounded screen rectangle, for parity tests.
+    int left,top,width,height;
+    SceneEntityId entity {};
+    uint32_t visualKey=0;
+};
+enum class SceneDrawKind:uint8_t { Triangle,Billboard };
+struct SceneDraw { SceneDrawKind kind; size_t index; };
+struct LabGeometry;
+struct GeometryLabScene {
+    std::shared_ptr<const LabGeometry> geometry;
+    uint32_t triangles=0;
+    unsigned cap=0;
+    bool clay=false, raw=false, frustum=true, active=false, sustained=false;
+    int thermal=-1;
+    bool worldReplacement=false;
+};
+struct SceneFrame {
+    GeometryLabScene lab;
+    SceneView view {};
+    uint64_t sequence=0, materialGeneration=0, terrainRevision=0, lightRevision=0;
+    bool liveCapture=false, terrainRetained=false;
+    std::vector<uint64_t> terrainStamp;
+    void BeginLiveFrame()
+    {
+        lab = {};
+        materials.BeginLiveFrame();
+        triangles.clear();
+        billboards.clear();
+        draws.clear();
+        invalidMeshTriangles = 0;
+        terrainRetained = false;
+    }
+    bool town=false;
+    int x0=0,y0=0,x1=0,y1=0;
+    MaterialId floorFallback=NoMaterial,ceiling=NoMaterial,wallFallback=NoMaterial;
+    uint8_t skyColor=0;
+    size_t missingTerrainMaterials=0,missingPanelMaterials=0,invalidTiles=0,invalidMeshTriangles=0;
+    bool Complete()const{return missingTerrainMaterials==0&&missingPanelMaterials==0&&invalidTiles==0&&invalidMeshTriangles==0;}
+    std::array<std::array<uint8_t,3>,256> palette {};
+    std::vector<std::array<uint8_t,256>> lighting;
+    SceneMaterials materials;
+    std::vector<SceneCell> cells; // x-major, y-minor
+    std::vector<ScenePanel> panels;
+    std::vector<SceneTriangle> triangles;
+    std::vector<SceneBillboard> billboards;
+    std::vector<SceneDraw> draws;
+    const SceneCell *Cell(int x,int y)const
+    {
+        if(x<x0||x>=x1||y<y0||y>=y1)return nullptr;
+        return &cells.at(size_t(x-x0)*(y1-y0)+y-y0);
+    }
+    void AddTriangle(const WorldTriangle&t,uint32_t visualKey=0)
+    {
+        if (!SceneMaterials::IsValidImage(t.material.pixels, t.material.width, t.material.height)) {
+            ++invalidMeshTriangles;
+            return;
+        }
+        // Tiny arrow textures can be stack temporaries, so hash by value.
+        const auto id=materials.Intern(t.material.pixels,t.material.width,t.material.height,
+            t.material.width*t.material.height>1);
+        draws.push_back({SceneDrawKind::Triangle,triangles.size()});
+        triangles.push_back({t.vertices,id,t.material.light,visualKey});
+    }
+    void AddBillboard(SceneBillboard b)
+    {
+        draws.push_back({SceneDrawKind::Billboard,billboards.size()});
+        billboards.push_back(b);
+    }
+};
+
+// The legacy light equation is shared by the CPU and future GPU consumer.
+// Native light and distance are not baked into terrain mesh vertices.
+inline int SceneLight(bool town,int native,double distance,bool side,int levels)
+{
+    if(town)return std::clamp(static_cast<int>(distance/12)+(side?1:0),0,5);
+    if(native<0)return levels-1;
+    const int lantern=static_cast<int>(1+distance*.8);
+    return std::clamp(std::min(native,lantern)+(side?1:0),0,levels-1);
+}
+
+// GPU-ready terrain face descriptions, independent of rasterization.
+// Floor/ceiling/wall index zero uses an opaque fallback, unlike sprite
+// and mesh alpha-test. Wall UVs reproduce DDA orientation and 12..127 crop.
+enum class TerrainKind:uint8_t { Floor,Ceiling,Wall };
+struct TerrainFace {
+    std::array<MeshVertex,4> vertices;
+    MaterialId image,fallback;
+    TerrainKind kind;
+    int lightX,lightY;
+    bool side;
+    int ownerX, ownerY;
+};
+template<class Submit>
+void EmitSceneTerrain(const SceneFrame &scene,Submit &&submit)
+{
+    const double z=scene.view.roomHeight;
+    for(const auto &c:scene.cells) {
+        const double x=c.x,y=c.y;
+        const Vec2 a{x,y},b{x+1,y},d{x,y+1},e{x+1,y+1};
+        if(!c.floorHole)
+            submit(TerrainFace{{MeshVertex{a,0,0,0},MeshVertex{b,0,1,0},MeshVertex{e,0,1,1},MeshVertex{d,0,0,1}},
+                c.floor,scene.floorFallback,TerrainKind::Floor,c.x,c.y,false,c.x,c.y});
+        if(!scene.town)
+            submit(TerrainFace{{MeshVertex{a,z,0,0},MeshVertex{d,z,0,1},MeshVertex{e,z,1,1},MeshVertex{b,z,1,0}},
+                scene.ceiling,scene.floorFallback,TerrainKind::Ceiling,c.x,c.y,false,c.x,c.y});
+        if(!c.solidWall)continue;
+        // Only exposed boundaries. Neighbors outside the captured rectangle
+        // are omitted: it already includes a one-cell far-clip margin.
+        const auto face=[&](int nx,int ny,Vec2 u0,Vec2 u1,bool side){
+            const auto *neighbor=scene.Cell(nx,ny);
+            if(!neighbor||neighbor->solidWall)return;
+            constexpr double top=12.0/128, bottom=1.0;
+            submit(TerrainFace{{MeshVertex{u0,0,0,bottom},MeshVertex{u1,0,1,bottom},
+                MeshVertex{u1,z,1,top},MeshVertex{u0,z,0,top}},
+                c.walls[side?1:0],scene.wallFallback,TerrainKind::Wall,nx,ny,side,c.x,c.y});
+        };
+        face(c.x-1,c.y,d,a,false);
+        face(c.x+1,c.y,b,e,false);
+        face(c.x,c.y-1,a,b,true);
+        face(c.x,c.y+1,e,d,true);
+    }
+}
+} // namespace devilution::first_person

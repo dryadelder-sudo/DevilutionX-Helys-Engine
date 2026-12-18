@@ -1,0 +1,95 @@
+#version 450
+layout(set=0,binding=0,std430) readonly buffer IndexedData { uint words[]; } data;
+layout(location=0) in vec2 uv;
+layout(location=1) flat in uvec4 meta; // image, fallback or sprite TRN, kind, flags
+layout(location=2) flat in int light;
+layout(location=0) out vec4 outputColor;
+
+uint sampleIndex(uint id,vec2 coord,bool repeatUv) {
+    uint r=data.words[1]+id*3u;
+    uvec2 size=uvec2(data.words[r+1u],data.words[r+2u]);
+    vec2 st=repeatUv?fract(coord):clamp(coord,vec2(0),vec2(1));
+    uvec2 texel=min(uvec2(floor(st*vec2(size))),size-uvec2(1));
+    uint i=texel.y*size.x+texel.x;
+    return (data.words[data.words[r]+i/4u]>>((i%4u)*8u))&255u;
+}
+void emitColor(uint index,uint kind) {
+    if(data.words[3]==3u) {
+        outputColor=vec4(float(index)/255.0,0,0,1);
+        return;
+    }
+    if(data.words[3]==1u) {
+        // Keep native palette identity and fragment depth in the SDL bridge.
+        uint depth=uint(round(clamp(gl_FragCoord.z,0.0,1.0)*65535.0));
+        outputColor=vec4(float(index),float(depth&255u),float(depth>>8u),float(kind))/255.0;
+        return;
+    }
+    uint rgb=data.words[4u+index];
+    // Alpha carries the diagnostic surface class, not translucency. This
+    // offscreen target has blending disabled; index zero is tested first.
+    outputColor=vec4(float(rgb&255u),float((rgb>>8u)&255u),float((rgb>>16u)&255u),float(data.words[3]==2u?255u:kind))/255.0;
+}
+void main() {
+    uint kind=meta.z,flags=meta.w;
+    if((flags&256u)!=0u) {
+        uvec2 size=uvec2(meta.y,meta.z);
+        uvec2 texel=min(uvec2(floor(clamp(uv,vec2(0),vec2(1))*vec2(size))),size-uvec2(1));
+        uint i=texel.y*size.x+texel.x;
+        uint c=(data.words[meta.x+i/2u]>>((i%2u)*16u))&65535u;
+        if(c==0u)discard;
+        emitColor(c&255u,0u);
+        return;
+    }
+    if((flags&512u)!=0u){emitColor(meta.x,0u);return;}
+    if((flags&128u)!=0u) {
+        if(gl_FragCoord.y>=float(light))discard;
+        ivec2 pixel=ivec2(floor(uv));
+        int grain=((pixel.x/2)*13+(pixel.y/2)*7)%11;
+        uint shade=grain==0?2u:grain<4?1u:0u;
+        uint rgba=data.words[meta.x+shade];
+        if(data.words[3]==3u)emitColor(rgba&255u,0u);
+        else outputColor=vec4(float(rgba&255u),float((rgba>>8u)&255u),float((rgba>>16u)&255u),255.0)/255.0;
+        return;
+    }
+    if((flags&32u)!=0u) {
+        if((flags&64u)!=0u&&gl_FragCoord.y>=float(light))discard;
+        uvec2 size=uvec2(meta.y,meta.z);
+        uvec2 texel=min(uvec2(floor(clamp(uv,vec2(0),vec2(1))*vec2(size))),size-uvec2(1));
+        uint rgba=data.words[meta.x+texel.y*size.x+texel.x];
+        if((rgba>>24u)==0u)discard;
+        if(data.words[3]==3u)emitColor(rgba&255u,0u);
+        else outputColor=vec4(float(rgba&255u),float((rgba>>8u)&255u),float((rgba>>16u)&255u),float(rgba>>24u))/255.0;
+        return;
+    }
+    // In a full logical presentation target, world geometry must remain
+    // inside its original viewport, including triangles crossing its bottom.
+    if(data.words[3]>=2u&&gl_FragCoord.y>=float(data.words[2]))discard;
+    if((flags&8192u)!=0u) {
+        uint shade=uint(round(clamp(uv.x,0.0,1.0)*15.0));
+        emitColor(data.words[meta.x+shade],kind);
+        return;
+    }
+    if((flags&8u)!=0u){emitColor(meta.x,0u);return;}
+    bool mesh=(flags&4u)!=0u;
+    vec2 coord=uv;
+    uint index=sampleIndex(meta.x,coord,mesh);
+    bool sprite=(flags&16u)!=0u;
+    if(sprite) {
+        if(index==0u)discard; // native transparency precedes TRN and lighting
+        if(meta.y!=0xffffffffu)
+            index=sampleIndex(meta.y,vec2((float(index)+0.5)/256.0,0.5),false);
+    } else if(index==0u) {
+        if(meta.y==0xffffffffu)discard;
+        index=sampleIndex(meta.y,coord,false); // terrain remains opaque even if fallback is zero
+    }
+    int levels=int(data.words[0]);
+    int l=light;
+    if(!mesh&&!sprite) {
+        float depth=1.0/gl_FragCoord.w;
+        int side=(flags&1u)!=0u?1:0;
+        l=light<0?levels-1:min(light,int(1.0+depth*.8))+side;
+        if((flags&2u)!=0u)++l;
+    }
+    uint shaded=data.words[260u+uint(clamp(l,0,levels-1))*256u+index];
+    emitColor(shaded,kind);
+}

@@ -1,0 +1,28 @@
+THIS IS MODIFIED SOFTWARE.
+
+DevilutionX Helys Engine — Build 1
+Based on DevilutionX (diasurgical and contributors), and Plops / plopsDOTio
+first-person 0.3.2. https://github.com/diasurgical/devilutionX
+https://forge.plops.io/t/diablo-first-person-devilutionx-mod-for-windows
+Original upstream modification and copyright notices are retained.
+
+Helys / dryadelder-sudo modifications: ARM64 Android integration, CPU and
+Vulkan rendering paths, shared world and indexed material contracts, procedural
+geometry and material generation, model catalog handling, world editing,
+ground categories, diagnostics and portable contract tests.
+
+Douglas Pan (douglasopan/diablo-3d), Sustainable Use License 1.0:
+https://github.com/douglasopan/diablo-3d
+Revision 1e0fcf3855a566a32b15391402fc0b4f3652eb60.
+Modified generic tube, rock, union, extrusion, ring, foliage, relief and
+roof algorithms from town_volume.cpp and town_scene.cpp; generic layout
+matching and numeric compatibility metadata from town_prop_stencils.hpp;
+vegetation identity metadata from town_vegetation.cpp; generic input
+composition and material synthesis from town_view.cpp and town_volume.cpp.
+Adapted to the Helys coordinate, ownership and material contracts.
+No upstream model files, source stencil layouts, fixed map placements,
+textures or sprites are supplied in this source overlay.
+
+Free non-commercial distribution only under the Sustainable Use License.
+Third-party components retain their own licenses. No proprietary game data
+or third-party architectural mesh catalog is supplied. Not endorsed by Blizzard.

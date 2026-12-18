@@ -1,0 +1,146 @@
+def previewVersionCode = 1
+def fpFetchContentDir = System.getenv('FP_ANDROID_FETCHCONTENT_DIR')
+def fpOfflineSources = System.getenv('FP_ANDROID_OFFLINE_SOURCES')
+def legalAssetsDir = layout.buildDirectory.dir('generated/legal-assets')
+def copyEngineNotices = tasks.register('copyEngineNotices', Sync) {
+    into legalAssetsDir.map { it.dir('engine-notices') }
+    from('../../LICENSE.md', '../../MODIFICATION-NOTICE.txt', '../../REDISTRIBUTION.md')
+    from('../../THIRD-PARTY-NOTICES') {
+        into 'third-party'
+        eachFile { f -> f.path = f.path.replace('third-party/_deps/', 'third-party/deps/') }
+        includeEmptyDirs = false
+    }
+}
+// All AGP asset readers (including lint models) must wait for generated notices.
+tasks.configureEach { t ->
+    if (t.name == 'preBuild' || t.name.toLowerCase(java.util.Locale.ROOT).contains('lint')) {
+        t.dependsOn(copyEngineNotices)
+    }
+}
+def buildAsLibrary = project.hasProperty('BUILD_AS_LIBRARY')
+def buildAsApplication = !buildAsLibrary
+if (buildAsApplication) {
+	apply plugin: 'com.android.application'
+} else {
+	apply plugin: 'com.android.library'
+}
+
+android {
+	ndkVersion '29.0.14206865'
+	compileSdk 35
+	defaultConfig {
+		if (buildAsApplication) {
+			applicationId "org.helys.engine"
+		}
+		minSdkVersion 21
+		targetSdkVersion 35
+		versionCode previewVersionCode
+		versionName "1.0-build1"
+		externalNativeBuild {
+			cmake {
+				arguments "-DANDROID_STL=c++_static", "-DFP_ANDROID_VERSION_CODE=${previewVersionCode}"
+				abiFilters 'arm64-v8a'
+                if (fpFetchContentDir) arguments "-DFETCHCONTENT_BASE_DIR=${fpFetchContentDir}"
+                if (fpOfflineSources == 'ON') arguments "-DFETCHCONTENT_FULLY_DISCONNECTED=ON" 
+			}
+		}
+	}
+	buildTypes {
+		debug {
+			applicationIdSuffix ".dev"
+		}
+		release {
+			minifyEnabled false
+			// Test-only APK: debug key, optimized native Release build.
+			signingConfig signingConfigs.debug
+			proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+		}
+	}
+	// CMake trims its generated main/assets directory. Keep source notices separate.
+	sourceSets.main {
+		assets.srcDir 'src/main/static-assets'
+        assets.srcDir project.files(legalAssetsDir).builtBy(copyEngineNotices)
+	}
+	namespace 'org.diasurgical.devilutionx'
+	buildFeatures {
+		buildConfig true
+	}
+	applicationVariants.all { variant ->
+		tasks["merge${variant.name.capitalize()}Assets"]
+			.dependsOn("externalNativeBuild${variant.name.capitalize()}", copyEngineNotices)
+	}
+	if (!project.hasProperty('EXCLUDE_NATIVE_LIBS')) {
+		sourceSets.main {
+			jniLibs.srcDir 'libs'
+		}
+		externalNativeBuild {
+			cmake {
+				path '../../CMakeLists.txt'
+				version "3.31.0+"
+				buildStagingDirectory System.env.DevilutionX_Android_StagingDirectory
+			}
+		}
+
+	}
+
+	if (buildAsLibrary) {
+		libraryVariants.all { variant ->
+			variant.outputs.each { output ->
+				def outputFile = output.outputFile
+				if (outputFile != null && outputFile.name.endsWith(".aar")) {
+					def fileName = "org.diasurgical.devilutionx.aar"
+					output.outputFile = new File(outputFile.parent, fileName)
+				}
+			}
+		}
+	}
+}
+
+dependencies {
+	implementation fileTree(include: ['*.jar'], dir: 'libs')
+	implementation 'com.android.support.constraint:constraint-layout:2.0.4'
+}
+
+// Exact Android runtime coordinates, artifact hashes, embedded notices and POMs.
+tasks.register('collectAndroidDependencyNotices') {
+    doLast {
+        def out = layout.buildDirectory.dir('reports/android-redistribution').get().asFile
+        delete out
+        out.mkdirs()
+        def cfg = configurations.releaseRuntimeClasspath
+        def records = []
+        cfg.resolvedConfiguration.resolvedArtifacts.sort { it.moduleVersion.id.toString() + it.name }.each { artifact ->
+            def id = artifact.moduleVersion.id.toString()
+            def dir = new File(out, id.replace(':', '/'))
+            dir.mkdirs()
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(artifact.file.bytes).encodeHex().toString()
+            def entries = []
+            if (artifact.file.name.endsWith('.aar') || artifact.file.name.endsWith('.jar')) {
+                new java.util.zip.ZipFile(artifact.file).withCloseable { zip ->
+                    zip.entries().each { e ->
+                        def n = e.name
+                        if (!e.directory && n ==~ /(?i)^(META-INF\/)?(LICENSE|LICENCE|COPYING|NOTICE|COPYRIGHT|DEPENDENCIES|AUTHORS)([._-].*)?$/) {
+                            def target = new File(dir, n.replace('/', '_'))
+                            target.bytes = zip.getInputStream(e).withCloseable { it.bytes }
+                            entries.add(n)
+                        }
+                    }
+                }
+            }
+            records.add([component: id, artifact: artifact.file.name, sha256: sha, embeddedNotices: entries])
+        }
+        def ids = cfg.incoming.resolutionResult.allComponents.collect { it.id }.findAll { it instanceof org.gradle.api.artifacts.component.ModuleComponentIdentifier }
+        def poms = project.dependencies.createArtifactResolutionQuery().forComponents(ids)
+            .withArtifacts(org.gradle.maven.MavenModule, org.gradle.maven.MavenPomArtifact).execute()
+        poms.resolvedComponents.each { comp ->
+            comp.getArtifacts(org.gradle.maven.MavenPomArtifact).each { pom ->
+                if (pom instanceof org.gradle.api.artifacts.result.ResolvedArtifactResult) {
+                    def dir = new File(out, comp.id.displayName.replace(':', '/'))
+                    dir.mkdirs()
+                    java.nio.file.Files.copy(pom.file.toPath(), new File(dir, 'module.pom').toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                }
+            }
+        }
+        new File(out, 'resolved.json').text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(records)) + '\n'
+    }
+}

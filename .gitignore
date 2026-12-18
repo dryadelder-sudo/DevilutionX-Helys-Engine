@@ -1,0 +1,10 @@
+engine/
+__pycache__/
+*.apk
+*.zip
+*.arc
+*.mpq
+*.MPQ
+*.pfx
+*.jks
+*.keystore
