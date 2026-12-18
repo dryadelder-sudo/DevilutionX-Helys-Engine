@@ -6,7 +6,8 @@
 - Improve Vulkan throughput, persistent GPU scene uploads and CPU fallback.
 - Complete editor workflow: precise 2D placement, fine 3D transforms,
   asset categories, ground painting and consistent persistence.
-- Provide an original, independently licensed model catalog and generic importer.
+- Expand the existing clay catalog with independently licensed or original models
+  and improve the generic importer.
 - Verify collision and interaction consistency across 2D/3D views.
 - Expand regression tests and device coverage.
 - Publish independently verified binary builds with complete matching notices

@@ -226,6 +226,7 @@ int main()
         // without using the original game map or any of its positions.
         std::ifstream pack("android-project/app/src/main/static-assets/architecture/local-models.arc",std::ios::binary);
         if(!pack) { pack.clear();pack.open("diablo-first-person/android-project/app/src/main/static-assets/architecture/local-models.arc",std::ios::binary); }
+        assert(pack && "Bundled architecture catalog missing");
         if(pack) {
             std::vector<uint8_t> raw((std::istreambuf_iterator<char>(pack)),{});
             assert(ParseArchitectureCatalog(raw,catalog));
@@ -239,7 +240,7 @@ int main()
                 }
                 triangles+=m.faces.size();buildings+=m.kind==ArchitectureKind::Building;halls+=m.kind==ArchitectureKind::Hall;walls+=m.kind==ArchitectureKind::Wall;
             }
-            assert(buildings+halls+walls==catalog.size()&&triangles<=80000);
+            assert(buildings==10&&halls==1&&walls==2&&catalog.size()==13&&triangles==30300);
             PropVolume line;line.kind=PropPrimitive::Linear;line.center={5,5};PropLinear(line.faces,line.center,true,.9);
             auto replaced=ReplaceLinearArchitecture(catalog,line,materials);
             if(walls) assert(replaced.kind==PropPrimitive::Linear&&replaced.faces.size()>=12&&replaced.sharedMaterials==materials);

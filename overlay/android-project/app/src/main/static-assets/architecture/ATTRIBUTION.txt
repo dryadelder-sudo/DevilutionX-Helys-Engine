@@ -1,0 +1,24 @@
+Tristram (1996) clay 3D model by Brutal Diablo, brutaldiablo.com
+Author's release: https://www.moddb.com/mods/brutal-diablo/addons/tristram-in-3d-clay-models
+https://brutaldiablo.com/tristram-3d
+CC BY-NC 4.0: https://creativecommons.org/licenses/by-nc/4.0/legalcode
+
+Author's grant and source provenance checked 2026-12-18:
+tristram_clay.zip, 25,951,866 bytes
+MD5 89ab2a7826f2304158207ba3afeace79 (matches publisher)
+SHA256 0e864e4fd3cbcefd54d0bd9e361b105343efcc7fc5f98c03dda9df6ad1a3835c
+Original LICENSE.txt retained byte-for-byte; see that file for full terms
+and disclaimer. Author identifies the untextured shapes as their own work
+and permits noncommercial sharing/adaptation with attribution. The textured
+version is not released under that grant.
+
+Modified by Helys: mesh-local geometry extraction, separate building/hall/wall
+modules, recentering, millimetre quantization, indexing and generic material
+assignment. Source scene placements, game textures and interactive panels
+are excluded. local-models.arc (ARC1), 313,586 bytes, 13 meshes, 30,300 triangles
+SHA256 21a4867cf0da10ef3963475f2a750883287f98d19b4941e099d2f73826fcc8e6
+
+Noncommercial only. Diablo and Tristram are copyright Blizzard Entertainment,
+Inc. The author's license does not convey rights owned by others; no Blizzard
+endorsement or separate grant is asserted. Do not distribute any original
+commercial game data. Retain these notices with any authorized reuse.

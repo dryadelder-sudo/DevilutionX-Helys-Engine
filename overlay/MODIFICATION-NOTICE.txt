@@ -24,5 +24,11 @@ No upstream model files, source stencil layouts, fixed map placements,
 textures or sprites are supplied in this source overlay.
 
 Free non-commercial distribution only under the Sustainable Use License.
-Third-party components retain their own licenses. No proprietary game data
-or third-party architectural mesh catalog is supplied. Not endorsed by Blizzard.
+Third-party components retain their own licenses.
+Tristram (1996) clay 3D model by Brutal Diablo, brutaldiablo.com
+https://brutaldiablo.com/tristram-3d — CC BY-NC 4.0.
+Helys adaptation: 13 standalone untextured meshes, mesh-local extraction,
+recentering, quantization and indexing; generic material assignment. See
+the architecture catalog LICENSE.txt and ATTRIBUTION.txt. The author's license
+covers their own work only. No proprietary game data is supplied.
+Not endorsed by Blizzard.

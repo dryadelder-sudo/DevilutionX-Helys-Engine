@@ -16,9 +16,13 @@ official Blizzard product.
   2D/3D adjustment, ground categories and placement export.
 - Developer diagnostics and portable geometry/material contract tests.
 
-Architecture model support is present, but no third-party mesh catalog or
-commercial game assets are shipped. Users must supply their own lawfully
-obtained data; optional model packs must be independently authorized.
+The bundled ARC1 catalog includes 13 untextured standalone meshes (10 buildings,
+1 hall and 2 wall modules) adapted from Brutal Diablo's clay models, under
+[CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). See the
+[catalog attribution and license](overlay/android-project/app/src/main/static-assets/architecture/ATTRIBUTION.txt). No original Blizzard
+textures, game archives or source-scene placements are supplied; users must
+supply their own lawfully obtained game data. The grant covers the author's
+own work only.
 
 [Build instructions](BUILD.md) · [Roadmap](ROADMAP.md) · [License](LICENSE.md)
 · [Attribution](MODIFICATION-NOTICE.txt)

@@ -3,6 +3,7 @@ __pycache__/
 *.apk
 *.zip
 *.arc
+!overlay/android-project/app/src/main/static-assets/architecture/local-models.arc
 *.mpq
 *.MPQ
 *.pfx

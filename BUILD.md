@@ -1,7 +1,8 @@
 # Build #1
 
 This repository publishes source modifications, not a signed APK.
-The public overlay has no bundled game data, model catalog or private signing keys.
+The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
+but no proprietary game data or private signing keys.
 
 ## Prepare
 
@@ -37,10 +38,12 @@ for t in first_person_world_core_test first_person_scene_test first_person_world
 done
 ```
 
-An optional authorized ARC1 catalog may be placed at
-`android-project/app/src/main/static-assets/architecture/local-models.arc`.
-Without it the fallback geometry is available; authored catalog placement
-requires supplied catalog models. No third-party catalog is distributed.
+The supplied ARC1 catalog is installed by prepare.py at
+`android-project/app/src/main/static-assets/architecture/local-models.arc` and
+packaged through the Android static-assets source set. It contains 13 meshes
+and 30,300 triangles; the accompanying attribution and license must remain.
+SHA-256: `21a4867cf0da10ef3963475f2a750883287f98d19b4941e099d2f73826fcc8e6`.
+Fallback geometry remains available when no valid catalog is supplied.
 
 Before binary redistribution, collect and verify notices and matching source,
 including static LGPL library relink materials. See REDISTRIBUTION.md in the prepared tree.
