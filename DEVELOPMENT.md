@@ -240,3 +240,7 @@ Native corner vetoes are bypassed only in the active supported 3D scene.
 Floor material selection is independent of movement policy. Native 2D and
 unsupported levels remain untouched. Host tests establish generic behavior,
 not the reported exact handset doorway or full native compilation.
+
+## 0.8 bounded height-navigation contract (candidate)
+
+`ArchitectureCollisionGrid` retains authored full faces in spatial buckets alongside the existing projected occupancy. Flat faces with positive support elevation no higher than `ArchitectureMaxStepHeight = .30` are considered for foot support within the actor circle. Body clearance uses the support-relative .06..1.1 interval; ceiling faces above the original interval can therefore block a raised actor. Generic non-authored props retain their original base occupancy. No arbitrary solid-face removal, location-specific exceptions, or stacking. Ground height returns to zero after leaving the low support. The same `Fits` query drives ISO centered destinations/edge sweeps and continuous FPS movement; native 2D, water and real actor occupancy are unchanged. The perspective eye is relative to the foot datum and the ISO actor billboard uses that datum. The current implementation is a bounded contact/snap approximation, not gravity, ramp interpolation, general stairs or full capsule physics. Validate render/collision parity and roof/actor clearance on real device. Full validation and source pin are required before the 0.8 release workflow.
