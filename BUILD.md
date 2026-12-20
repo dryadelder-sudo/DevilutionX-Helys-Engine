@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.6 (Build #6 candidate)
+# DevX - Helys Engine 0.6 (Build #6 verified Android CI)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -188,12 +188,12 @@ Android CI passed the same three C++ tests and existing Java export test;
 the world-probe test now covers GLB parsing, invalid inputs, yaw wrap and
 doorway/wall passage. Java/native package compilation, signed ARM64 package verification and independent LGPL relink passed. Windows desktop compilation and physical Android acceptance remain separate pending gates. See PROJECT_STATE.md for the exact build source, run and artifact identities.
 
-## 0.6 surface-authoring candidate
+## 0.6 surface authoring
 
 The same host world-probe test now covers original water/bridge navigation,
 water height and bank geometry, cache invalidation and bounded metadata IO.
 The permanent Android signing identity, application ID and existing saves are
-unchanged. 0.6 Android CI/package/relink and physical testing remain pending.
+unchanged. 0.6 Android CI, package verification and independent LGPL relink passed. Exact source and release SHA-256 sums are recorded in PROJECT_STATE.md. Physical Android testing and Windows build/runtime remain pending.
 
 ## Helys attribution (next versioned build)
 
