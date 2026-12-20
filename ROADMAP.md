@@ -17,10 +17,23 @@
 - [x] Android ARM64 compilation, permanent signing identity, package checks and matching source.
 - [x] Independent LGPL recipient-kit relink.
 - [ ] Device validation of camera alignment, movement, editing, reload and interactions.
-- [ ] Correct residual native static collision and overlapping generated prop ownership in authored/generated views.
-- [ ] Verify runtime catalog selection (device reports 13 models; packaged ARC1 has 14) and separate built-in catalog from external overrides.
+## 0.3 — Build #3 candidate
 
-## 0.3 and later
+- [x] Generated props own and release source collision cells; visible generated
+  meshes contribute the shared FPS/ISO town navigation grid.
+- [x] Transformed authored footprint masks conflicting procedural rocks and
+  vegetation; mixed native fallback art groups are clipped by contributor.
+- [x] Release otherwise invisible native static collision; protect native
+  interactions, unknown specials, bounds and visible fallback blockers.
+- [x] Direct Android built-in catalog loading and byte/count validation; log
+  exact runtime source. Stable catalog IDs, no save or override-file deletion.
+- [x] Host C++ regression tests for footprint overlap, vertical separation,
+  model occupancy, foliage and stale catalog bytes.
+- [ ] Android ARM64 compilation/signing, package checks and independent relink.
+- [ ] Device acceptance: catalog 14, collisions, prop restoration, ISO/FPS,
+  editor transforms, persistence and update install.
+  
+## Later
 
 - Improve roof/wall occlusion, elevated-surface picking and actor presentation.
 - Refine collision/protected cell handling and editor snap behavior.

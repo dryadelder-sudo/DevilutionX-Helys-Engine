@@ -229,6 +229,9 @@ int main()
         assert(pack && "Bundled architecture catalog missing");
         if(pack) {
             std::vector<uint8_t> raw((std::istreambuf_iterator<char>(pack)),{});
+            assert(IsBuiltinArchitectureCatalog(raw));
+            auto altered=raw;altered.back()^=1;assert(!IsBuiltinArchitectureCatalog(altered));
+            altered=raw;altered.resize(altered.size()-1);assert(!IsBuiltinArchitectureCatalog(altered));
             assert(ParseArchitectureCatalog(raw,catalog));
             unsigned buildings=0,halls=0,walls=0;size_t triangles=0;
             for(size_t i=0;i<catalog.size();++i) {

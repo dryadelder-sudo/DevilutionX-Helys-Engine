@@ -6,7 +6,9 @@ Last reviewed: 2026-12-20.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
-- Current candidate: **0.2 / public Build #2 / Android versionCode 2**.
+- Current candidate: **0.3 / public Build #3 / Android versionCode 3**.
+  This source commit is the candidate input; the maintainer CI pin and run are
+  recorded in the next handoff.
 - Previous verified Android build: 0.1 / Build #1 / versionCode 1,
   [pinned source](../../tree/build-1)
   `7443054e826a749215983b3ccfc94641b211d40a`.
@@ -34,7 +36,7 @@ Last reviewed: 2026-12-20.
 - Android exports separated into public/debug folders. Save/config location
   and package identity unchanged.
 
-## Verification and release gates
+## Latest verified predecessor (0.2) and device evidence
 
 | Gate | Current evidence |
 | --- | --- |
@@ -56,7 +58,7 @@ public release is not authorized by these checks alone. Device operation in
 0.2 is confirmed by diagnostics; in-place upgrade without uninstall and full
 runtime acceptance are not yet confirmed.
 
-## Current device findings and next action
+## 0.2 device findings addressed by the 0.3 candidate
 
 - The uploaded 0.2 report records `PROP GENERATORS rock=502`;
   `PROP IDENTITY rock=501`; `clay_rocks_imported_peak=0`. These counts are
@@ -77,19 +79,24 @@ runtime acceptance are not yet confirmed.
   so stale external asset precedence is a plausible explanation; the report
   does not record the actual winning path. Verify the selected bytes and
   source on load. Do not delete user saves or authored placements.
-- Planned correction: unify scene ownership and static collision replacement
-  for generated/authoring modes, with explicit visible owner and shared
-  occupancy for FPS and ISO. Suppress conflicting procedural props inside
-  occupied architecture footprints rather than concealing a second owner.
-  Keep native reference/fallback and protected gameplay checks. Make the
-  packaged catalog version authoritative for the built-in catalog and give
-  custom imports an explicit separate route. Add per-source and collision
-  diagnostics and test in-place upgrades.
-- Next acceptance: verify the well in the live catalog, collision against
-  placed/moved/deleted models, removal of stale source collisions and props,
-  ISO tile movement versus FPS free movement, view/editor alignment,
-  save/reload, export, and GPU/CPU fallback. Continue only after a scoped
-  correction and device retest. See [ROADMAP.md](ROADMAP.md).
+- 0.3 implementation: all generated source cells are tracked, scene footprint
+  arbitration suppresses overlapping generated props and clips native fallback
+  contributors; model surfaces produce the shared FPS/ISO tile occupancy.
+  Native 2D reference remains native. Protected interaction cells and remaining
+  visible native fallback blockers remain native. Android reads ARC1 directly
+  from the APK and validates the expected 14-model catalog. No private changes
+  or save-format changes.
+- Host C++ contract tests 3/3 passed for 0.3; regression coverage includes
+  intersecting/disjoint/vertically separated models, open interior versus wall
+  occupancy, foliage and stale catalog bytes. Java export identity test will
+  run in release CI (JDK unavailable in the local test workspace).
+- Next action: pin this 0.3 source and run Android CI, package/sign/relink gates
+  using the permanent release key, then verify 0.3 on the handset. Confirm the
+  well in the live catalog, no residual static ghost collision, removal and
+  restoration of overlapping generated props when architecture changes,
+  ISO tile movement versus FPS free movement, legacy native 2D, editor
+  projection and collision overlay, save/reload, export, and in-place update.
+  No 0.3 device or Android build success claimed yet.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:

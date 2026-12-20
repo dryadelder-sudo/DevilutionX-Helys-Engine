@@ -24,6 +24,7 @@
 #ifdef __ANDROID__
 #include <jni.h>
 #include <android/native_window_jni.h>
+#include <android/asset_manager_jni.h>
 #ifdef USE_SDL3
 #include <SDL3/SDL_system.h>
 #else
@@ -507,7 +508,11 @@ struct StaticProp {
     double elevation;
     PropVolume procedural {};
     uint64_t architectureOwner=0;
-    std::vector<size_t> architectureOwnerCells{}; // only owned automatic architecture
+    std::vector<size_t> sourceCells{}; // all successfully replaced runtime source cells
+    bool suppressed=false; // computed from current transformed scene ownership
+    int nativeGroup=0,nativeX=0,nativeY=0;
+    std::vector<uint8_t> nativeUpper{}; // native fallback contributors (parallel to sourceCells)
+    std::vector<size_t> nativeActive{}; // current visible subset
 };
 std::vector<StaticProp> TerrainProps;
 ArchitectureCatalog ActiveArchitectureCatalog;
@@ -515,6 +520,7 @@ std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
 std::vector<ArchitectureEdit> ArchitectureEdits;
 std::vector<PropVolume> ArchitectureEditedMeshes;
 ArchitectureCollisionGrid ArchitectureNavigation;
+uint64_t ArchitectureNavigationRevision=0;
 std::vector<ArchitectureDeletion> ArchitectureDeletedOrigins;
 std::vector<uint8_t> ArchitectureDeletedCells;
 bool ArchitectureDeletionsLoaded=false,ArchitectureDeletionStoreReady=false;
@@ -1542,6 +1548,107 @@ uint8_t OpaquePropZero()
     return uint8_t(best);
 }
 
+// Android's packaged catalog deliberately bypasses override paths and MPQ
+// search. Do not remove any user files or replace authored scene records.
+bool ReadBuiltinArchitecture(std::vector<uint8_t> &data)
+{
+#ifdef __ANDROID__
+    auto *env=DirectEnv();
+    if(!env)return false;
+    auto activity=DirectActivity();
+    if(!activity)return false;
+    const auto cls=env->GetObjectClass(activity);
+    const auto method=cls?env->GetMethodID(cls,"getAssets","()Landroid/content/res/AssetManager;"):nullptr;
+    jobject javaManager=method?env->CallObjectMethod(activity,method):nullptr;
+    if(env->ExceptionCheck()){env->ExceptionClear();javaManager=nullptr;}
+    bool ok=false;
+    if(javaManager) {
+        auto *manager=AAssetManager_fromJava(env,javaManager);
+        auto *asset=manager?AAssetManager_open(manager,"architecture/local-models.arc",AASSET_MODE_STREAMING):nullptr;
+        if(asset) {
+            const auto length=AAsset_getLength(asset);
+            if(length>0&&size_t(length)==BuiltinArchitectureBytes) {
+                data.resize(size_t(length));size_t read=0;
+                while(read<data.size()) {
+                    const int n=AAsset_read(asset,data.data()+read,data.size()-read);
+                    if(n<=0)break;
+                    read+=size_t(n);
+                }
+                ok=read==data.size();
+            }
+            AAsset_close(asset);
+        }
+        env->DeleteLocalRef(javaManager);
+    }
+    if(cls)env->DeleteLocalRef(cls);
+    env->DeleteLocalRef(activity);
+    return ok;
+#else
+    size_t bytes=0;
+    auto file=OpenAsset("architecture\\local-models.arc",bytes);
+    if(!file.ok()||bytes!=BuiltinArchitectureBytes)return false;
+    data.resize(bytes);
+    return file.read(data.data(),data.size());
+#endif
+}
+// Keep visual masking and collision arbitration on the same protected cells.
+// Vegetation specials consumed by an accepted generated tree are not unknown
+// interactive specials; all other original special/actor/trigger rules remain.
+bool ArchitectureProtectedCell(Point position)
+{
+    if(!InDungeonBounds(position)||dPiece[position.x][position.y]==0)return true;
+    const auto idx=size_t(position.x)*MAXDUNY+position.y;
+    if((dSpecial[position.x][position.y]!=0&&TownVegetationSpecialClaimed[idx]!=uint8_t(dSpecial[position.x][position.y]))||
+        dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return true;
+    for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return true;
+    for(const auto &t:Towners)if(t.anim&&t.position==position)return true;
+    return false;
+}
+// Recompose only native fallback groups affected by a footprint edit, keeping
+// unrelated contributors in mixed groups. No source pixels are changed.
+void RecomposeNativeProp(StaticProp &prop,const std::vector<size_t> &active)
+{
+    if(prop.nativeActive==active)return;
+    prop.nativeActive=active;
+    prop.suppressed=active.empty();
+    if(prop.suppressed)return;
+    const int grouping=prop.nativeGroup,width=grouping*64,height=256+(grouping-1)*32;
+    SpritePixels art{width,height,std::vector<uint8_t>(size_t(width)*height)};
+    int minX=width,minY=height,maxX=-1,maxY=-1;
+    for(auto idx:active) {
+        const auto it=std::find(prop.sourceCells.begin(),prop.sourceCells.end(),idx);
+        if(it==prop.sourceCells.end())continue;
+        const int x=int(idx/MAXDUNY),y=int(idx%MAXDUNY);
+        const int dx=x-prop.nativeX,dy=y-prop.nativeY;
+        const Texture &texture=GetTexture(dPiece[x][y]);
+        const int ox=(grouping-1+dx-dy)*32,oy=(dx+dy)*16;
+        const bool upper=prop.nativeUpper[size_t(it-prop.sourceCells.begin())]!=0;
+        for(int py=0;py<240;++py)for(int px=0;px<64;++px) {
+            const uint8_t c=py>=224?texture.foliage[(py-224)*64+px]:upper?texture.iso[py*64+px]:0;
+            if(!c)continue;
+            const int xx=ox+px,yy=oy+py;
+            art.pixels[size_t(yy)*width+xx]=c;
+            minX=std::min(minX,xx);minY=std::min(minY,yy);
+            maxX=std::max(maxX,xx);maxY=std::max(maxY,yy);
+        }
+    }
+    if(maxX<0){prop.suppressed=true;return;}
+    SpritePixels cropped{maxX-minX+1,maxY-minY+1,{}};
+    cropped.pixels.resize(size_t(cropped.width)*cropped.height);
+    for(int y=0;y<cropped.height;++y)
+        std::memcpy(cropped.pixels.data()+size_t(y)*cropped.width,art.pixels.data()+size_t(y+minY)*width+minX,cropped.width);
+    const double centerX=(minX+maxX+1)*.5-grouping*32;
+    prop.position={prop.nativeX+grouping*.5+centerX/64,prop.nativeY+grouping*.5-centerX/64};
+    prop.elevation=(grouping*16+225-maxY-1)/32.;
+    prop.art=std::move(cropped);
+}
+int ArchitectureGeneratedCollision(Point position)
+{
+    if(!ArchitectureDeletionScope()||!InDungeonBounds(position)||ArchitectureBlankActive())return -1;
+    const auto state=ArchitectureNavigation.At(position.x,position.y);
+    if(state==ArchitectureCollision::Native||ArchitectureProtectedCell(position))return -1;
+    return int(state);
+}
 void RebuildArchitectureNavigation();
 void BuildTerrainProps()
 {
@@ -1636,20 +1743,28 @@ void BuildTerrainProps()
     [[maybe_unused]] size_t archTriangles=0;
     constexpr size_t ArchitectureTriangleBudget=65000;
     if(town) {
-        size_t bytes=0;
-        auto file=OpenAsset("architecture\\local-models.arc",bytes);
-        if(file.ok()) {
-            archState=2;
-            if(bytes>0 && bytes<=2U*1024U*1024U) {
-                std::vector<uint8_t> data(bytes);
-                if(file.read(data.data(),data.size())&&ParseArchitectureCatalog(data,architectureCatalog)) {
-                    archState=1;
-                    TownVolumePalette palette{};
-                    for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
-                    architectureMaterials=MakeArchitectureMaterials(palette);
-                }
-            }
-        }
+        std::vector<uint8_t> data;
+        const bool read=ReadBuiltinArchitecture(data);
+        archState=read?2:0;
+        if(read&&IsBuiltinArchitectureCatalog(data)&&ParseArchitectureCatalog(data,architectureCatalog)
+            &&architectureCatalog.size()==BuiltinArchitectureModels) {
+            archState=1;
+            TownVolumePalette palette{};
+            for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+            architectureMaterials=MakeArchitectureMaterials(palette);
+        } else architectureCatalog.clear();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        char catalogEvent[160];
+        std::snprintf(catalogEvent,sizeof(catalogEvent),"ARCH BUILTIN source=%s bytes=%zu fingerprint=%016llx expected=%016llx state=%u",
+#ifdef __ANDROID__
+            "apk",
+#else
+            "asset-path",
+#endif
+            data.size(),static_cast<unsigned long long>(ArchitectureCatalogFingerprint(data)),
+            static_cast<unsigned long long>(BuiltinArchitectureFingerprint),archState);
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,catalogEvent);
+#endif
     }
     const auto materializeWall=[&](PropVolume &mesh) {
         if(mesh.kind!=PropPrimitive::Linear||!architectureMaterials)return false;
@@ -1698,7 +1813,7 @@ void BuildTerrainProps()
                     if(volume.kind==PropPrimitive::Native)continue;
                     // Authored recipes explicitly supply their own palette;
                     // only automatically generated scenery takes this new material path.
-                    TerrainProps.push_back({root,{},0,std::move(volume)});
+                    TerrainProps.push_back({root,{},0,std::move(volume),0,m.owned});
                     // Commit ownership only after a complete mesh exists.
                     for(auto idx:m.owned) {
                         claimed[idx]=1;
@@ -1743,7 +1858,7 @@ void BuildTerrainProps()
             if(volume.kind==PropPrimitive::Native){++treesMesh;continue;}
             materialize(volume,group.cells,true);
             ++treesBuilt;++PropGeneratorCandidates;++PropGeneratorCounts[size_t(PropPrimitive::Tree)];
-            TerrainProps.push_back({volume.center,{},0,std::move(volume)});
+            TerrainProps.push_back({volume.center,{},0,std::move(volume),0,group.cells});
             for(auto idx:group.cells) {
                 claimed[idx]=1;
                 claimedCells+=ownership[idx].contributes;
@@ -1810,7 +1925,7 @@ void BuildTerrainProps()
                 ++identityFamilies[size_t(mesh.kind)];
                 ++PropGeneratorCounts[size_t(mesh.kind)];
                 const auto owner=mesh.architectureModel>=0?ArchitectureOwner(prepared.owned):0;
-                TerrainProps.push_back({mesh.center,{},0,std::move(mesh),owner,owner?prepared.owned:std::vector<size_t>{}});
+                TerrainProps.push_back({mesh.center,{},0,std::move(mesh),owner,prepared.owned});
             }
             for(auto idx:component.cells) {
                 claimed[idx]=1;
@@ -1932,45 +2047,28 @@ void BuildTerrainProps()
         ++PropGeneratorCounts[size_t(volume.kind)];
         for(auto idx:component.cells) {claimed[idx]=1;++claimedCells;}
         const auto owner=volume.architectureModel>=0?ArchitectureOwner(component.cells):0;
-        TerrainProps.push_back({root,std::move(crop),elevation,std::move(volume),owner,owner?component.cells:std::vector<size_t>{}});
+        TerrainProps.push_back({root,std::move(crop),elevation,std::move(volume),owner,component.cells});
     }
-    const int grouping = town ? 2 : 1;
-    for (int tx = 0; tx < MAXDUNX; tx += grouping)
-        for (int ty = 0; ty < MAXDUNY; ty += grouping) {
-            const int width = grouping * 64;
-            const int height = 256 + (grouping - 1) * 32;
-            SpritePixels art { width, height, std::vector<uint8_t>(width * height) };
-            int minX = width, minY = height, maxX = -1, maxY = -1;
-            for (int dx = 0; dx < grouping && tx + dx < MAXDUNX; ++dx)
-                for (int dy = 0; dy < grouping && ty + dy < MAXDUNY; ++dy) {
-                    const Point tile { tx + dx, ty + dy };
-                    if (dPiece[tile.x][tile.y] == 0) continue;
-                    const Texture &texture = GetTexture(dPiece[tile.x][tile.y]);
-                    const int ox = (grouping - 1 + dx - dy) * 32;
-                    const int oy = (dx + dy) * 16;
-                    const bool upperClaimed=claimed[cellIndex(tile.x,tile.y)]!=0;
-                    const bool lowObstacle = TileHasAny(tile,TileProperties::Solid) && !TileHasAny(tile, TileProperties::BlockLight | TileProperties::BlockMissile) && StairTiles[tile.x][tile.y] == 0;
-                    for (int y = 0; y < 240; ++y)
-                        for (int x = 0; x < 64; ++x) {
-                            uint8_t color = !upperClaimed && (town || lowObstacle) && y < 224 ? texture.iso[y * 64 + x] : 0;
-                            if (y >= 224) color = texture.foliage[(y - 224) * 64 + x];
-                            if (color == 0) continue;
-                            const int px = ox + x, py = oy + y;
-                            art.pixels[py * width + px] = color;
-                            minX = std::min(minX, px); minY = std::min(minY, py);
-                            maxX = std::max(maxX, px); maxY = std::max(maxY, py);
-                        }
-                }
-            if (maxX < 0) continue;
-            SpritePixels cropped { maxX - minX + 1, maxY - minY + 1, {} };
-            cropped.pixels.resize(cropped.width * cropped.height);
-            for (int y = 0; y < cropped.height; ++y)
-                std::memcpy(cropped.pixels.data() + y * cropped.width, art.pixels.data() + (y + minY) * width + minX, cropped.width);
-            const double centerX = (minX + maxX + 1) * 0.5 - grouping * 32;
-            const double centerY = (grouping * 16 + 225 - maxY - 1) / 32.0;
-            ++PropGeneratorCounts[0];
-            TerrainProps.push_back({{tx+grouping*.5+centerX/64,ty+grouping*.5-centerX/64},std::move(cropped),centerY});
+    const int grouping=town?2:1;
+    for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
+        StaticProp prop{};prop.nativeGroup=grouping;prop.nativeX=tx;prop.nativeY=ty;
+        for(int dx=0;dx<grouping&&tx+dx<MAXDUNX;++dx)for(int dy=0;dy<grouping&&ty+dy<MAXDUNY;++dy) {
+            const Point tile{tx+dx,ty+dy};const int piece=dPiece[tile.x][tile.y];
+            if(!piece)continue;
+            const auto idx=cellIndex(tile.x,tile.y);
+            const auto &texture=GetTexture(piece);
+            const bool lowObstacle=TileHasAny(tile,TileProperties::Solid)&&!TileHasAny(tile,TileProperties::BlockLight|TileProperties::BlockMissile)&&StairTiles[tile.x][tile.y]==0;
+            const bool upper=!claimed[idx]&&(town||lowObstacle)
+                &&std::any_of(texture.iso.begin(),texture.iso.begin()+224*64,[](uint8_t c){return c!=0;});
+            const bool foliage=std::any_of(texture.foliage.begin(),texture.foliage.begin()+16*64,[](uint8_t c){return c!=0;});
+            if(!upper&&!foliage)continue;
+            prop.sourceCells.push_back(idx);prop.nativeUpper.push_back(uint8_t(upper));
         }
+        if(prop.sourceCells.empty())continue;
+        RecomposeNativeProp(prop,prop.sourceCells);
+        if(prop.suppressed)continue;
+        ++PropGeneratorCounts[0];TerrainProps.push_back(std::move(prop));
+    }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     char generatorEvent[200];
     if(deleteOrigins) {
@@ -2070,18 +2168,73 @@ void BuildTerrainProps()
 
 void RebuildArchitectureNavigation()
 {
+    ++ArchitectureNavigationRevision;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
-    if (!ArchitectureDeletionScope() || ArchitectureBlankActive()) return;
-    for (const auto &d:ArchitectureDeletedOrigins)
-        for (size_t cell:d.cells) ArchitectureNavigation.Open(cell);
-    for(const auto &prop:TerrainProps) {
-        if(!prop.architectureOwner)continue;
-        for(size_t cell:prop.architectureOwnerCells)ArchitectureNavigation.Open(cell);
-        if(!ArchitectureOverrideIndex(prop.architectureOwner))ArchitectureNavigation.Add(prop.procedural);
+    // Reset suppression when leaving generated authoring scope. Blank Canvas
+    // remains detached and never mutates the native grid.
+    if(!ArchitectureDeletionScope()||ArchitectureBlankActive()) {
+        for(auto &prop:TerrainProps) {
+            if(prop.nativeGroup)RecomposeNativeProp(prop,prop.sourceCells);
+            else prop.suppressed=false;
+        }
+        return;
+    }
+    std::vector<SceneFootprint> authored;
+    std::vector<uint8_t> occupied(size_t(MAXDUNX)*MAXDUNY),nativeVisible(occupied.size());
+    const auto addAuthored=[&](const PropVolume &mesh) {
+        auto f=MeshFootprint(mesh);
+        if(!f.Valid())return;
+        double x0=f.hull[0].x,x1=x0,y0=f.hull[0].y,y1=y0;
+        for(auto v:f.hull){x0=std::min(x0,v.x);x1=std::max(x1,v.x);y0=std::min(y0,v.y);y1=std::max(y1,v.y);}
+        for(int x=std::max(0,Tile(x0-.22));x<=std::min(int(MAXDUNX)-1,Tile(x1+.22));++x)
+            for(int y=std::max(0,Tile(y0-.22));y<=std::min(int(MAXDUNY)-1,Tile(y1+.22));++y)
+                if(FootprintOwnsTile(f,x,y)&&!ArchitectureProtectedCell({x,y}))occupied[size_t(x)*MAXDUNY+y]=1;
+        authored.push_back(std::move(f));
+    };
+    for(const auto &d:ArchitectureDeletedOrigins)for(auto cell:d.cells)ArchitectureNavigation.Open(cell);
+    for(const auto &prop:TerrainProps)
+        if(prop.architectureOwner&&!ArchitectureOverrideIndex(prop.architectureOwner))addAuthored(prop.procedural);
+    for(size_t i=0;i<ArchitectureEdits.size()&&i<ArchitectureEditedMeshes.size();++i)
+        if(ArchitectureEditVisible(ArchitectureEdits[i],false)&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))addAuthored(ArchitectureEditedMeshes[i]);
+    [[maybe_unused]] unsigned suppressed=0,clipped=0,generated=0;
+    for(auto &prop:TerrainProps) {
+        if(prop.nativeGroup) {
+            std::vector<size_t> visible;
+            for(auto cell:prop.sourceCells)if(!occupied[cell]) {visible.push_back(cell);nativeVisible[cell]=1;}
+            if(visible.size()!=prop.sourceCells.size())++clipped;
+            RecomposeNativeProp(prop,visible);
+            continue;
+        }
+        // Every successful generated model owns its source, even if a new
+        // authored building suppresses it, or an architecture override moves it.
+        for(auto cell:prop.sourceCells)ArchitectureNavigation.Open(cell);
+        prop.suppressed=false;
+        if(!prop.architectureOwner&&prop.procedural.kind!=PropPrimitive::Native) {
+            const auto f=MeshFootprint(prop.procedural);
+            prop.suppressed=std::any_of(authored.begin(),authored.end(),[&](const auto &a){return FootprintsOverlap(a,f);});
+            if(prop.suppressed)++suppressed;
+        }
+        if(prop.suppressed||ArchitectureOverrideIndex(prop.architectureOwner))continue;
+        ArchitectureNavigation.Add(prop.procedural);++generated;
+    }
+    // Clear residual native static solidity only where it has no visible
+    // native fallback owner, or is covered by authored geometry. The query
+    // preserves invalid/void tiles and protected native gameplay checks.
+    for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
+        const size_t idx=size_t(x)*MAXDUNY+y;
+        if((occupied[idx]||(!nativeVisible[idx]&&TileHasAny({x,y},TileProperties::Solid)))
+            &&!ArchitectureProtectedCell({x,y}))ArchitectureNavigation.Open(idx);
     }
     for(size_t i=0;i<ArchitectureEdits.size()&&i<ArchitectureEditedMeshes.size();++i)
         if(ArchitectureEditVisible(ArchitectureEdits[i],false)&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))
             ArchitectureNavigation.Add(ArchitectureEditedMeshes[i]);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    char event[200];
+    std::snprintf(event,sizeof(event),"ARCH SCENE COLLISION open=%zu blocked=%zu native=%zu model=%u authored=%zu hiddenProps=%u clippedNative=%u",
+        ArchitectureNavigation.Count(ArchitectureCollision::Open),ArchitectureNavigation.Count(ArchitectureCollision::Blocked),
+        ArchitectureNavigation.Count(ArchitectureCollision::Native),generated,authored.size(),suppressed,clipped);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,event);
+#endif
 }
 
 bool IsoCaptureNear(Vec2 point,double radius=0)
@@ -2106,6 +2259,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         }
     };
     if(!ArchitectureBlankActive())for (const StaticProp &prop : TerrainProps) {
+        if(prop.suppressed)continue;
         if(prop.procedural.kind!=PropPrimitive::Native) {
             if(editing&&ArchitectureOverrideIndex(prop.architectureOwner))continue;
             drawMesh(prop.procedural);
@@ -3343,14 +3497,10 @@ bool PresentIndexedMenuFrame(const Surface &surface, void (*draw)(void *), void 
 
 int FirstPersonArchitectureCollision(Point position)
 {
-    if(!ArchitectureDeletionScope()||!InDungeonBounds(position)||ArchitectureBlankActive())return -1;
-    const auto state=ArchitectureNavigation.At(position.x,position.y);
-    if(state==ArchitectureCollision::Native)return -1;
-    if(dPiece[position.x][position.y]==0||dSpecial[position.x][position.y]!=0||
-        dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return -1;
-    for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return -1;
-    for(const auto &t:Towners)if(t.anim&&t.position==position)return -1;
-    return int(state);
+    // Native 2D remains the unmodified reference. Both generated views use
+    // the same authored-world occupancy query through native pathfinding.
+    if(!Enabled&&!FirstPersonIsoWorldEnabled())return -1;
+    return ArchitectureGeneratedCollision(position);
 }
 
 bool FirstPersonEnabled()
@@ -4249,6 +4399,7 @@ bool CommitArchitectureEdit(ArchitectureEdit e)
     if(!BuildArchitectureEditMeshes(candidate,meshes)){ArchitectureEditorStatus="Transform/mesh limit";return false;}
     ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
     RebuildArchitectureNavigation();
+    LastScene.reset();InvalidateVulkanDirectScene();
     ArchitectureSelect(e);ArchitectureDirty=true;ArchitectureEditorStatus=e.hidden?"Hidden; SAVE to persist":"Unsaved transform";
     return true;
 }
@@ -4363,11 +4514,11 @@ void DeleteArchitectureInstance(const ArchitectureEdit &e)
             ArchitectureEditorStatus="Delete store unavailable";return;
         }
         const auto it=std::find_if(TerrainProps.begin(),TerrainProps.end(),[&](const auto &p){return p.architectureOwner==e.owner;});
-        if(it==TerrainProps.end()||it->architectureOwnerCells.empty()){
+        if(it==TerrainProps.end()||it->sourceCells.empty()){
             ArchitectureEditorStatus="Origin unavailable; not deleted";return;
         }
         auto deleted=ArchitectureDeletedOrigins;
-        if(!AddArchitectureDeletion(deleted,e.owner,it->architectureOwnerCells,size_t(MAXDUNX)*MAXDUNY)){
+        if(!AddArchitectureDeletion(deleted,e.owner,it->sourceCells,size_t(MAXDUNX)*MAXDUNY)){
             ArchitectureEditorStatus="Origin invalid or deletion limit";return;
         }
         if(!SaveArchitectureDeletions(deleted)){
@@ -4515,6 +4666,7 @@ void ArchitectureEditorButton(int slot)
         if(!BuildArchitectureEditMeshes(candidate,meshes))return;
         ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
     RebuildArchitectureNavigation();
+        LastScene.reset();InvalidateVulkanDirectScene();
         ArchitectureSelectedId=0;ArchitectureSelectedOwner=owner;ArchitectureDirty=true;
         ArchitectureEditorStatus="Automatic model restored";return;
     }
@@ -4556,16 +4708,21 @@ void DrawArchitectureMap(const Surface &out)
     static ArchitectureMapView baseView{};
     static bool baseGround=false,baseCollision=false;
     static int baseFloorPiece=-1,baseLevel=-1;
+    static uint64_t baseNavigationRevision=0;
     const bool rebuild=basePixels.size()!=size_t(w)*h||baseView.width!=w||baseView.height!=h
         ||baseView.center.x!=view.center.x||baseView.center.y!=view.center.y
         ||baseView.pixelsPerTile!=view.pixelsPerTile||baseGround!=ArchitectureMapGround
         ||baseCollision!=ArchitectureMapCollision||baseFloorPiece!=FloorPiece||baseLevel!=currlevel
+        ||(ArchitectureMapCollision&&baseNavigationRevision!=ArchitectureNavigationRevision)
         ||std::memcmp(baseSource.data(),dPiece,sizeof(dPiece))!=0;
     if(rebuild) {
         basePixels.assign(size_t(w)*h,PAL16_GRAY+14);
         std::array<uint8_t,MAXDUNX*MAXDUNY> solid{};
         if(ArchitectureMapCollision)for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y)
-            solid[size_t(x)*MAXDUNY+y]=IsTileSolid({x,y})||dPiece[x][y]==0;
+            {
+                const int collision=ArchitectureGeneratedCollision({x,y});
+                solid[size_t(x)*MAXDUNY+y]=!ArchitectureBlankActive()&&(dPiece[x][y]==0||(collision>=0?collision!=0:TileHasAny({x,y},TileProperties::Solid)));
+            }
         const double scale=view.pixelsPerTile,grid=scale>=8?1.:scale>=2?5.:10.;
         static std::vector<const Texture *> floorCache;
         if(ArchitectureMapGround)floorCache.assign(size_t(MAXDUNX)*MAXDUNY,nullptr);
@@ -4586,7 +4743,7 @@ void DrawArchitectureMap(const Surface &out)
             if(std::abs(std::remainder(p.x,grid))*scale<.55||std::abs(std::remainder(p.y,grid))*scale<.55)c=PAL16_GRAY+8;
             basePixels[size_t(y)*w+x]=c;
         }
-        baseView=view;baseGround=ArchitectureMapGround;baseCollision=ArchitectureMapCollision;
+        baseView=view;baseGround=ArchitectureMapGround;baseCollision=ArchitectureMapCollision;baseNavigationRevision=ArchitectureNavigationRevision;
         baseFloorPiece=FloorPiece;baseLevel=currlevel;
         std::memcpy(baseSource.data(),dPiece,sizeof(dPiece));
     }
@@ -5209,7 +5366,7 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
         }
     }
     if(FirstPersonIsoWorldEnabled()&&ArchitectureEditorOpen&&point.y<WorldHeight()) {
-        const auto v=CurrentIsoAnchor(width,WorldHeight());
+        const auto v=CurrentIsoAnchor(width,std::min(int(GetViewportHeight()),int(GetScreenHeight())));
         ArchitecturePin=ClampArchitecturePoint(IsoGroundFromScreen({double(point.x),double(point.y)},v.screen,v.focal,v.world),MAXDUNX,MAXDUNY);
         ArchitecturePinValid=true;
         ArchitecturePickPoint(ArchitecturePin,.12);
@@ -6139,7 +6296,7 @@ void FirstPersonToggleView()
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     const bool allowIso=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
     if(wasFps&&allowIso){Enabled=false;IsoWorldRequested=true;}
-    else if(IsoWorldRequested){Enabled=false;IsoWorldRequested=false;}
+    else if(IsoWorldRequested&&allowIso){Enabled=false;IsoWorldRequested=false;}
     else {Enabled=!Enabled;IsoWorldRequested=false;}
     ReleaseDirectInput();
     LastScene.reset();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();

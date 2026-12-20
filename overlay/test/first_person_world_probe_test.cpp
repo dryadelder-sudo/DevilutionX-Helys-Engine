@@ -63,6 +63,33 @@ int main()
         grid.Reset(20,20);grid.Add(vertical(7.5,5,0));
         assert(grid.At(5,5)==ArchitectureCollision::Native&&grid.At(7,5)==ArchitectureCollision::Blocked);
         grid.Reset(20,20);grid.Add(vertical(7.5,5,2));assert(grid.At(7,5)==ArchitectureCollision::Native);
+        // An open interior is part of model ownership but not a collision wall.
+        const auto quad=[](double x,double y,double z,double w,double d) {
+            PropVolume mesh;TownVolumeFace f{},g{};
+            f.vertices={MeshVertex{{x,y},z,0,0},MeshVertex{{x+w,y},z,0,0},MeshVertex{{x+w,y+d},z,0,0}};
+            g.vertices={MeshVertex{{x,y},z,0,0},MeshVertex{{x+w,y+d},z,0,0},MeshVertex{{x,y+d},z,0,0}};
+            mesh.faces={f,g};return mesh;
+        };
+        auto building=quad(4,4,0,4,4);
+        auto roof=quad(4,4,3,4,4);
+        building.faces.insert(building.faces.end(),roof.faces.begin(),roof.faces.end());
+        auto wall=vertical(4.5,4,0);
+        building.faces.insert(building.faces.end(),wall.faces.begin(),wall.faces.end());
+        const auto footprint=MeshFootprint(building);
+        assert(footprint.Valid()&&footprint.hull.size()==4);
+        assert(FootprintOwnsTile(footprint,5,5)&&!FootprintOwnsTile(footprint,8,5));
+        assert(FootprintsOverlap(footprint,MeshFootprint(quad(5,5,.3,.5,.5))));
+        assert(!FootprintsOverlap(footprint,MeshFootprint(quad(8.01,5,.3,.5,.5))));
+        assert(!FootprintsOverlap(footprint,MeshFootprint(quad(5,5,4,.5,.5))));
+        grid.Reset(20,20);
+        for(int x=0;x<20;++x)for(int y=0;y<20;++y)
+            if(FootprintOwnsTile(footprint,x,y))grid.Open(size_t(x)*20+y);
+        grid.Add(building);
+        assert(grid.At(4,4)==ArchitectureCollision::Blocked&&grid.At(6,6)==ArchitectureCollision::Open);
+        auto leafy=vertical(9.5,9,0);leafy.faces.front().foliage=true;grid.Add(leafy);
+        assert(grid.At(9,9)==ArchitectureCollision::Native);
+        assert(grid.Count(ArchitectureCollision::Open)>0);
+
     }
 
     {

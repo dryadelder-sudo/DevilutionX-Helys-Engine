@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.2 (Build #2 candidate)
+# DevX - Helys Engine 0.3 (Build #3 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.2`,
-and versionCode is `2`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.3`,
+and versionCode is `3`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Every public release **must reuse the exact same permanent signing key from
 0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
@@ -116,3 +116,35 @@ place the well using CAT PROP; compare FPS and ISO geometry, move/scale/rotate,
 delete, save/reload and verify navigation; test multi-view switching, dungeon
 ceilings, UI panels, CPU fallback, and Android update installation. Exact
 occlusion handling and elevated-surface GPU picking remain follow-up work.
+
+
+## 0.3 generated scene ownership
+
+Android reads the built-in ARC1 catalog directly from the APK AssetManager,
+validates byte count, fingerprint and 14-model count, and logs
+`ARCH BUILTIN` with origin and validation result. It does not delete or
+rewrite legacy external files; the built-in catalog cannot be shadowed by
+generic game asset overrides. Desktop asset lookup also validates the same
+built-in bytes. Existing placements retain the same model IDs.
+
+Generated town navigation releases source cells for all successfully generated
+models, including suppressed/moved instances. Visible mesh surfaces within
+actor height contribute tile occupancy. Transformed authored model envelopes
+suppress intersecting procedural scenery, clip native fallback contributors
+inside the footprint, and release residual native solidity not backed by a
+visible native fallback. Native fallback collision remains where native art is
+still visible; protected objects, unknown specials, actors, trigger/stair
+cells and void/bounds retain native authority. Legacy 2D reference remains
+native. FPS and ISO share the generated occupancy grid; the FPS camera still
+moves continuously, but its collision sampling is tile-based, not precise
+continuous mesh physics. Rebuild ownership when the model editor changes,
+including movement, deletion, rotation, scaling and map preview refresh.
+Blank Canvas is detached and bounds-only. Inspect `ARCH SCENE COLLISION`
+counts and validate restoration when an overlapping building is moved away.
+
+Host regression tests cover footprint intersection, open interior versus
+wall occupancy, foliage, vertical separation and stale catalog bytes. CI
+and handset validation remain separate. Test 0.3 updating 0.2 without
+uninstall, 14 catalog entries/well, residual collision, overlapping rocks
+and trees, native 2D fallback, FPS/ISO movement, editor transforms and
+persistence.

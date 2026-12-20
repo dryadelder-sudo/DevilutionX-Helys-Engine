@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.2 · Build #2 candidate · source-available engine extension**
+**DevX - Helys Engine 0.3 · Build #3 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -14,7 +14,7 @@ official Blizzard product.
 - Bounded procedural geometry, indexed material generation and native input sampling.
 - Model catalog and live world editor: placement, rotation, scaling, deletion,
   2D/3D adjustment, quarter-tile and per-axis scale steps, ground categories and placement export.
-- Model-derived town navigation collision shared by FPS and ISO 3D.
+- Model-derived town navigation shared by FPS and ISO 3D: source-cell release for generated props, transformed architecture footprint arbitration, reversible prop suppression and native fallback clipping. The built-in catalog is read directly from the Android APK.
 - Developer diagnostics and portable geometry/material contract tests.
 
 The bundled ARC1 catalog includes 14 untextured standalone meshes (10 buildings,
@@ -45,3 +45,5 @@ Independent LGPL recipient-kit rebuild/relink verification passed.
 The public release line is the primary development target. Personal experiments
 remain separate. Version 0.2 uses separate Android export folders; see [Build instructions](BUILD.md).
 The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-surface navigation occupancy. Android ARM64 compilation, signing, package checks and independent LGPL relink passed. Initial device diagnostics confirm both 3D routes run; collision/prop ownership and live catalog consistency still require correction and device retesting. Roof/occlusion handling and exact picking parity are not claimed.
+
+0.3 candidate: generated-scene ownership and collision corrections, direct packaged catalog validation, and editor collision-map refresh. Host C++ contract tests passed; Android CI and device acceptance are pending.

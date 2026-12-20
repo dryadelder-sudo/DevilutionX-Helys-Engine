@@ -20,6 +20,23 @@ struct ArchitectureModel {
 using ArchitectureCatalog=std::vector<ArchitectureModel>;
 using ArchitectureMaterials=PropSharedMaterials;
 
+// The built-in catalog is a versioned release asset, not a moddable game
+// archive override. Fingerprint rejects stale or altered bytes at runtime;
+// the build pipeline verifies the cryptographic SHA-256 separately.
+inline constexpr size_t BuiltinArchitectureBytes=320954,BuiltinArchitectureModels=14;
+inline constexpr uint64_t BuiltinArchitectureFingerprint=0xc1a08263ac0e32fdULL;
+inline uint64_t ArchitectureCatalogFingerprint(const std::vector<uint8_t> &data)
+{
+    uint64_t hash=14695981039346656037ULL;
+    for(auto v:data){hash^=v;hash*=1099511628211ULL;}
+    return hash;
+}
+inline bool IsBuiltinArchitectureCatalog(const std::vector<uint8_t> &data)
+{
+    return data.size()==BuiltinArchitectureBytes&&ArchitectureCatalogFingerprint(data)==BuiltinArchitectureFingerprint;
+}
+
+
 inline bool ParseArchitectureCatalog(const std::vector<uint8_t> &data, ArchitectureCatalog &out)
 {
     out.clear();

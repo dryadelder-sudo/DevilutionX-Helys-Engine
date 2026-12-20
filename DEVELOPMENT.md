@@ -28,7 +28,7 @@ rules, [PROJECT_STATE.md](PROJECT_STATE.md) for the current handoff and
 | Scene, world and rendering | `overlay/Source/engine/render/first_person.cpp`, `first_person_scene_world.hpp`, `first_person_world.hpp`; one scene/geometry/material representation; Vulkan direct with CPU/native reference/fallback. |
 | Isometric projection | `first_person_iso_projection.hpp`, `first_person_world_probe.hpp`, `shaders/fp_world.vert`; shared orthographic projection and inverse ground picking; native tile-based navigation in ISO 3D, free continuous movement in FPS. |
 | Architecture | `first_person_architecture_catalog.hpp`, `first_person_architecture.hpp`, `first_person_architecture_editor.hpp`; stable independent catalog IDs, common placement/scale/rotation and persistent authoring state. |
-| Collision | `first_person_architecture_collision.hpp`; transform model faces and rasterize navigation occupancy within actor height; protect NPCs, interactions, stairs and special cells; detached Blank Canvas editor is bounds-only, not a mutation of native gameplay collision. |
+| Collision | `first_person_architecture_collision.hpp`; transform model faces and rasterize navigation occupancy within actor height; use shared generated source ownership and convex footprint overlap to suppress conflicting procedural scenery and clip mixed native fallback contributors; preserve visible fallback and protected native cells. Detached Blank Canvas remains bounds-only. |
 | Architecture packing | `overlay/tools/architecture/pack_local_architecture.py`; verify standalone asset provenance, catalog metadata, dimensions, stable IDs, attribution and output hashes. |
 | Android exports | `ExportIdentity.java` and `tests/ExportIdentityTest.java`; separate public/debug paths, preserve package ID and saves. |
 
@@ -142,3 +142,5 @@ a workaround for an unexpected signature mismatch.
   Public docs describe present implementation and agreed future work;
   do not bring in past private experiments.
 
+
+Release catalog validation: the Android built-in ARC1 is loaded directly from the packaged asset manager (not generic asset search), checked against the expected byte length/fingerprint/model count, and reported by ARCH BUILTIN. The CI package check still validates the cryptographic catalog SHA-256. Custom import routing remains future work; do not silently substitute an old override.

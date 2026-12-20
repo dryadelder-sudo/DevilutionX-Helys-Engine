@@ -4,6 +4,77 @@
 
 namespace devilution::first_person {
 
+// A transformed model's convex horizontal envelope. Used for ownership
+// arbitration (including the open interior of a building), not wall collision.
+// The latter still rasterizes actual faces within the actor height interval.
+struct SceneFootprint {
+    std::vector<Vec2> hull;
+    double minZ=0,maxZ=0;
+    bool Valid() const { return hull.size()>=3; }
+};
+inline double FootprintCross(Vec2 a,Vec2 b,Vec2 c)
+{
+    return (b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);
+}
+inline SceneFootprint MeshFootprint(const PropVolume &mesh)
+{
+    SceneFootprint f;
+    std::vector<Vec2> points;
+    f.minZ=std::numeric_limits<double>::infinity();f.maxZ=-f.minZ;
+    for(const auto &face:mesh.faces)for(const auto &v:face.vertices) {
+        points.push_back(v.position);
+        f.minZ=std::min(f.minZ,v.height);f.maxZ=std::max(f.maxZ,v.height);
+    }
+    std::sort(points.begin(),points.end(),[](Vec2 a,Vec2 b){return a.x<b.x||(a.x==b.x&&a.y<b.y);});
+    points.erase(std::unique(points.begin(),points.end(),[](Vec2 a,Vec2 b){return a.x==b.x&&a.y==b.y;}),points.end());
+    if(points.size()<3)return f;
+    for(auto p:points) {
+        while(f.hull.size()>=2&&FootprintCross(f.hull[f.hull.size()-2],f.hull.back(),p)<=1e-10)f.hull.pop_back();
+        f.hull.push_back(p);
+    }
+    const size_t lower=f.hull.size();
+    for(size_t i=points.size()-1;i>0;--i) {
+        const auto p=points[i-1];
+        while(f.hull.size()>lower&&FootprintCross(f.hull[f.hull.size()-2],f.hull.back(),p)<=1e-10)f.hull.pop_back();
+        f.hull.push_back(p);
+    }
+    f.hull.pop_back();
+    return f;
+}
+inline bool FootprintsOverlap(const SceneFootprint &a,const SceneFootprint &b)
+{
+    if(!a.Valid()||!b.Valid()||a.maxZ<b.minZ||b.maxZ<a.minZ)return false;
+    const auto bounds=[](const auto &hull) {
+        std::array<double,4> box{hull[0].x,hull[0].y,hull[0].x,hull[0].y};
+        for(auto p:hull){box[0]=std::min(box[0],p.x);box[1]=std::min(box[1],p.y);box[2]=std::max(box[2],p.x);box[3]=std::max(box[3],p.y);}
+        return box;
+    };
+    const auto x=bounds(a.hull),y=bounds(b.hull);
+    if(x[2]<=y[0]||y[2]<=x[0]||x[3]<=y[1]||y[3]<=x[1])return false;
+    const auto separated=[](const auto &one,const auto &other) {
+        for(size_t i=0;i<one.size();++i) {
+            const auto v=one[i],w=one[(i+1)%one.size()];
+            const Vec2 axis{w.y-v.y,v.x-w.x};
+            double lo=std::numeric_limits<double>::infinity(),hi=-lo;
+            double lo2=lo,hi2=hi;
+            for(auto p:one){const double x=p.x*axis.x+p.y*axis.y;lo=std::min(lo,x);hi=std::max(hi,x);}
+            for(auto p:other){const double x=p.x*axis.x+p.y*axis.y;lo2=std::min(lo2,x);hi2=std::max(hi2,x);}
+            if(hi<=lo2+1e-9||hi2<=lo+1e-9)return true;
+        }
+        return false;
+    };
+    return !separated(a.hull,b.hull)&&!separated(b.hull,a.hull);
+}
+inline bool FootprintOwnsTile(const SceneFootprint &f,int x,int y)
+{
+    // Actor-centered tile occupancy; avoid removing adjacent scenery merely
+    // because the bounding box of a rotated model grazes an outer tile.
+    constexpr double r=.22;
+    const double cx=x+.5,cy=y+.5;
+    const SceneFootprint tile{{{cx-r,cy-r},{cx+r,cy-r},{cx+r,cy+r},{cx-r,cy+r}},.06,1.1};
+    return FootprintsOverlap(f,tile);
+}
+
 // Runtime navigation remains tile-based. Rasterize the transformed model's
 // actor-height surface into the shared navigation grid, not its source tile map.
 // A short radius at each tile center accounts for the native actor footprint.
@@ -23,9 +94,11 @@ public:
             return ArchitectureCollision::Native;
         return data_[size_t(x) * height_ + y];
     }
+    size_t Count(ArchitectureCollision state) const { return size_t(std::count(data_.begin(),data_.end(),state)); }
     void Add(const PropVolume &mesh) {
         constexpr double radius = .22, bottom = .06, top = 1.1;
         for (const auto &face : mesh.faces) {
+            if(face.foliage)continue; // canopy is not a ground-level solid
             // Clip the transformed face to the actor's vertical body interval.
             std::vector<TownVolumePoint> polygon;
             polygon.reserve(5);
