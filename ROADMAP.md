@@ -157,6 +157,14 @@
 
 ## 0.9 — 3D actor / sprite presentation (first priority)
 
+### Resumable implementation plan (0.9 A–E)
+
+- A: portable presentation contract: actor identity/state stays native, renderer selects validated custom animated mesh > generated volumetric sprite > legacy billboard. Use generic test fixtures; no game-specific asset creation or distribution.
+- B: generic indexed-image relief mesh helper with bounded grid, alpha-aware silhouette, stable foot anchor and finite UV/position; wrap-safe eight-direction neighbor selection. Cache only bounded geometry by silhouette/frame identity; preserve native animation timing. Test absent/invalid/empty assets, wrap, alpha, grid budget and stable anchors.
+- C: integrate in shared SceneFrame for NPC/enemy presentation only, with depth and transparent texels correctly handled in Vulkan and CPU fallback. Start with a conservative relief approximation; correspondence warp and smooth two-frame blend are a later gated refinement, not assumed complete. Fixed-point legacy ISO 2D and native actor collision untouched. An explicit development toggle must permit direct billboard comparison. No duplicated scene construction.
+- D: define optional user-owned actor pack mapping (stable actor type, animation state, direction, frame or validated animated GLB, scale/ground anchor, provenance); actual skeletal GLB decoder, animation and replacement import are separate work after the sprite path and no unimplemented custom mesh is advertised as usable. Missing/invalid replacements fall back safely. Never distribute extracted game content.
+- E: portable tests, source notice, Java contract, visual/depth/occlusion/animation and performance QA, Android version bump and signature/relink gates. 0.8 remains the published release until verified; no polling CI. Record each checkpoint and a specific continuation in PROJECT_STATE.md; keep recoverable exact source and documentation backups.
+
 - [ ] Build a shared 3D actor presentation for NPCs and enemies first: world-space sprite rendering, depth/occlusion, ground height, facing and existing animation states in both FPS and ISO 3D. Preserve native gameplay, actor occupancy and legacy ISO 2D.
 - [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not generate or distribute copies of proprietary textures or characters. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
 - [ ] Validate idle, walk, attack, hit and death states, scale, directional changes, depth against walls and terrain, missing-asset fallback and performance on Android. Extend to player/equipment presentation after NPC/enemy baseline is stable.
