@@ -2,7 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
-## 0.9.1 — internal actor relief QA candidate pushed
+## 0.9.1 signed internal APK — relink pending
+
+- CI run [50662475970](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50662475970), build job 156328131856 succeeded; relink job 156331167323 in progress at explicit check. No further polling. Source pin `7bec25fbf4602af0ee0b05330d709a9cde167104`; CI commit `eaade6af2338c305b412dc31fe4ad60283187894`.
+- APK artifact 17381031704; redistribution artifact 17380344164. Both artifact ZIP hashes, APK/source/kit checksum list, exact prepared source digest (1603 files), kit source commit/source SHA, APK ZIP integrity/ABI/catalog/notices and embedded permanent signing certificate matched. CI verified signature and Android package/version. APK SHA-256 `011f5386de0d7888936489ccfe58fbade49bf135edfbc3105dc99f02aa2b5b77`; source ZIP `d7921ee8f69ee73746d3ca90f95b14f0622660a11c3ac8e431e68aebd0bf2551`; kit `c3bad2fdba893b9971bc8f01d5314d6259379a5f2b8981e65cbb0384162e3d2b`.
+- Exact APK, source, redistribution kit, checksum list and certificate backed up to restricted Drive. APK saved in maintainer Library and offered privately for device testing. Test DEV OFF/ON/DEEP/GRID in both 3D views, export report and read ACTOR_RELIEF counters. Grid visibility and handset acceptance still pending. No public promotion; 0.8 remains published. Actual directional warp and custom animated GLB actor packs pending.
+
+## 0.9.1 — prior staging record
 
 - Exact source pin `7bec25fbf4602af0ee0b05330d709a9cde167104`, staged restricted CI pin `eaade6af2338c305b412dc31fe4ad60283187894`; 1603 prepared files, canonical tree SHA-256 `fb6b3b994fa1c5add37f47d8934b392ba9ff1975edd609acde94f0070ab2bad3`. Ten files changed versus the exact 0.9 source; all ten uploaded blob hashes verified. Android versionName 0.9.1/versionCode 10, same package/signing identity. Reserve higher versionCode for subsequent candidates (0.10 will not reuse 10).
 - DEV relief button cycles OFF (default), ON (normal), DEEP (3x shallow thickness, at most 0.45 world tiles), GRID (same depth plus visible UV triangle-grid/palette witness in Vulkan direct). GRID is an alpha-masked UV witness, not a polygon edge overlay outside the silhouette; indexed bridge/probe and CPU retain native colors. No gameplay, occupancy or collision change.
