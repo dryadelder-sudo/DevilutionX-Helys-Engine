@@ -13,11 +13,12 @@
 #include <vector>
 
 #include "first_person_visual_hull.hpp"
+#include "../../../3rdParty/PicoSHA2/picosha2.h"
 
 namespace devilution::first_person {
 
 // Recipe v1 uses a fixed-point unit cube, independent of the output profile.
-// Only the independently authored abstract fixture is supported by this schema.
+// AW1 remains the original calibration seed; AW2 binds to a validated input hash.
 inline constexpr int WorkshopUnit = 65536;
 inline constexpr size_t WorkshopMaxStrokes = 512;
 inline constexpr size_t WorkshopMaxRecipeBytes = 65536;
@@ -42,12 +43,77 @@ using WorkshopRecipe = std::vector<WorkshopStroke>;
 
 inline bool WorkshopResolutionValid(int n) { return n == 32 || n == 64 || n == 128; }
 
+inline constexpr int WorkshopMaskSide=32;
+inline constexpr size_t WorkshopMaskBytes=8*WorkshopMaskSide*WorkshopMaskSide;
+inline constexpr size_t WorkshopInputMaxBytes=16384;
+struct WorkshopSeed {
+    std::string id="abstract-calibration-v1";
+    std::vector<uint8_t> masks;
+    bool Valid() const {
+        if(masks.empty())return id=="abstract-calibration-v1";
+        if(masks.size()!=WorkshopMaskBytes||id!=picosha2::hash256_hex_string(masks))return false;
+        for(int d=0;d<8;++d) {
+            const auto begin=masks.begin()+d*WorkshopMaskSide*WorkshopMaskSide;
+            const auto end=begin+WorkshopMaskSide*WorkshopMaskSide;
+            if(std::none_of(begin,end,[](uint8_t v){return v==1;})||
+                std::any_of(begin,end,[](uint8_t v){return v>1;}))return false;
+        }
+        return true;
+    }
+};
+inline int WorkshopMaskColumn(int x,int y,int n,int d)
+{
+    constexpr int dx[8]={1,1,0,-1,-1,-1,0,1},dy[8]={0,1,1,1,0,-1,-1,-1};
+    const int dot=(2*x+1-n)*dx[d]+(2*y+1-n)*dy[d];
+    const int extent=n*(std::abs(dx[d])+std::abs(dy[d]));
+    return std::clamp((dot+extent)*WorkshopMaskSide/(2*extent),0,WorkshopMaskSide-1);
+}
+inline std::optional<WorkshopSeed> DecodeWorkshopInput(std::string_view input)
+{
+    if(input.size()>WorkshopInputMaxBytes||input.substr(0,9)!="AWINPUT1\n")return std::nullopt;
+    input.remove_prefix(9);
+    WorkshopSeed seed;
+    seed.masks.reserve(WorkshopMaskBytes);
+    for(char c:input){
+        if(c=='\n'||c=='\r'||c==' '||c=='\t')continue;
+        if((c!='0'&&c!='1')||seed.masks.size()==WorkshopMaskBytes)return std::nullopt;
+        seed.masks.push_back(uint8_t(c-'0'));
+    }
+    seed.id=picosha2::hash256_hex_string(seed.masks);
+    if(!seed.Valid())return std::nullopt;
+    return seed;
+}
+// Original geometric capsule-like fixture, generated from independent lattice.
+inline WorkshopSeed WorkshopTestSeed()
+{
+    WorkshopSeed seed;seed.masks.resize(WorkshopMaskBytes);
+    constexpr int n=WorkshopMaskSide;
+    for(int z=0;z<n;++z)for(int y=0;y<n;++y)for(int x=0;x<n;++x){
+        const int a=2*x+1-n,b=2*y+1-n,c=2*z+1-n;
+        if(a*a+b*b+std::max(0,std::abs(c)-12)*std::max(0,std::abs(c)-12)>15*15)continue;
+        for(int d=0;d<8;++d)seed.masks[(d*n+z)*n+WorkshopMaskColumn(x,y,n,d)]=1;
+    }
+    seed.id=picosha2::hash256_hex_string(seed.masks);return seed;
+}
+
+
 class WorkshopVolume {
 public:
-    explicit WorkshopVolume(int resolution = 64)
-        : n_(WorkshopResolutionValid(resolution) ? resolution : 0)
+    explicit WorkshopVolume(int resolution = 64,const WorkshopSeed &seed={})
+        : n_(WorkshopResolutionValid(resolution) && seed.Valid() ? resolution : 0)
         , field_(size_t(n_) * n_ * n_)
     {
+        if(!seed.masks.empty()){
+            for(int z=0;z<n_;++z)for(int y=0;y<n_;++y)for(int x=0;x<n_;++x){
+                const int row=(2*z+1)*WorkshopMaskSide/(2*n_);
+                bool keep=true;
+                for(int d=0;d<8;++d)if(!seed.masks[(d*WorkshopMaskSide+row)*WorkshopMaskSide+WorkshopMaskColumn(x,y,n_,d)]){
+                    keep=false;break;
+                }
+                if(keep)field_[Index(x,y,z)]=255;
+            }
+            return;
+        }
         // Integer equivalent of the original asymmetric calibration design.
         // No imported artwork and no platform trigonometry in the seed.
         const auto between = [this](int v, int lo, int hi) {
@@ -112,10 +178,10 @@ private:
     std::vector<uint8_t> field_;
 };
 
-inline std::optional<WorkshopVolume> ReplayWorkshop(const WorkshopRecipe &recipe, int n)
+inline std::optional<WorkshopVolume> ReplayWorkshop(const WorkshopRecipe &recipe, int n,const WorkshopSeed &seed={})
 {
-    if (!WorkshopResolutionValid(n) || recipe.size() > WorkshopMaxStrokes) return std::nullopt;
-    WorkshopVolume v(n);
+    if (!WorkshopResolutionValid(n) || !seed.Valid() || recipe.size() > WorkshopMaxStrokes) return std::nullopt;
+    WorkshopVolume v(n,seed);
     for (const auto &s : recipe)
         if (!v.Apply(s)) return std::nullopt;
     return v;
@@ -123,7 +189,8 @@ inline std::optional<WorkshopVolume> ReplayWorkshop(const WorkshopRecipe &recipe
 
 class WorkshopHistory {
 public:
-    explicit WorkshopHistory(int n = 64) : volume_(n) {}
+    explicit WorkshopHistory(int n = 64,WorkshopSeed seed={}) : seed_(std::move(seed)),volume_(n,seed_) {}
+    const WorkshopSeed &Seed() const { return seed_; }
     const WorkshopVolume &Volume() const { return volume_; }
     size_t Count() const { return active_; }
     size_t RedoCount() const { return strokes_.size() - active_; }
@@ -139,7 +206,7 @@ public:
     bool Undo()
     {
         if (!active_) return false;
-        auto v = ReplayWorkshop(WorkshopRecipe(strokes_.begin(), strokes_.begin() + active_ - 1), volume_.Resolution());
+        auto v = ReplayWorkshop(WorkshopRecipe(strokes_.begin(), strokes_.begin() + active_ - 1), volume_.Resolution(),seed_);
         if (!v) return false;
         volume_ = std::move(*v);
         --active_;
@@ -153,7 +220,7 @@ public:
     }
     bool Load(const WorkshopRecipe &recipe)
     {
-        auto v = ReplayWorkshop(recipe, volume_.Resolution());
+        auto v = ReplayWorkshop(recipe, volume_.Resolution(),seed_);
         if (!v) return false;
         volume_ = std::move(*v);
         strokes_ = recipe;
@@ -161,15 +228,16 @@ public:
         return true;
     }
 private:
+    WorkshopSeed seed_;
     WorkshopVolume volume_;
     WorkshopRecipe strokes_;
     size_t active_ = 0;
 };
 
-inline std::optional<std::string> EncodeWorkshopRecipe(const WorkshopRecipe &recipe)
+inline std::optional<std::string> EncodeWorkshopRecipe(const WorkshopRecipe &recipe,const WorkshopSeed &seed={})
 {
-    if (recipe.size() > WorkshopMaxStrokes) return std::nullopt;
-    std::string out = "AW1 abstract-calibration-v1 " + std::to_string(recipe.size()) + "\n";
+    if (recipe.size() > WorkshopMaxStrokes||!seed.Valid()) return std::nullopt;
+    std::string out = (seed.masks.empty()?"AW1 ":"AW2 ")+seed.id+" "+std::to_string(recipe.size())+"\n";
     for (const auto &s : recipe) {
         if (!s.Valid()) return std::nullopt;
         out += std::to_string(unsigned(s.op)) + " " + std::to_string(s.center[0]) + " "
@@ -179,9 +247,9 @@ inline std::optional<std::string> EncodeWorkshopRecipe(const WorkshopRecipe &rec
     return out;
 }
 
-inline std::optional<WorkshopRecipe> DecodeWorkshopRecipe(std::string_view input)
+inline std::optional<WorkshopRecipe> DecodeWorkshopRecipe(std::string_view input,const WorkshopSeed &seed={})
 {
-    if (input.size() > WorkshopMaxRecipeBytes) return std::nullopt;
+    if (input.size() > WorkshopMaxRecipeBytes||!seed.Valid()) return std::nullopt;
     const auto whitespace = [](char ch) { return ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t'; };
     const auto token = [&]() {
         while (!input.empty() && whitespace(input.front())) input.remove_prefix(1);
@@ -198,7 +266,7 @@ inline std::optional<WorkshopRecipe> DecodeWorkshopRecipe(std::string_view input
         return result.ec == std::errc {} && result.ptr == t.data() + t.size();
     };
     int count = 0;
-    if (token() != "AW1" || token() != "abstract-calibration-v1" || !number(count)
+    if (token() != (seed.masks.empty()?"AW1":"AW2") || token() != seed.id || !number(count)
         || count < 0 || size_t(count) > WorkshopMaxStrokes) return std::nullopt;
     WorkshopRecipe recipe;
     recipe.reserve(size_t(count));
