@@ -33,22 +33,64 @@
 - [x] Initial handset evidence: packaged catalog 14 confirmed; both 3D views run.
 - [ ] Full device acceptance: a rear-wall collision gap remains in both 3D views.
 
-## 0.4 — Build #4 candidate
+## 0.4 — Build #4 (verified CI, handset QA)
 
 - [x] Conservative two-sided authored wall rasterization between tile centers;
   existing generic props, protected native interactions and open interiors retained.
 - [x] Independent FPS/ISO 3D perspective and 2D/3D mode controls.
 - [x] World Editor display-cutout safe layout, with matching map and hitboxes.
-- [ ] Android ARM64 compilation, original signing key, package and independent relink.
-- [ ] Handset verification: rear/sides/doorways in FPS and ISO, separate controls,
-  Xiaomi 15T landscape cutout, editor persistence, upgrade install.
-  
+- [x] Android ARM64 compilation, original signing key, package and independent relink.
+- [x] Handset: rear-wall traversal blocked; separate FPS/ISO 3D/ISO 2D controls
+  observed; 61,453 Vulkan Direct frames, no CPU fallback or Vulkan retries.
+- [x] Xiaomi 15T reports a 58-logical-pixel left display-cutout safe inset.
+- [ ] Doorway clearance: tester cannot enter Pepin's interior through the
+  intended door. Confirm native and authored collision contributions.
+- [ ] Remaining acceptance: both landscape orientations, other walls/doors,
+  editor persistence, CPU fallback, in-place update with saves retained.
+
+## 0.5 — Build #5 (planned)
+
+- [ ] One shared horizontal facing direction between FPS, ISO 3D and ISO 2D.
+  FPS yaw is continuous (360 degrees); both isometric modes use the native
+  eight directions. FPS -> either ISO mode snaps to the nearest 45 degrees
+  in world coordinates, including wraparound at 360 degrees (e.g. 359 -> 0,
+  23 -> 45, 70 -> 90). Use a deterministic midpoint rule. ISO -> FPS initializes
+  camera yaw from the actor's current facing; ISO 2D <-> ISO 3D keeps that
+  facing unchanged. FPS pitch is independent; strafing must not substitute
+  movement direction for facing. Preserve player position and gameplay state.
+- [ ] Repair doorway/interior navigation (Pepin's door is the first acceptance
+  case). Preserve two-sided wall collision, distinguish actual openings and
+  protected native interactions from solid geometry, test FPS and ISO 3D
+  pathing through usable entrances without reopening rear-wall gaps.
+- [ ] World Editor custom model import: keep the bundled catalog immutable
+  and discover/import user-owned models into a separate custom catalog.
+  Android target folder: shared `Download/Models/` (Downloads/Models in
+  the file manager). Use the system document picker / scoped storage with
+  persisted access where supported; allow choosing another folder or files
+  rather than requiring broad storage permissions.
+  Windows target: the user's actual Documents known folder,
+  `Documents/DevX-Helys-Engine/Models/`, with a configurable location.
+- [ ] Provide Import/Refresh in the catalog: validate supported mesh format,
+  geometry bounds/counts, scale/origin, materials/textures and safe asset
+  references; show errors without crashing. Initial format proposal: GLB
+  (self-contained); OBJ/MTL and glTF with external textures to be evaluated.
+  Imported geometry uses the existing common scene/render/collision/transform
+  pipeline, appears in World Editor and Blank Canvas, can be placed, rotated,
+  scaled and removed. Keep stable custom IDs, do not shadow built-in IDs,
+  retain instances across reload, handle missing/replaced source files
+  safely, and support local import on both platforms. Keep custom content
+  out of release APKs/public repo unless explicitly authorized and licensed.
+- [ ] Test heading boundaries/round-trip across all three views, real doorway
+  traversal, import/refresh/reload/deletion, malformed assets, and unchanged
+  built-in catalog. Maintain permanent Android signing and build/relink
+  gates; Windows runtime testing depends on the desktop build being available.
+
 ## Later
 
 - Improve roof/wall occlusion, elevated-surface picking and actor presentation.
 - Refine collision/protected cell handling and editor snap behavior.
 - Improve Vulkan throughput, persistent GPU scene uploads and CPU fallback.
-- Extend ground painting, importer, asset categories and persistence.
+- Extend ground painting, advanced import formats, asset categories and persistence.
 - Expand regression tests and device coverage; publish only verified binary builds
   with matching notices and corresponding source/relink materials.
 
