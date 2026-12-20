@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-20.
 
+
+## Next candidate — 0.8 (unmerged)
+
+- Continue in [draft PR #1: bounded step-up/down and shared character elevation](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/pull/1), branch `helys-0.8-height-navigation`. Candidate code/test commit `605d1875ebb93f2e35b1ff84c94edd5ec81e81d7`; documentation head `87058ec54c9085d8b912f48dc1f7ed2279b8938e`. Read the branch PROJECT_STATE.md, ROADMAP.md and DEVELOPMENT.md before continuing.
+- 0.7 handset feedback: low threshold appears to block FPS entry; ISO 3D cannot route behind nearby NPC. Candidate implements bounded authored flat support up to .30 world tiles, raised body collision and camera/ISO player grounding. Targeted collision regression passed; full prepared-source and Android tests pending. No new APK or CI launched; latest signed test version remains 0.7. Recover the verified upstream snapshot and catalog and complete full host gates before merging/pinning 0.8. Retain permanent 0.1 signing identity and no CI polling.
+
 ## Active release line
 
 - **0.7 / Build #7 / Android versionCode 7 — signed internal test APK; relink pending**. Reference art
