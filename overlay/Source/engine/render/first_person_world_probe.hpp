@@ -4,6 +4,7 @@
 #include "engine/render/first_person_visual_replacement.hpp"
 #include "engine/render/first_person_indexed_material.hpp"
 #include <stdexcept>
+#include <limits>
 #include <cstring>
 namespace devilution::first_person {
 inline constexpr std::array<std::array<uint8_t,3>,8> WorldColors {{
@@ -41,7 +42,7 @@ inline std::vector<WorldBufferRange> WorldDirtyRanges(const uint8_t *current, si
     return ranges;
 }
 
-inline constexpr uint32_t ModelSpaceTerrain = 2048, ModelSpaceBillboard = 4096;
+inline constexpr uint32_t ModelSpaceTerrain = 2048, ModelSpaceBillboard = 4096, ActorReliefGridDebug = 16384;
 struct WorldCameraPush {
     std::array<float, 4> axis; // forward.xy, right.xy
     std::array<float, 4> lens; // camera.xy, focal X, focal Y
@@ -483,6 +484,8 @@ private:
 };
 
 struct WorldProbeGeometry {
+    ActorReliefEvidence reliefEvidence {};
+    uint32_t reliefDebugFlags=0;
     GeometryLabScene lab;
     SceneView labView;
     uint32_t clayPalette=0;
@@ -578,8 +581,22 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
         b.worldWidth<=0||b.worldHeight<=0||b.basePadding<0||b.image==NoMaterial)
         throw std::runtime_error("Invalid scene billboard");
     const double depth=MeshDepth({b.position,b.elevation,0,0},view.camera,forward);
-    if(!view.isometric&&(depth<.08||depth>view.farPlane)){++result.culled;return;}
+    if(!view.isometric&&(depth<.08||depth>view.farPlane)){++result.culled;if(b.actorRelief)++result.reliefEvidence.culled;return;}
     if (b.actorRelief && result.vertices.size() <= 999999 - ActorReliefGrid::Vertices) {
+        const auto reliefStart=result.vertices.size();
+        if(b.reliefMode==ActorReliefMode::Grid&&result.reliefDebugFlags==0) {
+            const auto nearest=[&](int r,int g,int blue) {
+                unsigned best=0;int error=std::numeric_limits<int>::max();
+                for(unsigned i=0;i<scene.palette.size();++i) {
+                    const auto &p=scene.palette[i];
+                    const int dr=int(p[0])-r,dg=int(p[1])-g,db=int(p[2])-blue;
+                    const int e=dr*dr+dg*dg+db*db;
+                    if(e<error){best=i;error=e;}
+                }
+                return best;
+            };
+            result.reliefDebugFlags=ActorReliefGridDebug|(nearest(0,255,255)<<16)|(nearest(0,75,140)<<24);
+        }
         MaterialId image=NoMaterial, translation=NoMaterial;
         if(textured) {
             image=result.material.Add(scene,b.image,images);
@@ -599,7 +616,7 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
                 p=WorldProbeProject(view,v,7,forward,right);
                 if(textured) {
                     p.u=float(v.u);p.v=float(v.v);p.image=image;p.fallback=translation;
-                    p.kind=7;p.flags=16;p.light=b.light;
+                    p.kind=7;p.flags=16|(b.reliefMode==ActorReliefMode::Grid?result.reliefDebugFlags:0U);p.light=b.light;
                 }
             }
             if(WorldProbeOutside(clip))return;
@@ -612,10 +629,14 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
                 }
             }
             result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());
-        });
+        },b.reliefMode);
+        const auto emitted=(result.vertices.size()-reliefStart)/3;
+        if(emitted){++result.reliefEvidence.submitted;result.reliefEvidence.triangles+=emitted;}
+        else ++result.reliefEvidence.culled;
         ++result.sprites;
         return;
     }
+    if(b.actorRelief)++result.reliefEvidence.gpuBudget;
     const Vec2 half=right*(b.worldWidth*.5);
     const double bottom=b.elevation-b.basePadding,top=bottom+b.worldHeight;
     const Vec2 leftEdge=b.position-half,rightEdge=b.position+half;
@@ -664,6 +685,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
         uint64_t(int64_t(scene.x1)-scene.x0)*uint64_t(int64_t(scene.y1)-scene.y0)!=scene.cells.size())
         throw std::runtime_error("Incomplete or invalid world snapshot");
     WorldProbeGeometry result;
+    result.reliefEvidence=scene.reliefEvidence;
     const Vec2 forward = Forward(view.yaw), right { -forward.y, forward.x };
     const double scale=live?std::min({1.0,1280.0/view.width,720.0/view.height}):std::min(384.0/view.width,256.0/view.height);
     result.width=unsigned(std::max(1.0,std::round(view.width*scale)));
