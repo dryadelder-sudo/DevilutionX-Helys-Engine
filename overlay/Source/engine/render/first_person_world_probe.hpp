@@ -579,6 +579,34 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
         throw std::runtime_error("Invalid scene billboard");
     const double depth=MeshDepth({b.position,b.elevation,0,0},view.camera,forward);
     if(!view.isometric&&(depth<.08||depth>view.farPlane)){++result.culled;return;}
+    if (b.actorRelief && result.vertices.size() <= 999999 - ActorReliefGrid::Vertices) {
+        MaterialId image=NoMaterial, translation=NoMaterial;
+        if(textured) {
+            image=result.material.Add(scene,b.image,images);
+            if(b.translation!=NoMaterial) {
+                const auto &trn=scene.materials.Get(b.translation);
+                if(trn.width!=256||trn.height!=1)throw std::runtime_error("Invalid sprite translation");
+                translation=result.material.Add(scene,b.translation,images);
+                ++result.translatedSprites;
+            }
+        }
+        EmitActorReliefTriangles(*b.actorRelief,b.position,b.elevation-b.basePadding,
+            b.worldWidth,b.worldHeight,forward,right,[&](const std::array<MeshVertex,3> &triangle) {
+            std::array<WorldProbeVertex,3> clip;
+            for(size_t i=0;i<clip.size();++i) {
+                const auto &v=triangle[i];
+                auto &p=clip[i];
+                p=WorldProbeProject(view,v,7,forward,right);
+                if(textured) {
+                    p.u=float(v.u);p.v=float(v.v);p.image=image;p.fallback=translation;
+                    p.kind=7;p.flags=16;p.light=b.light;
+                }
+            }
+            if(!WorldProbeOutside(clip))result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());
+        });
+        ++result.sprites;
+        return;
+    }
     const Vec2 half=right*(b.worldWidth*.5);
     const double bottom=b.elevation-b.basePadding,top=bottom+b.worldHeight;
     const Vec2 leftEdge=b.position-half,rightEdge=b.position+half;
@@ -727,6 +755,11 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                     || billboard.worldWidth <= 0 || billboard.worldHeight <= 0 || billboard.basePadding < 0
                     || billboard.image == NoMaterial || result.vertices.size() > 999999 - 6)
                 throw std::runtime_error("Invalid resident billboard");
+            if (billboard.actorRelief) {
+                // Relief vertices coexist with regular persistent GPU slots.
+                EmitWorldProbeBillboard(scene,billboard,result,textured,forward,right,images);
+                continue;
+            }
             if (billboard.translation != NoMaterial) {
                 const auto &trn = scene.materials.Get(billboard.translation);
                 if (trn.width != 256 || trn.height != 1)
@@ -753,6 +786,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 for (const auto &billboard : scene.billboards) {
                     if (billboard.entity.kind == SceneEntityKind::Scenery && replacements && replacements->Contains(billboard.visualKey))
                 continue;
+                    if (billboard.actorRelief) continue; // already emitted above
                     entities->Emit(billboard, result.material.Add(scene, billboard.image, images),
                         result.material.Add(scene, billboard.translation, images), result.vertices);
                 }
