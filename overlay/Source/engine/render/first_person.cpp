@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <map>
 #include <memory>
 #include <optional>
@@ -82,6 +83,7 @@
 #include "engine/render/first_person_vulkan_probe.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_visual_hull.hpp"
+#include "engine/render/first_person_actor_workshop.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/indexed_video_frame.hpp"
 #include "engine/render/first_person_geometry_lab.hpp"
@@ -603,6 +605,13 @@ const std::array<uint8_t,64*64> ActorWorkshopFloor=[] {
     return pixels;
 }();
 VisualHull ActorWorkshopHull;
+#ifdef __ANDROID__
+std::optional<WorkshopHistory> ActorWorkshopHistory;
+WorkshopOp ActorWorkshopTool=WorkshopOp::Carve;
+unsigned ActorWorkshopSize=1,ActorWorkshopStrength=2;
+std::string ActorWorkshopStatus;
+bool ActorWorkshopDirty=false;
+#endif
 Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
@@ -4114,6 +4123,9 @@ void FirstPersonResetLevel()
 	ArchTextures.clear();
 	TerrainProps.clear();
     ActorWorkshopMode=false;ActorWorkshopHull={};
+#ifdef __ANDROID__
+    ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;
+#endif
     ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     CompactDevOpen=false;ArchitectureMapReady=ArchitecturePinValid=false;
@@ -5838,16 +5850,141 @@ void CompactSwitchView(bool legacy)
     }
     RedrawEverything();
 }
+// The editor operates on its own unit cube. Its local recipe is the only
+// editable persistent source; the OBJ is an optional derived preview.
+std::string ActorWorkshopPath(std::string_view suffix)
+{
+    std::string root=paths::ConfigPath();
+    if(root.empty())return {};
+    if(root.back()!='/'&&root.back()!='\\')root+='/';
+    return root+"actor-workshop-calibration-v1"+std::string(suffix);
+}
+void WorkshopStatus(std::string message)
+{
+    ActorWorkshopStatus=std::move(message);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR WORKSHOP "+ActorWorkshopStatus);
+    RedrawEverything();
+}
+bool WorkshopCommit(WorkshopHistory candidate,const char *label,bool dirty)
+{
+    auto mesh=WorkshopMesh(candidate.Volume());
+    if(!mesh){WorkshopStatus("MESH LIMIT");return false;}
+    ActorWorkshopHistory=std::move(candidate);ActorWorkshopHull=std::move(*mesh);
+    ActorWorkshopDirty=dirty;
+    LastScene.reset();InvalidateVulkanDirectScene();
+    WorkshopStatus(label);return true;
+}
+void WorkshopApply()
+{
+    if(!ActorWorkshopHistory)return;
+    const auto camera=ArchitectureBlankCamera;
+    const auto direction=Forward(Yaw);
+    const auto hit=WorkshopPick(ActorWorkshopHistory->Volume(),
+        {(camera.x-ActorWorkshopRoot.x)/2.+.5,(camera.y-ActorWorkshopRoot.y)/2.+.5,ViewEyeHeight()/2.5},
+        {direction.x/2.,direction.y/2.,Pitch/2.5});
+    if(!hit){WorkshopStatus("AIM AT MODEL");return;}
+    WorkshopHistory candidate=*ActorWorkshopHistory;
+    if(!candidate.Edit({ActorWorkshopTool,*hit,WorkshopRadius[ActorWorkshopSize],WorkshopStrength[ActorWorkshopStrength]})){
+        WorkshopStatus("STROKE LIMIT");return;
+    }
+    WorkshopCommit(std::move(candidate),"EDIT OK",true);
+}
+void WorkshopSave()
+{
+    if(!ActorWorkshopHistory)return;
+    const auto recipe=EncodeWorkshopRecipe(ActorWorkshopHistory->Recipe());
+    const auto path=ActorWorkshopPath(".recipe");
+    if(path.empty()||!recipe||!WriteDiagnosticReportAtomically(path,[&](std::ostream &out){out<<*recipe;})){
+        WorkshopStatus("SAVE ERROR");return;
+    }
+    ActorWorkshopDirty=false;
+    const auto obj=ActorWorkshopPath(".obj");
+    // Save derived mesh locally, not in the distributed recipe or native save.
+    const bool saved=WriteDiagnosticReportAtomically(obj,[&](std::ostream &out){
+        out.imbue(std::locale::classic());
+        out<<"# Local derived abstract Actor Workshop preview\n";
+        size_t first=1;
+        for(const auto &face:ActorWorkshopHull.faces){
+            for(const auto &v:face.vertices)out<<"v "<<v[0]<<' '<<v[1]<<' '<<v[2]<<'\n';
+            out<<"f "<<first<<' '<<first+1<<' '<<first+2<<' '<<first+3<<'\n';
+            first+=4;
+        }
+    });
+    WorkshopStatus(saved?"SAVED RECIPE + OBJ":"RECIPE OK OBJ ERR");
+}
+void WorkshopLoad()
+{
+    const auto path=ActorWorkshopPath(".recipe");
+    if(path.empty()){WorkshopStatus("LOAD ERROR");return;}
+    std::ifstream in(path,std::ios::binary);
+    if(!in){WorkshopStatus("NO RECIPE");return;}
+    std::string bytes(WorkshopMaxRecipeBytes+1,'\0');
+    in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));
+    bytes.resize(static_cast<size_t>(in.gcount()));
+    if(in.bad()||bytes.size()>WorkshopMaxRecipeBytes){WorkshopStatus("INVALID RECIPE");return;}
+    const auto recipe=DecodeWorkshopRecipe(bytes);
+    WorkshopHistory candidate;
+    if(!recipe||!candidate.Load(*recipe)){WorkshopStatus("INVALID RECIPE");return;}
+    WorkshopCommit(std::move(candidate),"REPLAY OK",false);
+}
+void WorkshopButton(int slot)
+{
+    if(!ActorWorkshopHistory)return;
+    switch(slot){
+    case 0:
+        ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
+        ArchitectureBlankCameraReady=true;Pitch=0;CompactDevOpen=false;RedrawEverything();break;
+    case 1:ActorWorkshopTool=static_cast<WorkshopOp>((unsigned(ActorWorkshopTool)+1)%3);break;
+    case 2:ActorWorkshopSize=(ActorWorkshopSize+1)%3;break;
+    case 3:ActorWorkshopStrength=(ActorWorkshopStrength+1)%3;break;
+    case 4:ExportPassiveReport();break;
+    case 5:RequestInGameScreenshot();break;
+    case 6:WorkshopApply();break;
+    case 7:{
+        WorkshopHistory candidate=*ActorWorkshopHistory;
+        if(candidate.Undo())WorkshopCommit(std::move(candidate),"UNDO OK",true);
+        else WorkshopStatus("NOTHING TO UNDO");
+        break;
+    }
+    case 8:{
+        WorkshopHistory candidate=*ActorWorkshopHistory;
+        if(candidate.Redo())WorkshopCommit(std::move(candidate),"REDO OK",true);
+        else WorkshopStatus("NOTHING TO REDO");
+        break;
+    }
+    case 9:WorkshopSave();break;
+    case 10:
+        // Deliberate second press required before discarding unsaved progress.
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="LOAD AGAIN")WorkshopStatus("LOAD AGAIN");
+        else WorkshopLoad();
+        break;
+    case 11:CompactDevOpen=false;break;
+    case 12:
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="RESET AGAIN")WorkshopStatus("RESET AGAIN");
+        else WorkshopCommit(WorkshopHistory{},"RESET OK",true);
+        break;
+    case 14:
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="EXIT AGAIN"){WorkshopStatus("EXIT AGAIN");break;}
+        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopHistory.reset();
+        ArchitectureBlankCameraReady=false;Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
+        CompactDevOpen=false;QaSandboxMenuOpen=false;ActorWorkshopDirty=false;
+        LastScene.reset();InvalidateVulkanDirectScene();WorkshopStatus("EXIT");break;
+    case 15:
+        ActorWorkshopGrid=!ActorWorkshopGrid;LastScene.reset();InvalidateVulkanDirectScene();break;
+    default:break;
+    }
+    // A different action disarms the discard-confirmation buttons.
+    if(slot!=10&&slot!=12&&slot!=14&&(ActorWorkshopStatus=="LOAD AGAIN"||ActorWorkshopStatus=="RESET AGAIN"||ActorWorkshopStatus=="EXIT AGAIN"))
+        ActorWorkshopStatus="EDIT READY";
+    RedrawEverything();
+}
 void CompactDevButton(int slot)
 {
     const bool threeD=FirstPersonEnabled();
-    if(ActorWorkshopMode&&slot!=0&&slot!=4&&slot!=5&&slot!=11&&slot!=14&&slot!=15)return;
+    if(ActorWorkshopMode){WorkshopButton(slot);return;}
     switch(slot) {
     case 0:
-        if(ActorWorkshopMode){
-            ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
-            ArchitectureBlankCameraReady=true;Pitch=0;CompactDevOpen=false;RedrawEverything();
-        }else OpenArchitectureEditor();
+        OpenArchitectureEditor();
         break;
     case 1:
         if(leveltype==DTYPE_TOWN&&!gbIsMultiplayer) {
@@ -5902,26 +6039,19 @@ void CompactDevButton(int slot)
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
     case 14:
-        if(ActorWorkshopMode) {
-            ActorWorkshopMode=false;ActorWorkshopHull={};
-            ArchitectureBlankCameraReady=false;Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
-        } else {
-            if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||
-                GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen)break;
-            ActorWorkshopHull=BuildVisualHull(MakeHullSampleViews(24),24);
-            if(ActorWorkshopHull.faces.empty())break;
-            ActorWorkshopMode=true;ActorWorkshopGrid=false;
-            ActorWorkshopOriginalYaw=Yaw;ActorWorkshopOriginalPitch=Pitch;
-            ActorWorkshopRoot={MAXDUNX*.5,MAXDUNY*.5};
-            ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
-            ArchitectureBlankCameraReady=true;
-            Pitch=0;
-        }
-        CompactDevOpen=false;QaSandboxMenuOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
+        if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||
+            GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen)break;
+        ActorWorkshopHistory.emplace();
+        if(!WorkshopCommit(*ActorWorkshopHistory,"ENTER 64",false)){ActorWorkshopHistory.reset();break;}
+        ActorWorkshopMode=true;ActorWorkshopGrid=false;
+        ActorWorkshopTool=WorkshopOp::Carve;ActorWorkshopSize=1;ActorWorkshopStrength=2;
+        ActorWorkshopOriginalYaw=Yaw;ActorWorkshopOriginalPitch=Pitch;
+        ActorWorkshopRoot={MAXDUNX*.5,MAXDUNY*.5};
+        ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
+        ArchitectureBlankCameraReady=true;Pitch=0;
+        CompactDevOpen=true;QaSandboxMenuOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
         RedrawEverything();break;
-    case 15:
-        if(ActorWorkshopMode){ActorWorkshopGrid=!ActorWorkshopGrid;LastScene.reset();InvalidateVulkanDirectScene();RedrawEverything();}
-        break;
+    case 15:break;
     default:break;
     }
 }
@@ -5961,6 +6091,7 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
     }
     if(CompactDevOpen) {
         for(int i=0;i<CompactDevSlots;++i)if(CompactDevRect(width,i).contains(point)) {
+            if(ActorWorkshopMode&&i==13)continue;
             CompactDevButton(i);return hit();
         }
     }
@@ -6015,7 +6146,17 @@ void DrawCompactMenu(const Surface &out)
         draw(CompactTopRect(out.w(),3),LiveGpuRequested()?"GPU":"CPU");
         draw(CompactTopRect(out.w(),4),CompactDevOpen?"DEV CLOSE":"DEV");
     }
-    if(CompactDevOpen) {
+    if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopHistory) {
+        const std::array<std::string,CompactDevSlots> tools{
+            "FOCUS",std::array<const char *,3>{"CARVE","ADD","SMOOTH"}[unsigned(ActorWorkshopTool)],
+            std::array<const char *,3>{"FINE","MEDIUM","LARGE"}[ActorWorkshopSize],
+            std::to_string(WorkshopStrength[ActorWorkshopStrength])+"%",
+            "REPORT","SHOT","APPLY","UNDO","REDO","SAVE","LOAD","BACK","RESET","","EXIT ACTOR",
+            ActorWorkshopGrid?"GRID ON":"GRID OFF"};
+        for(int i=0;i<CompactDevSlots;++i)if(!tools[i].empty())draw(CompactDevRect(out.w(),i),tools[i]);
+        draw(Rectangle{{8,194},{std::min(480,out.w()-16),22}},ActorWorkshopStatus+" "+std::to_string(ActorWorkshopHistory->Count())+
+            "/"+std::to_string(WorkshopMaxStrokes)+(ActorWorkshopDirty?" *":""));
+    } else if(CompactDevOpen) {
         const std::array<std::string,CompactDevSlots> names{
             ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
