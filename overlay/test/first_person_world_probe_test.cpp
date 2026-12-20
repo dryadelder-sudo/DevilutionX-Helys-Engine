@@ -1196,7 +1196,7 @@ int main()
         assert(resident.sprites==2&&resident.billboardOrder.size()==1&&resident.billboards==&reliefSlots);
         assert(resident.vertices.size()>resident.billboardFirstVertex+6);
         for(size_t i=resident.billboardFirstVertex;i<resident.vertices.size();++i)
-            assert(resident.vertices[i].flags==16&&resident.vertices[i].kind==7);
+            assert(resident.vertices[i].flags==(16|ModelSpaceTerrain)&&resident.vertices[i].kind==7);
         reliefScene.view={ordinary.position,IsoYaw,0,1.3,2.6,1,16,50,32,200,100,true,100};
         const auto isoRelief=BuildWorldProbeGeometry(reliefScene,true);
         assert(isoRelief.sprites==2);
