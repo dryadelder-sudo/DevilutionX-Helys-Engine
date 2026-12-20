@@ -39,6 +39,10 @@ ownership; do not introduce backend-specific duplicated world construction.
 ISO 3D V1 has a fixed orthographic view; exact roof occlusion and elevated
 surface picking remain planned rather than asserted complete.
 
+### 0.9 actor presentation checkpoint
+
+See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md) for the current prototype, renderer ownership and ordered continuation. Keep actor presentation separate from native simulation and collision; keep the relief toggle off until validated. The optional replacement selector does not imply animated GLB support is implemented.
+
 ## 3. Host validation
 
 With a C++17 compiler and assertions enabled, from the prepared source tree:
