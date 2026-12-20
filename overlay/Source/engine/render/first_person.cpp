@@ -595,8 +595,8 @@ Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
 // Experimental, opt-in; regular sprites and native simulation remain unchanged.
-bool ActorReliefEnabled=false;
-unsigned ActorReliefsThisFrame=0;
+ActorReliefMode ReliefMode=ActorReliefMode::Off;
+ActorReliefEvidence ReliefEvidence {};
 #ifdef __ANDROID__
 bool CompactMenuOpen=false,CompactHud=false;
 #endif
@@ -3033,16 +3033,19 @@ void FinishSceneCapture()
 
 std::shared_ptr<const ActorReliefGrid> ResolveActorRelief(const Billboard &billboard,const SpritePixels &pixels)
 {
-    if(!ActorReliefEnabled || ActorReliefsThisFrame>=128
-        || (billboard.entity.kind!=SceneEntityKind::Towner && billboard.entity.kind!=SceneEntityKind::Monster))
+    if(billboard.entity.kind!=SceneEntityKind::Towner && billboard.entity.kind!=SceneEntityKind::Monster)
         return {};
+    ++ReliefEvidence.eligible;
+    if(ReliefMode==ActorReliefMode::Off)return {};
+    if(ReliefEvidence.accepted>=128){++ReliefEvidence.budget;return {};}
     if(!pixels.reliefAnalyzed) {
         pixels.actorRelief=BuildActorRelief(pixels.pixels.data(),pixels.width,pixels.height,pixels.pixels.size());
         pixels.reliefAnalyzed=true;
     }
-    if(ChooseActorPresentation(false,ActorReliefEnabled,bool(pixels.actorRelief))!=ActorPresentation::Relief)
-        return {};
-    ++ActorReliefsThisFrame;
+    if(ChooseActorPresentation(false,true,bool(pixels.actorRelief))!=ActorPresentation::Relief) {
+        ++ReliefEvidence.invalid;return {};
+    }
+    ++ReliefEvidence.accepted;
     return pixels.actorRelief;
 }
 
@@ -3058,7 +3061,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
                 billboard.floorContact?pixels.bottomPadding*worldScale:0.,
                 scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
                 billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief});
+                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode});
         });
         return;
     }
@@ -3084,7 +3087,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
             billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
             scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
             billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-            billboard.light,left,top,width,height,billboard.entity,0,relief});
+            billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode});
     });
     if(CollectOnly)return;
     if(relief) {
@@ -3098,7 +3101,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
                 RasterizeWorldTriangle(out,depths,view,triangle,[&](uint8_t color,int light) {
                     return Shade(billboard.translation?billboard.translation[color]:color,light);
                 });
-            });
+            },ReliefMode);
         return;
     }
 	for (int x = std::max(0, left); x < std::min(out.w(), left + width); ++x) {
@@ -5781,7 +5784,10 @@ void CompactDevButton(int slot)
             GetOptions().Graphics.diagnosticsOverlay.SetValue(DiagnosticsOverlay::Minimal);
         break;
     case 11:CompactDevOpen=false;break;
-    case 12:ActorReliefEnabled=!ActorReliefEnabled;RedrawEverything();break;
+    case 12:
+        ReliefMode=static_cast<ActorReliefMode>((unsigned(ReliefMode)+1)%4);
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR RELIEF mode="+std::to_string(unsigned(ReliefMode)));
+        RedrawEverything();break;
     default:break;
     }
 }
@@ -5880,7 +5886,7 @@ void DrawCompactMenu(const Surface &out)
             "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorReliefEnabled?"RELIEF ON":"RELIEF OFF"};
+            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]};
         for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
         if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -6442,6 +6448,7 @@ void FirstPersonFinishFrameProfile(double drawMs,double viewMs,double blitMs,dou
                 (FirstPersonEnabled()?DiagBackend::Cpu3D:DiagBackend::Cpu2D);
         if(LiveProfileCurrent.valid&&LiveGpuShown){
             const auto &p=LiveProfileCurrent;const auto &g=p.gpu;
+            if(f.backend==DiagBackend::Direct)PassiveDiagnostics.RecordActorRelief(g.reliefEvidence);
             f.scene=p.scene;f.geometry=g.geometry;f.resources=g.resources;f.upload=g.upload;
             f.record=g.record;f.submit=g.submit;f.wait=g.wait;f.readback=g.readback;
             f.uiPrep=p.copy;f.gpuPresent=g.present;f.recreated=g.recreated;
@@ -7528,7 +7535,8 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 
 	static std::vector<Billboard> sprites;
 	sprites.clear();
-    ActorReliefsThisFrame=0;
+    ReliefEvidence={};
+    ReliefEvidence.captured=true;ReliefEvidence.iso=IsoCapture;ReliefEvidence.mode=ReliefMode;
 	if (leveltype == DTYPE_TOWN) {
 		for (const Towner &towner : Towners) {
 			if (towner.anim)
@@ -7623,6 +7631,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 	});
 	for (const Billboard &billboard : sprites)
 		DrawBillboard(out, billboard, pixelDepths, horizon, focal);
+    RecordScene("actor relief evidence",[](SceneFrame &scene){scene.reliefEvidence=ReliefEvidence;});
 }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool DrawLiveVulkanWorld(const Surface &out,double horizon,double focal,int height)
