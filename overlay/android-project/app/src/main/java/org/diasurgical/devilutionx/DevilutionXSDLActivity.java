@@ -58,6 +58,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	private boolean startupDiagnosticsShown;
     private static final int QA_SAVE_REQUEST = 0x5141;
     private static final int MODEL_IMPORT_REQUEST = 0x5142;
+    private static final int ACTOR_IMPORT_REQUEST = 0x5143;
     private static final long MODEL_MAX_BYTES = 16L * 1024 * 1024;
     private final AtomicBoolean modelImportBusy = new AtomicBoolean(false);
 
@@ -69,7 +70,9 @@ public class DevilutionXSDLActivity extends SDLActivity {
 
     // SAF picker: no MANAGE_EXTERNAL_STORAGE and no assumption that the
     // app can enumerate shared Downloads on recent Android versions.
-    public void worldEditorImportModels() {
+    public void worldEditorImportModels() { openModelPicker(false); }
+    public void actorWorkshopImportInputs() { openModelPicker(true); }
+    private void openModelPicker(boolean actorInput) {
         runOnUiThread(() -> {
             if (modelImportBusy.get()) { qaExportToast("Model import already running"); return; }
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
@@ -79,26 +82,28 @@ public class DevilutionXSDLActivity extends SDLActivity {
             pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if (Build.VERSION.SDK_INT >= 26) {
                 pick.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
-                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Models"));
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", actorInput ? "primary:Download/Models/Actors" : "primary:Download/Models"));
             }
-            try { startActivityForResult(pick, MODEL_IMPORT_REQUEST); }
+            try { startActivityForResult(pick, actorInput ? ACTOR_IMPORT_REQUEST : MODEL_IMPORT_REQUEST); }
             catch (RuntimeException error) { qaExportToast("Cannot open model file picker"); }
         });
     }
 
-    private boolean stageGlb(Uri uri) throws Exception {
-        String name = "model.glb";
+    private boolean stageModel(Uri uri, boolean actorInput) throws Exception {
+        String ext = actorInput ? ".awactor" : ".glb";
+        String name = "model" + ext;
         try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
         }
-        if (!name.toLowerCase(Locale.ROOT).endsWith(".glb")) return false;
+        if (!name.toLowerCase(Locale.ROOT).endsWith(ext)) return false;
         String folder = worldEditorModelDirectory();
         if (folder.isEmpty()) return false;
         File dir = new File(folder);
-        File[] staged = dir.listFiles((d,n) -> n.endsWith(".glb"));
+        File[] staged = dir.listFiles((d,n) -> n.endsWith(ext));
         if (staged == null || staged.length >= 128) return false;
         name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
-        if (name.length() > 60) name = name.substring(0, 56) + ".glb";
+        name = name.substring(0,name.length()-ext.length()) + ext;
+        if (name.length() > 60) name = name.substring(0, 60-ext.length()) + ext;
         File temp = File.createTempFile("model-", ".tmp", dir);
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -111,13 +116,16 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 while ((n = in.read(buf)) != -1) {
                     if (n == 0) continue;
                     total += n;
-                    if (total > MODEL_MAX_BYTES) return false;
+                    if (total > (actorInput ? 16384 : MODEL_MAX_BYTES)) return false;
                     digest.update(buf,0,n); out.write(buf,0,n);
                 }
             }
             if (total < 20) return false;
             try (FileInputStream in = new FileInputStream(temp)) {
-                if (in.read()!='g' || in.read()!='l' || in.read()!='T' || in.read()!='F') return false;
+                if (actorInput) {
+                    for (byte b : "AWINPUT1\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
+                        if (in.read() != (b & 255)) return false;
+                } else if (in.read()!='g' || in.read()!='l' || in.read()!='T' || in.read()!='F') return false;
             }
             StringBuilder id = new StringBuilder();
             for (byte b : digest.digest()) id.append(String.format(Locale.ROOT,"%02x",b & 255));
@@ -127,7 +135,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
         } finally { if (temp.exists()) temp.delete(); }
     }
 
-    private void receiveModels(int resultCode, Intent data) {
+    private void receiveModels(int resultCode, Intent data, boolean actorInput) {
         if (resultCode != RESULT_OK || data == null || !modelImportBusy.compareAndSet(false,true)) return;
         new Thread(() -> {
             int ok=0, failed=0;
@@ -135,16 +143,16 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 ClipData clips=data.getClipData();
                 if (clips != null) {
                     for (int i=0;i<Math.min(32,clips.getItemCount());++i) {
-                        try { if (stageGlb(clips.getItemAt(i).getUri())) ++ok; else ++failed; }
+                        try { if (stageModel(clips.getItemAt(i).getUri(),actorInput)) ++ok; else ++failed; }
                         catch (Exception error) { ++failed; android.util.Log.w("ModelImport","Model rejected",error); }
                     }
                     failed += Math.max(0,clips.getItemCount()-32);
                 } else if (data.getData() != null) {
-                    try { if (stageGlb(data.getData())) ++ok; else ++failed; }
+                    try { if (stageModel(data.getData(),actorInput)) ++ok; else ++failed; }
                     catch (Exception error) { ++failed; }
                 }
             } finally { modelImportBusy.set(false); }
-            qaExportToast("Selected "+ok+" GLB, "+failed+" rejected. Tap REFRESH in World Editor.");
+            qaExportToast("Selected "+ok+(actorInput?" actor inputs, ":" GLB, ")+failed+" rejected. Tap REFRESH.");
         }, "world-model-import").start();
     }
     public int geometryLabPressure() {
@@ -773,7 +781,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == MODEL_IMPORT_REQUEST) { receiveModels(resultCode,data); return; }
+        if (requestCode == MODEL_IMPORT_REQUEST || requestCode == ACTOR_IMPORT_REQUEST) { receiveModels(resultCode,data,requestCode == ACTOR_IMPORT_REQUEST); return; }
         if (requestCode != QA_SAVE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);
             return;
