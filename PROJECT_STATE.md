@@ -2,10 +2,16 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.2 plan — directional correspondence prototype
+
+- Maintainer explicitly confirmed GRID visible in ISO3D too. 0.9.1 relief geometry/witness accepted in both 3D views; this is not full animation/quality acceptance.
+- Next source stage: general adjacent-direction resolver and geometry-only silhouette correspondence for compatible locally supplied indexed frames. Preserve nearest source frame, unchanged UV and animation phase; interpolate only bounded mesh row center/width, anchored at feet and top. No extraction, persisted/generated character art or texture crossfade. Reject incompatible dimensions, empty/sparse rows, large silhouette shifts and missing direction/frame data. Single-direction actors use existing presentation.
+- Integrate under a default-OFF WARP toggle, only on existing supported relief path, first FPS directional camera path for multi-direction enemies; fixed ISO native presentation stays unchanged. Native actions, frames, interactions and collision unchanged. Add counters and host fixtures. No proprietary assets added; true 3D volume, animated GLB actor packs and optional true texture blend remain separate. Use 0.9.2/versionCode 11 for internal test, then device QA before public release.
+
 ## 0.9.1 handset — both 3D submission paths confirmed
 
 - Maintainer confirmed GRID works visually in FPS3D. Follow-up diagnostic `devx-helys-engine-autodiagnostics-1797792371516.txt` schema 9/version 10 confirms ISO3D: OFF 730 frames/4380 eligible/0 submitted; ON 1157 frames/3017 submitted/343056 triangles; DEEP 672 frames/1832 submitted/203905 triangles; GRID 374 frames/1100 submitted/115837 triangles. Total enabled ISO3D: 5949 submitted actor instances/662798 triangles, 7269 culled, zero invalid or budget fallback. Cull is expected for offscreen instances. FPS3D in this report only OFF; earlier report covers its enabled modes.
-- 3356/3356 Vulkan Direct, no dropped frames, CPU fallback or Vulkan retry; aggregate 77.047 FPS, p95 17 ms. Mixed-scene average is not an isolated comparison. Counters establish submission, not fragment visibility; ISO GRID visual confirmation not explicitly reported.
+- 3356/3356 Vulkan Direct, no dropped frames, CPU fallback or Vulkan retry; aggregate 77.047 FPS, p95 17 ms. Mixed-scene average is not an isolated comparison. Counters establish submission, not fragment visibility; ISO GRID visual confirmation subsequently received (above).
 - Next: directional correspondence and shared actor presentation architecture after visual confirmation in ISO3D. Keep existing native simulation and collision authoritative; no new build launched from this diagnostic.
 
 ## 0.9.1 handset diagnostic — FPS3D submission confirmed
