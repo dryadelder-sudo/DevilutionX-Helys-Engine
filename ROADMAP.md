@@ -206,3 +206,7 @@
   with matching notices and corresponding source/relink materials.
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
+
+## 0.9.6 Actor Catalog checkpoint
+
+Implemented for candidate: original test inputs, authorized custom eight-view mask import, single-input GENERATE, NEW and SAVE RECIPE, stable AW2 identity with AW1 compatibility. Next: handset test, recipe export/import UX, queue/batch and adaptive quality/cache, animation support for original/authorized actors. No runtime actor replacement yet.
