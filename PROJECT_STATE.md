@@ -6,8 +6,10 @@ Last reviewed: 2026-12-20.
 
 - **0.5 / Build #5 / Android versionCode 5 candidate**: shared facing,
   doorway geometry-aware navigation, GLB import and user documentation.
-  0.4 is the last verified signed CI build below. The new exact source pin
-  and CI run will be recorded after commit; handset and Windows tests pending.
+  0.4 is the last verified signed CI build below. Source pinned to
+  `f0bddba3f75236645196a3c48a330a7dcb231001`; CI commit `53e1cc876810ec7e98c78304ad13daed1a51c08b`;
+  run `50612301705` queued/in progress. Artifact identities remain pending.
+  Handset and Windows tests pending.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
