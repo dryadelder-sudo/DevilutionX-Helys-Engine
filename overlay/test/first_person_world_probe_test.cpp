@@ -31,6 +31,30 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Manual isolated QA: actor ticks and world pause are separate.
+        QaPauseState qa;
+        assert(qa.AllowActorTick(true,false));
+        qa.ToggleActors();
+        assert(qa.ActorsFrozen(true,false)&&!qa.WorldPaused(true,false));
+        assert(!qa.AllowActorTick(true,false));
+        assert(QaIsoAllowed(true,false,false,false));
+        assert(qa.ActorsFrozen(true,false));
+        qa.StepActors();
+        assert(qa.AllowActorTick(true,false)&&!qa.AllowActorTick(true,false));
+        qa.ToggleAll();
+        assert(qa.WorldPaused(true,false)&&!qa.AllowActorTick(true,false));
+        assert(!qa.WorldPaused(false,false)&&qa.AllowActorTick(false,false));
+        assert(!qa.WorldPaused(true,true)&&qa.AllowActorTick(true,true));
+        qa.StepActors();
+        assert(!qa.WorldPaused(true,false)&&qa.AllowActorTick(true,false));
+        assert(!qa.AllowActorTick(true,false));
+        qa.Reset();
+        assert(qa.AllowActorTick(true,false)&&!qa.ActorsFrozen(true,false));
+        assert(!QaIsoAllowed(false,false,false,false));
+        assert(!QaIsoAllowed(true,true,false,false));
+        assert(!QaIsoAllowed(true,false,true,false));
+        assert(!QaIsoAllowed(true,false,false,true));
+    }
     { // Generic actor presentation: original abstract opaque test shape.
         assert(ChooseActorPresentation(true,true,true)==ActorPresentation::ReplacementMesh);
         assert(ChooseActorPresentation(false,true,true)==ActorPresentation::Relief);
