@@ -2,11 +2,17 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9 initial handset report — relief not visually distinguishable
+
+- Maintainer reports no discernible visual difference after testing. Diagnostic `devx-helys-engine-autodiagnostics-1797790181599.txt` (schema/version 9): 3970/3970 Vulkan Direct frames, 0 CPU fallbacks/drops/retries; 3141 FPS3D and 654 ISO3D presentations; aggregate interval average 115.266 FPS, p95 11 ms (mixed scenes, not an isolated relief benchmark).
+- The current report does not record toggle transitions, eligible actor counts, fallback reasons or emitted relief geometry. Thus it cannot establish relief actually reached the renderer. The camera-facing geometry also has at most 0.15 world tile depth (often less) with unchanged UV and lighting, so a subtle or invisible difference is plausible even when active. Do not mark visual QA passed.
+- Next: instrument toggle, per-scene eligible/accepted/fallback/actually submitted relief counts, and add an optional obvious debug wireframe or depth tint/strength comparison to validate geometry in both 3D paths. Keep original renderer comparison and native simulation/occupancy unchanged. After verification, proceed to directional correspondence and meaningful presentation improvements. No new build launched from this report.
+
 ## 0.9 internal Android candidate — signed APK ready, relink pending
 
 - CI run [50659389320](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50659389320), build job 156318532250 succeeded; relink job 156321813662 in progress at maintainer's explicit check. No further polling. Source pin `162570b93fcee282fa017cee76aab6aabdc77e14`; CI commit `f1be629bf326679c80edbffebe17fff45a07002c`.
 - APK artifact 17379763291; matching redistribution artifact 17379813109. Both artifact ZIP hashes, APK/source/kit checksum list, exact prepared source digest (1603 files), kit source commit/source SHA, APK ZIP integrity/ABI/catalog/notices and embedded permanent signing certificate matched. CI verified signature and Android package/version. APK SHA-256 `bb3b69017e04f173a46d306db76952e84be1e6714b9fb4531144888770da49d8`; source ZIP `bd55015ddc4c30d8f7a36a11346202416824d8e733c20ec5f14685409f628e19`; kit `cd6906f0e8bf0b668fd578f5870281c9bb1a735be4212aef5d7cb0a0095d90f7`.
-- Exact APK, source, redistribution kit, checksum list and public certificate uploaded to restricted backup. APK saved in maintainer Library and offered privately for device testing. Not yet installed/verified on handset. 0.8 remains the public WIP release; 0.9 is internal only until relink and acceptance. Test DEV RELIEF ON/OFF in FPS/ISO 3D; actual directional warp and custom animated GLB actor support remain pending.
+- Exact APK, source, redistribution kit, checksum list and public certificate uploaded to restricted backup. APK saved in maintainer Library and offered privately for device testing. Initial handset feedback recorded above; relief visual acceptance pending. 0.8 remains the public WIP release; 0.9 is internal only until relink and acceptance. Test DEV RELIEF ON/OFF in FPS/ISO 3D; actual directional warp and custom animated GLB actor support remain pending.
 
 ## 0.9 internal Android candidate — prior staging record
 
