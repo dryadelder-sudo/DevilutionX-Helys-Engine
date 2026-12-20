@@ -15,7 +15,7 @@ Last reviewed: 2026-12-20.
   release SHA-256 sums matched. Verified standalone APK SHA-256:
   `2934323973eea30ca178b6d2e54c2df478f8900e5bd9d2cdbf266ee0bb15f1c7`.
   APK made available to the maintainer; source, docs, APK and redistribution
-  and relink archives backed up privately. Handset testing remains pending.
+  and relink archives backed up privately. Initial 0.4 handset QA received; see below.
 - Android application ID: `org.helys.engine`. The permanent 0.1 public
   signing certificate and key identity are unchanged. See [AGENTS.md](AGENTS.md).
 - Previous verified source: 0.3 / Build #3 / versionCode 3, commit
@@ -42,9 +42,9 @@ Last reviewed: 2026-12-20.
 - Android exports remain separate public/debug paths. Package identity and
   save/configuration locations are unchanged.
 
-## 0.3 handset evidence and 0.4 scope
+## 0.3 handset evidence and 0.4 implementation
 
-- Latest current-version report: `HELYS AUTODIAGNOSTICS schema=9 version=3`.
+- Previous 0.3 report: `HELYS AUTODIAGNOSTICS schema=9 version=3`.
   23,798 Vulkan-direct frames; 3,438 ISO 3D and 19,526 FPS producer frames;
   mixed session average 107.664 FPS and zero Vulkan retries. Catalog bytes
   loaded directly from APK, expected fingerprint and 14 models verified.
@@ -77,11 +77,31 @@ Last reviewed: 2026-12-20.
   the 0.4 overlay changes. Local JDK compiler unavailable; existing Java
   export contract test runs in pinned CI.
 - Pinned Android CI, package/sign/relink gates passed; downloaded APK
-  checksum and archive integrity matched the release manifest. Next: handset QA.
-  Verify both camera directions, oblique movement, doorway clearance,
-  native 2D/FPS/ISO switching and CPU fallback, editor information text
-  in both landscape orientations, transforms, persistence and update install.
-  No 0.4 handset runtime success is claimed before measured evidence.
+  checksum and archive integrity matched the release manifest.
+
+## 0.4 handset evidence and next action
+
+- Current report: `HELYS AUTODIAGNOSTICS schema=9 version=4`.
+  61,453 Vulkan Direct frames, including 37,117 FPS, 18,985 ISO 3D and 5,351
+  native ISO 2D producer frames (the remainder are other producers). Mean
+  interval-derived FPS 91.120; p95 18 ms, p99 23 ms. No Vulkan retries,
+  CPU fallbacks or dropped frames. Mixed workload, not a controlled benchmark.
+  Catalog APK fingerprint matched. The initial scene records 6027 open,
+  2089 blocked, 4428 native cells and `wallExtra=171`. Editor reports logical
+  width 1039, left inset 58, right 0; visual cutout clearance in both landscape
+  orientations still needs confirmation. Do not mix appended previous process
+  totals with this report.
+- Tester confirms rear walls no longer permit passage, but Pepin's intended
+  door into the interior also blocks entry. This is a remaining collision
+  regression, not evidence that every doorway or wall is correct. Screenshots
+  and report confirm the three separate views run. Remaining acceptance:
+  doorway and oblique collision, CPU fallback, cutout in both orientations,
+  persistence and in-place update with saves retained.
+- **Next planned release: 0.5 / Build #5.** See ROADMAP.md for common facing
+  across the three views (continuous FPS, eight-direction ISO 2D and ISO 3D),
+  doorway clearance, and external World Editor model import from Android
+  Download/Models and Windows Documents/DevX-Helys-Engine/Models. This is
+  agreed scope and proposed importer design, not an implemented 0.5 build.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:
