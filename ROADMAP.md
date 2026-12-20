@@ -157,6 +157,12 @@
 
 ## 0.9 — 3D actor / sprite presentation (first priority)
 
+### 0.9.2 directional correspondence
+
+- [x] Both 3D relief witnesses visually confirmed by maintainer.
+- [x] FPS3D generic adjacent-direction resolver and geometry-only silhouette correspondence prototype, fallback, diagnostics and portable tests.
+- [ ] Physical acceptance; general directional asset packs, full 3D volume, animated GLB and texture blend remain separate.
+
 ### 0.9.1 diagnostic follow-up
 
 - [x] Add mode cycle, exaggerated depth, indexed UV grid witness and successful direct submission counts by view/mode; host tests pass.
