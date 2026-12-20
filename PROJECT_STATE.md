@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9 internal Android candidate — CI staged
+
+- Source pin `162570b93fcee282fa017cee76aab6aabdc77e14` (prototype plus versionName 0.9/versionCode 9; same package/signing identity). Prepared tree: 1603 files, SHA-256 `c97de48ea233184049e9f6a864887cde356c981ef839986517d87093543e3ec5`; six files changed from exact 0.8 source. All six Git blob hashes verified against the pin.
+- Re-ran C++ portable tests 3/3 with warnings as errors, Java export identity and Helys notice checks passed. CI candidate commit `f1be629bf326679c80edbffebe17fff45a07002c` staged in restricted repo. Trigger on its public-release CI branch, then do not poll. This is a private test candidate, not promotion: no directional warp or animated GLB actor import yet; default relief OFF. Handset acceptance, Android compile and independent relink pending. Public 0.8 stays latest release.
+- Next: check CI only when asked, deliver verified signed APK for device testing per AGENTS.md; compare RELIEF ON/OFF in FPS/ISO 3D, alpha edges, depth, feet, animation, frame rate. Then direction correspondence and replacement packs.
+
 
 ## 0.9 — active development, not released
 
