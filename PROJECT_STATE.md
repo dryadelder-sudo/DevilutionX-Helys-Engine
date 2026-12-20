@@ -443,3 +443,7 @@ artifacts; include them in the next versioned build and verify with
 - Three standalone C++17 warning-as-error tests passed including new eight-mask, bounds, normals, invalid input and volume tests; notice verifier passed. Native Android CI still pending. VersionName 0.9.4 / versionCode 13, 1604 files, tree SHA256 `7013ff11455875479a0280aa886c29a61a7077b04e305bb961c639b4432aa6a1`; exact public pin `8dbbd5b4916824e71030ebb62cffd0b8433d824e`; restricted CI commit `1089b43d190b1fef6f80a0651dec5d3990113f5d`. No public release promotion and do not monitor Actions unless asked.
 
 - Candidate Drive source archive: https://drive.google.com/file/d/1OxT-9yUPI-A1acVkxOqlx7Hfdq2_BZM3/view?usp=drivesdk; docs: https://drive.google.com/file/d/1tjMBA9smxrj_-SUGCqiYZ4WpcR98fk1m/view?usp=drivesdk. SHA256 source `b80b733eea407c0b47d9c6523d27ec1a8595fc72e851a77a5906109487e44788`, docs `6977acafe3d5f66eb0e91e1f9b674f025c92aa0e8625f6110d17014eed0e6cad`; integrity checked. These are pre-CI candidate backups.
+
+## Actor Workshop — approved next direction (2026-12-20)
+
+Recipe-first deterministic local reconstruction approved by maintainer: author once, save local model and replayable recipe, share recipe only, generate asynchronously at first encounter from user-owned inputs and cache locally. See DEVELOPMENT.md and ROADMAP.md. Next implement actor catalog/pose extraction and operation recorder/replay after 0.9.4 device validation. Documentation only; no implementation, version bump, build or CI monitoring.
