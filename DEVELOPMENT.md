@@ -45,6 +45,8 @@ See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md) for the current prototype, re
 
 For relief QA, use the four-mode DEV cycle and REPORT; ACTOR_RELIEF aggregates successful direct submissions by view and mode, not distinct actors or visible fragments. The GRID debug witness is palette-indexed and alpha-masked; do not treat it as full mesh reconstruction.
 
+0.9.2 WARP is geometry-only on compatible FPS directional frames and preserves artist source UV/alpha, native anim phase and feet. Keep profile cache bounded and copy data before cache eviction. WARP diagnostics and handset acceptance do not imply texture blending or complete reconstructed models.
+
 ## 3. Host validation
 
 With a C++17 compiler and assertions enabled, from the prepared source tree:
