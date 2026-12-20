@@ -124,9 +124,10 @@ a workaround for an unexpected signature mismatch.
 
 ## 6. Archive, diagnostics and handoff
 
-- Verify the signed APK and matching source ZIP, recipient kit, relink report,
-  SHA-256 file and public certificate against the exact successful run and code
-  commit. Keep a restricted backup of the exact source overlay and current
+- Verify the signed APK and matching source ZIP, recipient kit,
+  SHA-256 file and public certificate against the exact successful build job and code
+  commit. Archive the independent relink report separately when it succeeds;
+  it is required for public release, not private maintainer testing. Keep a restricted backup of the exact source overlay and current
   documentation plus the verified artifacts. Verify archive integrity and hashes
   after upload. Preserve existing backups and prior release pins.
 - Provide the standalone APK directly to the tester, verified and unmodified;
@@ -203,7 +204,7 @@ walls, elevated geometry, view transitions and safe-area scaling.
 
 Once an Android build is triggered, report the exact GitHub Actions run link and stop. No periodic CI polling or status checks. Resume checking, failure diagnosis, signing/relink verification and artifact delivery only at the maintainer's explicit request. The workflow continues independently; stopping monitoring does not cancel it.
 
-When the maintainer requests a check and the complete release CI has succeeded, verify the signed standalone APK, matching checksums and independent LGPL relink, then immediately deliver the actual `.apk` as a direct downloadable attachment/link (not merely the Actions URL, ZIP, or build status). Persist it in the maintainer's file Library and verified restricted backup. If CI has not fully succeeded, send the current status and Actions URL, then stop; no polling. Never re-sign or substitute a different build.
+When the maintainer explicitly requests the APK, a successful signed ARM64 build may be delivered privately for internal device testing before the independent LGPL relink finishes, provided package identity, permanent certificate, catalog/notices, exact corresponding source, recipient kit and all checksums are verified and the matching materials are retained in restricted backup. Mark it **internal test APK — relink pending**; do not publish or promote it to a verified release until the relink succeeds. Deliver the actual standalone `.apk` directly and persist it in the maintainer's Library. If the build itself has not succeeded or any required integrity check fails, provide status and Actions URL only. Never re-sign, substitute another build, or poll CI. Check the relink only on explicit request; archive its result and update the status separately.
 
 ## Helys attribution release gate
 
