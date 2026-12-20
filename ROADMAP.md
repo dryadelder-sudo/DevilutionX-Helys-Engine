@@ -137,10 +137,45 @@
 - [x] Include staged Helys notices/credits; host C++ tests and notice source check.
 - [ ] Signed CI and independent LGPL relink, then device acceptance.
 
+## 0.8 — public WIP: bounded step-up/down and shared character elevation
+
+- [x] Record 0.7 handset observation: a low visible threshold blocks FPS entry; ISO 3D cannot route behind the nearby NPC. The precise model/actor contribution is still unverified.
+- [x] Implement generic authored mesh foot support for flat triangles above the base plane up to 0.30 world tiles; no named-location exceptions. Raise/lower the foot datum on contact and re-check body clearance against the original mesh at that elevation. Keep generated non-authored props, water, bounds, real actors and transition guards solid.
+- [x] Share the same geometry solver between continuous FPS circle queries and tile-centered ISO destinations/edge sweeps. Ground the FPS eye and ISO player billboard on this datum; native 2D and save formats remain unchanged.
+- [x] All three full C++17 contract tests passed with -O2 -Wall -Wextra -Werror using recovered verified 0.7 prepared tree plus the exact candidate changes; existing wall/opening and new threshold/ceiling cases passed.
+- [x] Recover exact prepared source/catalog and verify baseline and candidate blob identities; all three C++ tests, Java export contract (local JDK 21) and source attribution passed.
+- [x] Add 130 ms elapsed-time smooth height presentation for FPS eye and ISO player, preserving exact physical support/collision. Prepare first scene sample, reset on discontinuities, request redraws while easing and preserve state when switching directly between 3D views. Host rise/fall, time partition, reversal and reset tests pass.
+- [x] Native Android compile/package passed.
+- [ ] Runtime performance, render/collision parity and handset acceptance still pending.
+- [ ] Verify on the actual handset whether the threshold is within the step height and whether its top geometry is flat. Observe step up/down, head clearance, diagonal traversal, rear walls and the route around the NPC. If ISO has a remaining actor/edge constraint, log the actual rejection cause and adjust routing without allowing movement through actors or reverting to continuous ISO movement.
+- [ ] Add ramps, larger elevation differences, explicit walkable surface tags, per-floor connectivity and general stacked surfaces only after bounded thresholds are accepted. Avoid automatically inheriting legacy art collision.
+- [x] Set 0.8/versionCode 8 for release candidate.
+- [x] Restricted CI manifest pinned to merged code; permanent signing identity retained; Android build and independent relink passed.
+- [x] Publish [0.8 WIP pre-release](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8) with APK, exact source, redistribution kit, checksums, certificate, relink evidence and GLB model guide.
+- [ ] Physical threshold/NPC routing acceptance and Windows runtime verification.
+
+
+## 0.9 — 3D actor / sprite presentation (first priority)
+
+- [ ] Build a shared 3D actor presentation for NPCs and enemies first: world-space sprite rendering, depth/occlusion, ground height, facing and existing animation states in both FPS and ISO 3D. Preserve native gameplay, actor occupancy and legacy ISO 2D.
+- [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not generate or distribute copies of proprietary textures or characters. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
+- [ ] Validate idle, walk, attack, hit and death states, scale, directional changes, depth against walls and terrain, missing-asset fallback and performance on Android. Extend to player/equipment presentation after NPC/enemy baseline is stable.
+- [ ] Keep NPC/enemy collision consistent in FPS and tile-based ISO 3D; finish 0.8 threshold/routing acceptance and distinguish presentation from collision.
+- [ ] Host regression tests, updated asset documentation, signed Android ARM64 test build and independent LGPL relink before public promotion.
+
+## 0.10 — Vertical Movement (after 0.9 actor presentation)
+
+- [ ] Shared vertical movement controller with actual foot height and velocity, time-step-independent gravity, support/ground detection, landing and ceiling collision; preserve 0.8 bounded step-up/down and smooth camera/actor presentation.
+- [ ] Jump: manual FPS input, bounded automatic ISO 3D traversal only where allowed; jump clearance, landing and collision sweeps. Retain protected gameplay barriers, water/bounds and actor occupancy.
+- [ ] Crouch: manual FPS input, automatic ISO 3D clearance only where allowed; reduce real collision height, smooth camera/actor height, prevent standing up under obstructions.
+- [ ] World Editor: evaluate explicit solid, walkable, jumpable, crouchable, decorative and protected barrier properties, stable persistence and generic fixtures. Do not change legacy 2D or save identity. Keep FPS continuous and ISO 3D tile-based.
+- [ ] Proposed start values to tune against actual scale: standing height 1.10, crouch 0.60, jump apex 0.55, max step 0.30 world tiles; gravity 6 tiles/s². PC Space/Ctrl and Android dedicated jump/crouch controls, subject to input conflict and device validation.
+- [ ] Test step-up without jumping, overhead collision, low passages, forbidden stand-up, landing on elevated supports, no tunneling, no bypass of protected barriers, both 3D routes, frame-rate independence and legacy 2D regressions. Document limits; signed build and independent relink.
+
 ## Later
 
-- Original animated 3D character, creature and NPC model pipeline, with
-  skeletal motion/attachment slots for original weapons, shields and armor.
+- Extend the original/licensed 3D actor pipeline with skeletal motion and
+  attachment slots for original weapons, shields and armor.
 - Original dungeon material/texture, lighting, surface and shadow pipeline.
 
 - Improve roof/wall occlusion, elevated-surface picking and actor presentation.
@@ -151,19 +186,3 @@
   with matching notices and corresponding source/relink materials.
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
-
-## 0.8 — public WIP: bounded step-up/down and shared character elevation
-
-- [x] Record 0.7 handset observation: a low visible threshold blocks FPS entry; ISO 3D cannot route behind the nearby NPC. The precise model/actor contribution is still unverified.
-- [x] Implement generic authored mesh foot support for flat triangles above the base plane up to 0.30 world tiles; no named-location exceptions. Raise/lower the foot datum on contact and re-check body clearance against the original mesh at that elevation. Keep generated non-authored props, water, bounds, real actors and transition guards solid.
-- [x] Share the same geometry solver between continuous FPS circle queries and tile-centered ISO destinations/edge sweeps. Ground the FPS eye and ISO player billboard on this datum; native 2D and save formats remain unchanged.
-- [x] All three full C++17 contract tests passed with -O2 -Wall -Wextra -Werror using recovered verified 0.7 prepared tree plus the exact candidate changes; existing wall/opening and new threshold/ceiling cases passed.
-- [x] Recover exact prepared source/catalog and verify baseline and candidate blob identities; all three C++ tests, Java export contract (local JDK 21) and source attribution passed.
-- [x] Add 130 ms elapsed-time smooth height presentation for FPS eye and ISO player, preserving exact physical support/collision. Prepare first scene sample, reset on discontinuities, request redraws while easing and preserve state when switching directly between 3D views. Host rise/fall, time partition, reversal and reset tests pass.
-- [ ] Native compile/package, runtime performance, render/collision parity and handset acceptance still pending.
-- [ ] Verify on the actual handset whether the threshold is within the step height and whether its top geometry is flat. Observe step up/down, head clearance, diagonal traversal, rear walls and the route around the NPC. If ISO has a remaining actor/edge constraint, log the actual rejection cause and adjust routing without allowing movement through actors or reverting to continuous ISO movement.
-- [ ] Add ramps, larger elevation differences, explicit walkable surface tags, per-floor connectivity and general stacked surfaces only after bounded thresholds are accepted. Avoid automatically inheriting legacy art collision.
-- [x] Set 0.8/versionCode 8 for release candidate.
-- [x] Restricted CI manifest pinned to merged code; permanent signing identity retained; Android build and independent relink passed.
-- [x] Publish [0.8 WIP pre-release](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8) with APK, exact source, redistribution kit, checksums, certificate, relink evidence and GLB model guide.
-- [ ] Physical threshold/NPC routing acceptance and Windows runtime verification.
