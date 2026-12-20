@@ -9,6 +9,8 @@ Last reviewed: 2026-12-20.
 - Optional generic actor sprite relief with shared GPU FPS/ISO and software FPS, default off. Portable C++ 3/3, Java export identity and Helys source notice verifier passed. No Android compile, build, relink or merge yet. Direction warp/blend, replacement model pack and animated GLB integration are pending.
 - Resume exactly from the branch's [ACTOR_PRESENTATION.md](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/blob/helys-0.9-actor-relief/ACTOR_PRESENTATION.md). Next: validate prototype on Android, then directional correspondence and replacement pack stages. 0.8 stays latest signed and published APK.
 
+- Restricted Drive backup uploaded: 1603-file prepared source archive (only five files differ from the 0.8 prepared source), SHA-256 `b873e440787ec8575ba9ec676bce26ea4a322db1f33c9bbc147e008fdd894432`; eight-file documentation archive SHA-256 `2572368a66e85557a7c2e6684a58bdddd073651880cc167ee10ac4f4e0a52e0c`. Both ZIP integrity checks passed; uploaded successfully. No APK for this checkpoint.
+
 ## 0.8 / Build #8 — public WIP pre-release
 
 - Merged PR #1; immutable code pin `9e91026f4dad1f9818f5b0d631d8b4064ed09313`; private CI commit `3ae92ef47de5d971be7f1d4d238d9cd95a223af5`; run [50635838371](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50635838371) queued at launch. No polling unless requested.
