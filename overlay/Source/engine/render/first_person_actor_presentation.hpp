@@ -39,6 +39,16 @@ inline ActorDirectionBlend ActorDirectionalNeighbors(double radians)
 // Bounded, camera-facing relief, not a reconstruction of a full 3D model.
 // Palette index zero is transparent. Depth is estimated from the silhouette;
 // UVs are untouched. No texture is duplicated or written to disk.
+enum class ActorReliefMode : uint8_t { Off, Normal, Deep, Grid };
+inline constexpr double ActorReliefStrength(ActorReliefMode mode)
+{
+    return mode == ActorReliefMode::Deep || mode == ActorReliefMode::Grid ? 3.0 : 1.0;
+}
+struct ActorReliefEvidence {
+    bool captured = false, iso = false;
+    ActorReliefMode mode = ActorReliefMode::Off;
+    uint64_t eligible=0, accepted=0, invalid=0, budget=0, submitted=0, triangles=0, gpuBudget=0, culled=0;
+};
 struct ActorReliefGrid {
     static constexpr int Cells = 8;
     static constexpr int Side = Cells + 1;
@@ -81,9 +91,9 @@ inline std::shared_ptr<const ActorReliefGrid> BuildActorRelief(const uint8_t *pi
 
 template <class Emit>
 inline void EmitActorReliefTriangles(const ActorReliefGrid &grid, Vec2 position,
-    double bottom, double width, double height, Vec2 forward, Vec2 right, Emit emit)
+    double bottom, double width, double height, Vec2 forward, Vec2 right, Emit emit, ActorReliefMode mode=ActorReliefMode::Normal)
 {
-    const double thickness = std::min(.15, width * .16);
+    const double thickness = std::min(.15, width * .16) * ActorReliefStrength(mode);
     const auto vertex = [&](int x, int y) {
         const double u = double(x) / ActorReliefGrid::Cells;
         const double v = double(y) / ActorReliefGrid::Cells;
