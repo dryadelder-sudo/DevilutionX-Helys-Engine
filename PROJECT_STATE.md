@@ -4,12 +4,21 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
-- **0.6 / Build #6 / Android versionCode 6 — source candidate**. Host C++ tests
-  3/3 pass. Public source pinned to `9c5a8e6280c056b6727542da09f4afaed69eb790`; private CI commit
-  `5e76219f332d07512b91c8feead83c93ecceed7e`; run `50625083474` queued/in progress.
+- **0.6 / Build #6 / Android versionCode 6 — verified signed CI build**.
+  Host C++ tests 3/3 pass. Public source pinned to `9c5a8e6280c056b6727542da09f4afaed69eb790`; private CI commit
+  `5e76219f332d07512b91c8feead83c93ecceed7e`; run `50625083474` succeeded (build and independent LGPL relink).
   Prepared tree digest `fce3b438f513ff0f498d328486de87c849b3b966c13afc546a17cee8dfad000c` (1599 files).
-  Signed package and independent relink verification pending.
-  0.5 remains the last verified signed build.
+  Signed APK artifact `17366072189`; redistribution artifact `17365838135`;
+  relink evidence `17366428154`. All downloaded archive digests and release SHA-256 sums matched.
+  APK SHA-256: `76c7bc3a696b6795336f6287bf99c6da804e3a6a311e392ed313aef9b1f56e88`.
+  Exact source ZIP SHA-256: `0cf9042aa76d4b10ff9baf352637a488dd0cd76c0aa544542aba32e96bab4c68`.
+  Redistribution kit SHA-256: `7d9494a72e09c880269010d692a398d6948bb6ef1d5ef510fe04deb460ae2126`.
+  CI verified the permanent signing certificate, package identity and notices;
+  independent recipient-kit rebuild/relink confirmed both modified library markers.
+  Standalone APK delivered to maintainer; exact source, APK, recipient kit,
+  relink evidence, checksums and public certificate backed up privately (sizes verified).
+  Physical Android acceptance and Windows build/runtime still pending; not a public binary release.
+  Attribution changes after the pin are reserved for the next version.
 
 - **0.5 / Build #5 / Android versionCode 5 — verified signed CI build**:
   shared facing, doorway geometry-aware navigation, GLB import and user documentation.
@@ -188,9 +197,9 @@ Keep this file current at every meaningful handoff. Repeatable process:
   bridge surfaces; both FPS and ISO 3D must query the same surface/obstacle
   policy, not globally clear water tiles beneath a bridge. No changes to
   the native 2D collision map or user save identity. See ROADMAP.md for
-  acceptance criteria. 0.6 source candidate is implemented; see below.
+  acceptance criteria. 0.6 implementation and CI gates are complete; see below.
 
-## 0.6 source candidate
+## 0.6 verified CI implementation
 
 - Explicit surface grid: native, ground, water, bridge; per-tile metadata
   independently persisted atomically as `world-surfaces-v1.txt`. A malformed
@@ -212,7 +221,7 @@ Keep this file current at every meaningful handoff. Repeatable process:
   water remains blocked. No stacked/ramp navigation or unsupported CPU height
   rendering is claimed. Original test fixtures cover width, bridge removal,
   protected guards, malformed persistence, surface heights and terrain cache.
-- Remaining: Android signed CI, independent LGPL relink and device acceptance
+- Remaining: device acceptance
   of appropriate painted surfaces and doorway/legacy collision, facing,
   editor/GLB persistence, in-place update and CPU/native 2D fallback.
   Windows compile and runtime are separate pending checks.
