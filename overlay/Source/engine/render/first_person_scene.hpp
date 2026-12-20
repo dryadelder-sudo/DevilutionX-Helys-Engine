@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "engine/render/first_person_world.hpp"
+#include "engine/render/first_person_surface.hpp"
 #include "engine/render/first_person_architecture.hpp"
 
 namespace devilution::first_person {
@@ -96,6 +97,7 @@ struct SceneCell {
     std::array<MaterialId,2> walls;
     int nativeLight;
     bool solidWall, floorHole;
+    SurfaceType surface=SurfaceType::Native;
 };
 struct ScenePanel {
     int x,y,face;
@@ -198,7 +200,7 @@ inline int SceneLight(bool town,int native,double distance,bool side,int levels)
 // GPU-ready terrain face descriptions, independent of rasterization.
 // Floor/ceiling/wall index zero uses an opaque fallback, unlike sprite
 // and mesh alpha-test. Wall UVs reproduce DDA orientation and 12..127 crop.
-enum class TerrainKind:uint8_t { Floor,Ceiling,Wall };
+enum class TerrainKind:uint8_t { Floor,Ceiling,Wall,Bank };
 struct TerrainFace {
     std::array<MeshVertex,4> vertices;
     MaterialId image,fallback;
@@ -214,12 +216,28 @@ void EmitSceneTerrain(const SceneFrame &scene,Submit &&submit)
     for(const auto &c:scene.cells) {
         const double x=c.x,y=c.y;
         const Vec2 a{x,y},b{x+1,y},d{x,y+1},e{x+1,y+1};
+        const double floorZ=SurfaceHeight(c.surface);
         if(!c.floorHole)
-            submit(TerrainFace{{MeshVertex{a,0,0,0},MeshVertex{b,0,1,0},MeshVertex{e,0,1,1},MeshVertex{d,0,0,1}},
+            submit(TerrainFace{{MeshVertex{a,floorZ,0,0},MeshVertex{b,floorZ,1,0},MeshVertex{e,floorZ,1,1},MeshVertex{d,floorZ,0,1}},
                 c.floor,scene.floorFallback,TerrainKind::Floor,c.x,c.y,false,c.x,c.y});
         if(!scene.town&&!scene.view.isometric)
             submit(TerrainFace{{MeshVertex{a,z,0,0},MeshVertex{d,z,0,1},MeshVertex{e,z,1,1},MeshVertex{b,z,1,0}},
                 scene.ceiling,scene.floorFallback,TerrainKind::Ceiling,c.x,c.y,false,c.x,c.y});
+        // Raised banks and bridge sides between the dry deck/ground and
+        // recessed water. Emit each edge once from its higher owner.
+        if (!c.floorHole && !c.solidWall) {
+            const auto bank=[&](int nx,int ny,Vec2 u0,Vec2 u1,bool side) {
+                const auto *neighbor=scene.Cell(nx,ny);
+                if(!neighbor || neighbor->floorHole || neighbor->solidWall) return;
+                const double lower=SurfaceHeight(neighbor->surface);
+                if(lower>=floorZ)return;
+                submit(TerrainFace{{MeshVertex{u0,lower,0,1},MeshVertex{u1,lower,1,1},
+                    MeshVertex{u1,floorZ,1,0},MeshVertex{u0,floorZ,0,0}},
+                    c.floor,scene.floorFallback,TerrainKind::Bank,c.x,c.y,side,c.x,c.y});
+            };
+            bank(c.x-1,c.y,d,a,false); bank(c.x+1,c.y,b,e,false);
+            bank(c.x,c.y-1,a,b,true); bank(c.x,c.y+1,e,d,true);
+        }
         if(!c.solidWall)continue;
         // Only exposed boundaries. Neighbors outside the captured rectangle
         // are omitted: it already includes a one-cell far-clip margin.

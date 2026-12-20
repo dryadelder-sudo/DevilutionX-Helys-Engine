@@ -10,6 +10,8 @@
 #endif
 #include "engine/render/first_person_world_probe.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
+#include "engine/render/first_person_surface.hpp"
+#include "engine/render/first_person_free_motion.hpp"
 #include "engine/render/first_person_view_controls.hpp"
 #include "engine/render/first_person_glb.hpp"
 #include "engine/render/first_person_readback.hpp"
@@ -29,6 +31,48 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // An original, generic 5x3 water-crossing fixture.
+        SurfaceGrid grid; grid.Reset(5,3);
+        for(int y=0;y<3;++y)assert(grid.Set(2,y,SurfaceType::Water));
+        const auto blocked=[&](int x,int y){
+            return ResolveSurfaceCollision(grid.At(x,y),grid.Valid(x,y),false,0,false).collision!=0;
+        };
+        assert(!FreeCircleFits({2.5,1.5},blocked));
+        assert(grid.Set(2,1,SurfaceType::Bridge));
+        assert(FreeCircleFits({2.5,1.5},blocked));
+        assert(!FreeCircleFits({2.5,1.1},blocked));
+        assert(FreeSlide({1.5,1.5},{2.,0.},blocked).x>3.4);
+        assert(FreeSlide({1.5,.5},{2.,0.},blocked).x<2.);
+        assert(ResolveSurfaceCollision(SurfaceType::Bridge,true,false,1,true).reason==SurfaceBlockReason::Mesh);
+        assert(ResolveSurfaceCollision(SurfaceType::Bridge,true,true,0,true).collision==-1);
+        assert(ResolveSurfaceCollision(SurfaceType::Bridge,false,false,0,false).collision==1);
+        assert(ResolveSurfaceCollision(SurfaceType::Ground,true,false,-1,true).collision==0);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,-1,true).reason==SurfaceBlockReason::NativeFallback);
+        std::stringstream save;grid.Write(save);SurfaceGrid copy;copy.Reset(5,3);
+        assert(copy.Read(save)&&copy.At(2,1)==SurfaceType::Bridge);
+        assert(copy.Set(2,1,SurfaceType::Water));
+        assert(grid.Set(2,1,SurfaceType::Water));
+        assert(!FreeCircleFits({2.5,1.5},blocked));
+        std::stringstream bad("SURFACES1 5 3 2 2 1 3 2 1 2");
+        assert(!copy.Read(bad)&&copy.At(2,1)==SurfaceType::Water);
+        assert(!copy.Set(-1,0,SurfaceType::Water));
+        SceneFrame scene;scene.town=true;scene.x0=0;scene.x1=3;scene.y0=0;scene.y1=1;
+        scene.cells={{0,0,0,{0,0},0,false,false,SurfaceType::Ground},
+                     {1,0,0,{0,0},0,false,false,SurfaceType::Water},
+                     {2,0,0,{0,0},0,false,false,SurfaceType::Bridge}};
+        WorldTerrainCache cache;
+        int banks=0,wet=0,deck=0;
+        cache.Emit(scene,[&](TerrainFace f){
+            if(f.kind==TerrainKind::Bank){++banks;assert(f.vertices[0].height==WaterSurfaceHeight&&f.vertices[2].height==0);}
+            if(f.kind==TerrainKind::Floor&&f.ownerX==1){++wet;assert(f.vertices[0].height==WaterSurfaceHeight);}
+            if(f.kind==TerrainKind::Floor&&f.ownerX==2){++deck;assert(f.vertices[0].height==0);}
+        });
+        assert(banks==2&&wet==1&&deck==1);
+        scene.cells[1].surface=SurfaceType::Bridge;banks=0;
+        cache.Emit(scene,[&](TerrainFace f){banks+=f.kind==TerrainKind::Bank;});
+        assert(banks==0); // cached topology invalidates after an edit
+    }
+
     {
         assert(IsoCaptureRadius(800, 400, IsoTileFocal) == 32);
         assert(IsoCaptureRadius(4000, 1600, IsoTileFocal) == 49);

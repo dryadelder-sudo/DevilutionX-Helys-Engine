@@ -89,7 +89,7 @@ public:
 
         const std::array<int, 4> bounds { scene.x0, scene.x1, scene.y0, scene.y1 };
         const auto matchesCell = [](const SceneCell &a, const SceneCell &b) {
-            return a.x == b.x && a.y == b.y && a.solidWall == b.solidWall && a.floorHole == b.floorHole;
+            return a.x == b.x && a.y == b.y && a.solidWall == b.solidWall && a.floorHole == b.floorHole && a.surface == b.surface;
         };
         if (bounds_ != bounds || town_ != scene.town || iso_ != scene.view.isometric || roomHeight_ != scene.view.roomHeight
             || !std::equal(topology_.begin(), topology_.end(), scene.cells.begin(), scene.cells.end(), matchesCell)) {
@@ -109,7 +109,7 @@ public:
             const auto *owner = scene.Cell(face.ownerX, face.ownerY);
             if (owner == nullptr)
                 throw std::runtime_error("Invalid cached terrain face owner");
-            face.image = face.kind == TerrainKind::Floor ? owner->floor
+            face.image = (face.kind == TerrainKind::Floor || face.kind == TerrainKind::Bank) ? owner->floor
                 : face.kind == TerrainKind::Ceiling ? scene.ceiling : owner->walls[face.side];
             face.fallback = face.kind == TerrainKind::Wall ? scene.wallFallback : scene.floorFallback;
             submit(face);

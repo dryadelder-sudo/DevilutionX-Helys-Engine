@@ -4,6 +4,10 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
+- **0.6 / Build #6 / Android versionCode 6 — source candidate**. Host C++ tests
+  3/3 pass. Public source/CI pin and signed package verification pending.
+  0.5 remains the last verified signed build.
+
 - **0.5 / Build #5 / Android versionCode 5 — verified signed CI build**:
   shared facing, doorway geometry-aware navigation, GLB import and user documentation.
   Source pinned to `f0bddba3f75236645196a3c48a330a7dcb231001`; CI commit
@@ -181,4 +185,31 @@ Keep this file current at every meaningful handoff. Repeatable process:
   bridge surfaces; both FPS and ISO 3D must query the same surface/obstacle
   policy, not globally clear water tiles beneath a bridge. No changes to
   the native 2D collision map or user save identity. See ROADMAP.md for
-  acceptance criteria. No 0.6 code or build yet.
+  acceptance criteria. 0.6 source candidate is implemented; see below.
+
+## 0.6 source candidate
+
+- Explicit surface grid: native, ground, water, bridge; per-tile metadata
+  independently persisted atomically as `world-surfaces-v1.txt`. A malformed
+  file is not overwritten. Water surface is recessed 0.30 tile; original
+  procedural indexed water/deck materials, vertical bank/deck-side faces
+  in both Vulkan views. Flat CPU reference uses new material without depth.
+- Legacy static art properties are isolated from real gameplay guards;
+  unrepresented source cells open, while genuinely visible native fallback
+  retains its static collision. Authored/generic geometry remains solid.
+  Dynamic objects, actors, trigger/stair cells, bounds and void retain authority;
+  unknown art-only specials remain visually protected but do not by themselves
+  force unseen solidity. Diagnostic ARCH BLOCK QUERY identifies near-player
+  native static fallback, protected/void, solid mesh, water, or FPS
+  actor/object rejection; speculative path queries are labelled accordingly.
+- World Editor ISO map pin actions GROUND/WATER/BRIDGE/SURF RESET save immediately.
+  Original native art is not classified automatically; paint surfaces explicitly.
+  Native 2D stays unchanged. Generic bridge deck at z=0 connects neighboring
+  walkable tiles above water at z=-0.30; outside adjacent bridge tiles the
+  water remains blocked. No stacked/ramp navigation or unsupported CPU height
+  rendering is claimed. Original test fixtures cover width, bridge removal,
+  protected guards, malformed persistence, surface heights and terrain cache.
+- Remaining: Android signed CI, independent LGPL relink and device acceptance
+  of appropriate painted surfaces and doorway/legacy collision, facing,
+  editor/GLB persistence, in-place update and CPU/native 2D fallback.
+  Windows compile and runtime are separate pending checks.

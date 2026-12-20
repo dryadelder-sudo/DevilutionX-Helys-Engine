@@ -89,32 +89,39 @@
   catalog; in-place update with saves retained.
 - [ ] Windows build and runtime tests (source implementation only so far).
 
-## 0.6 — planned: 3D surface and collision authority
+## 0.6 — Build #6 source candidate: 3D surface and collision authority
 
-- [ ] Separate legacy 2D static art collision from 3D scene collision; do not
+- [x] Separate legacy 2D static art collision from 3D scene collision; do not
   unconditionally disable native gameplay guards. Explicitly classify
   rendered fallback geometry, authored/generated mesh blockers, ground,
   void, actors, interactive objects and triggers. Keep legacy 2D reference
   behavior unchanged. Preserve free FPS movement and tile-based ISO 3D.
-- [ ] Add targeted collision-reason diagnostics for rejected moves (native
+- [x] Add targeted collision-reason diagnostics for rejected moves (native
   static fallback, protected interaction, solid mesh, terrain/water or
   invalid/bounds); identify residual invisible blockers before removing
   their ownership. Test entry, exit, rear/oblique walls and moving/removing
   editor objects with original generic test fixtures.
-- [ ] Add shared height-aware terrain/surface representation and visibly
+- [x] Add shared height-aware terrain/surface representation and visibly
   recessed water with banks; water impassable by default, based on a terrain
   property rather than its texture. Both 3D views use the same scene.
-- [ ] Bridges supply a walkable elevated deck and connected endpoints over
+- [x] Bridges supply a walkable deck at terrain datum and connected endpoints over
   non-walkable water. Retain bank/water collision outside deck width;
-  side/underside geometry remains solid where appropriate. Handle bridge
-  movement, removal/reload and height transitions without hardcoded map
-  coordinates; test generic original water/bridge fixtures in both views.
+  bank/deck-side faces rendered across the height difference. Tile-aligned
+  decks can be repainted or removed and persisted independent of models;
+  no hardcoded map coordinates. Generic navigation/terrain fixtures pass.
+- [x] ISO World Editor pin paint tools plus bounded, atomic persistence.
+  Existing art is not auto-tagged, deck remains at z=0, water at z=-0.30;
+  ramps/stacked floors and exact CPU depth remain later work.
 - [ ] Verify backward-compatible world editor persistence, legacy 2D fallback,
   facing, model import, and navigation; no change to package/save identity.
-- [ ] Host tests, signed ARM64 CI and independent LGPL relink; handset QA
-  and separate Windows gate.
+- [x] Host C++ tests (3/3).
+- [ ] Signed ARM64 CI and independent LGPL relink; handset QA and separate Windows gate.
 
 ## Later
+
+- Original animated 3D character, creature and NPC model pipeline, with
+  skeletal motion/attachment slots for original weapons, shields and armor.
+- Original dungeon material/texture, lighting, surface and shadow pipeline.
 
 - Improve roof/wall occlusion, elevated-surface picking and actor presentation.
 - Refine collision/protected cell handling and editor snap behavior.

@@ -181,3 +181,20 @@ walls, elevated geometry, view transitions and safe-area scaling.
   private SHA-256 named inbox, bounded copies and REFRESH. Native code uses
   config-path cache; Windows resolves Documents and provides desktop editor
   F12. See MODEL_IMPORT.md. Do not bundle user GLBs in release artifacts.
+
+## 0.6 surface technical contract
+
+- `first_person_surface.hpp` owns the explicit grid, surface collision
+  decision and atomic-read metadata contract. Legacy tile art is not enough
+  to identify water. `first_person_scene.hpp` and the terrain cache consume
+  the same surface type, with height in the terrain capture stamp.
+- Ground/bridge at z=0, recessed water at z=-0.30; terrain side faces generated
+  at height differences. Existing mesh collision still applies. Navigation
+  remains 2D topology with surface properties, not stacked level physics.
+- User paint actions on the town ISO editor save a separate config file;
+  disallow protected/occupied tiles, keep original save identity. Native 2D
+  collision and pixels remain reference. Native fallback collision applies
+  only to represented fallback or protected gameplay. CPU depth remains flat.
+- Inspect ARCH BLOCK QUERY reasons; near-player query logs are rate limited
+  and do not alone prove a specific attempted move. Device test from both
+  ends of an original bridge, water sides, repaint/deletion/reload and walls.

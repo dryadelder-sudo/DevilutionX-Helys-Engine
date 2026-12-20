@@ -75,6 +75,7 @@
 #endif
 #include "engine/render/first_person_architecture_editor.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
+#include "engine/render/first_person_surface.hpp"
 #include "engine/render/first_person_view_controls.hpp"
 #include "engine/render/first_person_iso_projection.hpp"
 #include "engine/render/first_person_scene.hpp"
@@ -533,6 +534,33 @@ std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
 std::vector<ArchitectureEdit> ArchitectureEdits;
 std::vector<PropVolume> ArchitectureEditedMeshes;
 ArchitectureCollisionGrid ArchitectureNavigation;
+SurfaceGrid TownSurfaces;
+bool TownSurfacesLoaded=false,TownSurfacesWritable=false;
+std::string TownSurfaceFile;
+void LoadTownSurfaces()
+{
+    if(TownSurfacesLoaded)return;
+    TownSurfacesLoaded=true;
+    TownSurfaces.Reset(MAXDUNX,MAXDUNY);
+    const auto root=paths::ConfigPath();
+    if(root.empty())return;
+    TownSurfaceFile=root;
+    if(TownSurfaceFile.back()!='/'&&TownSurfaceFile.back()!='\\')TownSurfaceFile+='/';
+    TownSurfaceFile+="world-surfaces-v1.txt";
+    std::ifstream in(TownSurfaceFile);
+    if(in) {
+        if(!TownSurfaces.Read(in)) {
+            LogError("Invalid world surfaces; original file preserved");
+            return;
+        }
+    } else if(FileExists(TownSurfaceFile))return;
+    TownSurfacesWritable=true;
+}
+bool SaveTownSurfaces(const SurfaceGrid &candidate)
+{
+    return TownSurfacesWritable && WriteDiagnosticReportAtomically(TownSurfaceFile,
+        [&](std::ostream &out){candidate.Write(out);});
+}
 uint64_t ArchitectureNavigationRevision=0;
 std::vector<ArchitectureDeletion> ArchitectureDeletedOrigins;
 std::vector<uint8_t> ArchitectureDeletedCells;
@@ -1745,15 +1773,19 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
 // Keep visual masking and collision arbitration on the same protected cells.
 // Vegetation specials consumed by an accepted generated tree are not unknown
 // interactive specials; all other original special/actor/trigger rules remain.
-bool ArchitectureProtectedCell(Point position)
+bool ArchitectureGameplayProtectedCell(Point position)
 {
     if(!InDungeonBounds(position)||dPiece[position.x][position.y]==0)return true;
-    const auto idx=size_t(position.x)*MAXDUNY+position.y;
-    if((dSpecial[position.x][position.y]!=0&&TownVegetationSpecialClaimed[idx]!=uint8_t(dSpecial[position.x][position.y]))||
-        dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return true;
+    if(dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return true;
     for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return true;
     for(const auto &t:Towners)if(t.anim&&t.position==position)return true;
     return false;
+}
+bool ArchitectureProtectedCell(Point position)
+{
+    if(ArchitectureGameplayProtectedCell(position))return true;
+    const auto idx=size_t(position.x)*MAXDUNY+position.y;
+    return dSpecial[position.x][position.y]!=0&&TownVegetationSpecialClaimed[idx]!=uint8_t(dSpecial[position.x][position.y]);
 }
 // Recompose only native fallback groups affected by a footprint edit, keeping
 // unrelated contributors in mixed groups. No source pixels are changed.
@@ -1793,21 +1825,73 @@ void RecomposeNativeProp(StaticProp &prop,const std::vector<size_t> &active)
     prop.elevation=(grouping*16+225-maxY-1)/32.;
     prop.art=std::move(cropped);
 }
+SurfaceType TownSurfaceAt(int x,int y)
+{
+    if(!ArchitectureDeletionScope()||ArchitectureBlankActive()||!TownSurfacesLoaded)return SurfaceType::Native;
+    const auto kind=TownSurfaces.At(x,y);
+    // Dynamic/native special cells retain their original semantics. Explicit
+    // authored cells are never permitted to hide protected/static triggers.
+    return kind!=SurfaceType::Native&&ArchitectureGameplayProtectedCell({x,y})?SurfaceType::Native:kind;
+}
+SurfaceDecision ArchitectureSurfaceDecision(Point position)
+{
+    if(!ArchitectureDeletionScope()||ArchitectureBlankActive())return {-1,SurfaceBlockReason::Clear};
+    const bool valid=InDungeonBounds(position)&&dPiece[position.x][position.y]!=0;
+    if(!valid)return {1,SurfaceBlockReason::Invalid};
+    const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,Enabled);
+    const auto kind=TownSurfaceAt(position.x,position.y);
+    return ResolveSurfaceCollision(kind,valid,
+        ArchitectureGameplayProtectedCell(position),
+        int(state),TileHasAny(position,TileProperties::Solid));
+}
 int ArchitectureGeneratedCollision(Point position)
 {
-    if(!ArchitectureDeletionScope()||!InDungeonBounds(position)||ArchitectureBlankActive())return -1;
-    const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,Enabled);
-    if(state==ArchitectureCollision::Native||ArchitectureProtectedCell(position))return -1;
-    return int(state);
+    return ArchitectureSurfaceDecision(position).collision;
+}
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+void ReportCollisionReason(Point p,const char *reason)
+{
+    // Pathfinding issues many speculative queries. Keep this bounded and
+    // describe a query, not a confirmed attempted movement.
+    static uint32_t previous=0;
+    if(MyPlayer==nullptr||!InDungeonBounds(p)||MyPlayer->position.tile.WalkingDistance(p)>2)return;
+    const auto now=SDL_GetTicks();
+    if(now-previous<750)return;
+    previous=now;
+    char event[160];
+    std::snprintf(event,sizeof(event),"ARCH BLOCK QUERY x=%d y=%d reason=%s mode=%s",p.x,p.y,reason,Enabled?"FPS":"ISO3D");
+    PassiveDiagnostics.Event(now,currlevel,0,event);
+}
+#endif
+const std::array<uint8_t,4096> &SurfaceMaterial(SurfaceType kind)
+{
+    // Original procedural indexed materials, no image or asset dependency.
+    static const auto water=[] {
+        std::array<uint8_t,4096> pixels{};
+        for(int y=0;y<64;++y)for(int x=0;x<64;++x)
+            pixels[y*64+x]=uint8_t(PAL16_BLUE+5+((x/8+y/15+(x*y/91))%4));
+        return pixels;
+    }();
+    static const auto bridge=[] {
+        std::array<uint8_t,4096> pixels{};
+        for(int y=0;y<64;++y)for(int x=0;x<64;++x)
+            pixels[y*64+x]=uint8_t(PAL16_BEIGE+(y%16==0?12:5+((x/7+y/16)%4)));
+        return pixels;
+    }();
+    return kind==SurfaceType::Water?water:bridge;
 }
 bool AuthoredFreeFits(Vec2 p)
 {
-    return !ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
+    const bool fits=!ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(!fits)ReportCollisionReason({Tile(p.x),Tile(p.y)},"mesh-circle");
+#endif
+    return fits;
 }
 void RebuildArchitectureNavigation();
 void BuildTerrainProps()
 {
-    if(ArchitectureDeletionScope())LoadArchitectureDeletions();
+    if(ArchitectureDeletionScope()){LoadArchitectureDeletions();LoadTownSurfaces();}
     const bool deleteOrigins=ArchitectureDeletionScope()&&ArchitectureDeletionStoreReady&&!ArchitectureDeletedOrigins.empty();
     if (leveltype == DTYPE_TOWN) {
         static_assert(sizeof(TownPropPieces) == sizeof(dPiece));
@@ -2359,9 +2443,10 @@ void RebuildArchitectureNavigation()
     for(auto &prop:TerrainProps) {
         if(prop.nativeGroup) {
             std::vector<size_t> visible;
-            for(auto cell:prop.sourceCells)if(!occupied[cell]) {visible.push_back(cell);nativeVisible[cell]=1;}
+            for(auto cell:prop.sourceCells)if(!occupied[cell])visible.push_back(cell);
             if(visible.size()!=prop.sourceCells.size())++clipped;
             RecomposeNativeProp(prop,visible);
+            if(!prop.suppressed)for(auto cell:visible)nativeVisible[cell]=1;
             continue;
         }
         // Every successful generated model owns its source, even if a new
@@ -2376,13 +2461,13 @@ void RebuildArchitectureNavigation()
         if(prop.suppressed||ArchitectureOverrideIndex(prop.architectureOwner))continue;
         ArchitectureNavigation.Add(prop.procedural,prop.architectureOwner!=0);++generated;
     }
-    // Clear residual native static solidity only where it has no visible
-    // native fallback owner, or is covered by authored geometry. The query
-    // preserves invalid/void tiles and protected native gameplay checks.
+    // Every cell has an explicit scene owner or a native fallback. Art-only
+    // specials may preserve visual masking but must not inject invisible
+    // static solidity. Real actor/object/trigger/stair/bounds guards remain.
     for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
         const size_t idx=size_t(x)*MAXDUNY+y;
-        if((occupied[idx]||(!nativeVisible[idx]&&TileHasAny({x,y},TileProperties::Solid)))
-            &&!ArchitectureProtectedCell({x,y}))ArchitectureNavigation.Open(idx);
+        if((occupied[idx]||!nativeVisible[idx]||TownSurfaceAt(x,y)!=SurfaceType::Native)
+            &&!ArchitectureGameplayProtectedCell({x,y}))ArchitectureNavigation.Open(idx);
     }
     for(size_t i=0;i<ArchitectureEdits.size()&&i<ArchitectureEditedMeshes.size();++i)
         if(ArchitectureEditVisible(ArchitectureEdits[i],false)&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))
@@ -2774,7 +2859,8 @@ uint64_t TerrainCaptureStamp(int x, int y)
     return uint64_t(uint16_t(dPiece[x][y]))
         | (uint64_t(uint8_t(dSpecial[x][y])) << 16)
         | (uint64_t(uint8_t(StairTiles[x][y])) << 24)
-        | (uint64_t(object != nullptr && object->_oDoorFlag) << 33);
+        | (uint64_t(object != nullptr && object->_oDoorFlag) << 33)
+        | (uint64_t(TownSurfaceAt(x,y)) << 34);
 }
 
 void FinishSceneCapture()
@@ -2842,7 +2928,10 @@ void FinishSceneCapture()
                 c.solidWall=VisualWallAt(x,y);
                 c.floorHole=HasFloorHole(x,y);
             }
-            if(const auto *texture=EnsureCaptureTexture(ResolveFloorArt(x,y)))
+            c.surface=TownSurfaceAt(x,y);
+            if(c.surface==SurfaceType::Water||c.surface==SurfaceType::Bridge)
+                c.floor=scene.materials.Intern(SurfaceMaterial(c.surface).data(),64,64,true);
+            else if(const auto *texture=EnsureCaptureTexture(ResolveFloorArt(x,y)))
                 c.floor=scene.materials.Intern(texture->floor.data(),64,64,true);
             else ++scene.missingTerrainMaterials;
             if(blank){c.solidWall=false;c.floorHole=false;scene.cells.push_back(c);continue;}
@@ -3659,14 +3748,23 @@ int FirstPersonArchitectureCollision(Point position)
     // Native 2D remains the unmodified reference. Both generated views use
     // the same authored-world occupancy query through native pathfinding.
     if(!Enabled&&!FirstPersonIsoWorldEnabled())return -1;
-    return ArchitectureGeneratedCollision(position);
+    const auto d=ArchitectureSurfaceDecision(position);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(d.collision>0||(d.collision<0&&InDungeonBounds(position)&&TileHasAny(position,TileProperties::Solid)))
+        ReportCollisionReason(position,SurfaceBlockName(d.reason));
+#endif
+    return d.collision;
 }
 
 bool FirstPersonArchitectureStep(Point a,Point b)
 {
     if((!Enabled&&!FirstPersonIsoWorldEnabled())||!ArchitectureDeletionScope()||ArchitectureBlankActive())return true;
     if(a.WalkingDistance(b)>1)return false;
-    return ArchitectureNavigation.TileStepFits(a.x,a.y,b.x,b.y);
+    const bool fits=ArchitectureNavigation.TileStepFits(a.x,a.y,b.x,b.y);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(!fits)ReportCollisionReason(b,"mesh-edge");
+#endif
+    return fits;
 }
 bool FirstPersonEnabled()
 {
@@ -3818,6 +3916,8 @@ void FirstPersonResetLevel()
     ActiveArchitectureCatalog.clear();ActiveArchitectureMaterials.reset();ArchitectureEditedMeshes.clear();
 	TerrainPropsReady = false;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
+    TownSurfacesLoaded=TownSurfacesWritable=false;TownSurfaceFile.clear();
+    TownSurfaces.Reset(MAXDUNX,MAXDUNY);
     TownVegetationSpecialClaimed.fill(0);
     PropGeneratorCounts.fill(0);
     PropGeneratorCandidates = 0;
@@ -4451,7 +4551,7 @@ Rectangle SandboxButtonRect(int width,int slot)
 #endif // Android QA-only controls
 // Live single-player visual authoring. Existing collision, actors and doors
 // remain simulation-owned; this panel never changes grid tiles or game saves.
-constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=8,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
+constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=9,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
 int ArchitectureEditorRowHeight()
 {
     return std::clamp((WorldHeight()-ArchitectureEditorY-31)/ArchitectureEditorRows,17,22);
@@ -4764,6 +4864,26 @@ void DeleteArchitectureInstance(const ArchitectureEdit &e)
 void ArchitectureEditorButton(int slot)
 {
     if(ArchitectureNumericOpen){ArchitectureNumericButton(slot);return;}
+    if(slot>=32&&slot<=35) {
+        if(FirstPersonEnabled()||ArchitectureBlankActive()||!ArchitecturePinValid) {
+            ArchitectureEditorStatus="Use town ISO; tap map pin";return;
+        }
+        const int x=Tile(ArchitecturePin.x),y=Tile(ArchitecturePin.y);
+        if(ArchitectureGameplayProtectedCell({x,y})||MyPlayer->position.tile==Point{x,y}) {
+            ArchitectureEditorStatus="Protected or occupied tile";return;
+        }
+        LoadTownSurfaces();
+        const auto kind=slot==35?SurfaceType::Native:SurfaceType(slot-31);
+        auto candidate=TownSurfaces;
+        if(!candidate.Set(x,y,kind)||!SaveTownSurfaces(candidate)) {
+            ArchitectureEditorStatus="Surface save failed; no change";return;
+        }
+        TownSurfaces=std::move(candidate);
+        RebuildArchitectureNavigation();
+        LastScene.reset();InvalidateVulkanDirectScene();
+        ArchitectureEditorStatus=std::string(SurfaceName(kind))+" surface saved";
+        return;
+    }
     BuildTerrainProps();
     if(slot==28) {
 #ifdef __ANDROID__
@@ -4954,7 +5074,7 @@ void DrawArchitectureMap(const Surface &out)
         ||baseView.center.x!=view.center.x||baseView.center.y!=view.center.y
         ||baseView.pixelsPerTile!=view.pixelsPerTile||baseGround!=ArchitectureMapGround
         ||baseCollision!=ArchitectureMapCollision||baseFloorPiece!=FloorPiece||baseLevel!=currlevel
-        ||(ArchitectureMapCollision&&baseNavigationRevision!=ArchitectureNavigationRevision)
+        ||baseNavigationRevision!=ArchitectureNavigationRevision
         ||std::memcmp(baseSource.data(),dPiece,sizeof(dPiece))!=0;
     if(rebuild) {
         basePixels.assign(size_t(w)*h,PAL16_GRAY+14);
@@ -4980,6 +5100,9 @@ void DrawArchitectureMap(const Surface &out)
                 if(!sample)sample=GetTexture(FloorPiece).floor[v*64+u];
                 if(sample)c=sample;
             }
+            const auto surface=TownSurfaceAt(tx,ty);
+            if(surface==SurfaceType::Water)c=PAL16_BLUE+6;
+            else if(surface==SurfaceType::Bridge)c=PAL16_BEIGE+5;
             if(ArchitectureMapCollision&&solid[size_t(tx)*MAXDUNY+ty])c=PAL16_RED+9;
             if(std::abs(std::remainder(p.x,grid))*scale<.55||std::abs(std::remainder(p.y,grid))*scale<.55)c=PAL16_GRAY+8;
             basePixels[size_t(y)*w+x]=c;
@@ -5046,7 +5169,8 @@ void DrawArchitectureEditor(const Surface &out)
         "DELETE","SAVE","EXPORT","UNSELECT","MODEL -","SWAP","NUMERIC","CLOSE",
         categories[unsigned(ArchitectureBrowseCategory)],resetLabel,scopes[ArchitecturePickScope],
         FirstPersonEnabled()?(ArchitectureBlankActive()?"FOCUS":"PIN SEL"):ArchitectureMapGround?"GROUND ON":"GROUND OFF",
-        "IMPORT","REFRESH","CUSTOM +","CANVAS"};
+        "IMPORT","REFRESH","CUSTOM +","CANVAS",
+        "GROUND","WATER","BRIDGE","SURF RESET"};
     if(ArchitectureNumericOpen) {
         labels={"X","Y","Z","YAW","SCALE X","SCALE Y","SCALE Z","CANCEL",
             "0","1","2","3","4","5","6","7","8","9",".","+/-","BACK","CLEAR","RESET","APPLY"};
@@ -6960,8 +7084,16 @@ void FirstPersonGameTick()
             }
             const auto fits = [&](Vec2 p) {
                 const Point tile { Tile(p.x), Tile(p.y) };
-                return InDungeonBounds(tile) && PosOkPlayer(*MyPlayer, tile)
-                    && FreeCircleFits(p, FreeBlocked) && AuthoredFreeFits(p) && ActorFits(p, actors);
+                if(!InDungeonBounds(tile))return false;
+                if(!PosOkPlayer(*MyPlayer,tile)) {
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+                    const auto *object=FindObjectAtPosition(tile);
+                    if(object&&object->_oSolidFlag)ReportCollisionReason(tile,"dynamic-solid-object");
+                    else if(dMonster[tile.x][tile.y]!=0)ReportCollisionReason(tile,"actor");
+#endif
+                    return false;
+                }
+                return FreeCircleFits(p, FreeBlocked) && AuthoredFreeFits(p) && ActorFits(p, actors);
             };
             // QA speed uses two ordinary collision-checked substeps.
             const int substeps = (QaSandboxSession?QaMode:FirstPersonQaEnabled()) ? 2 : 1;
@@ -7724,6 +7856,7 @@ void DrawFirstPerson(const Surface &output)
 		// stair mask and light for this scanline only (distance is constant).
 		int lastX = -100000, lastY = -100000, cellLight = 0;
 		bool stairHole = false;
+        SurfaceType cellSurface=SurfaceType::Native;
 		const Texture *cellTexture = nullptr;
 		const Texture *fallback = nullptr;
 		for (int x = 0; x < width; ++x, point = point + step) {
@@ -7738,6 +7871,7 @@ void DrawFirstPerson(const Surface &output)
 				lastX = tx;
 				lastY = ty;
 				stairHole = floor && !blank && HasFloorHole(tx,ty);
+                cellSurface=floor?TownSurfaceAt(tx,ty):SurfaceType::Native;
 				cellTexture = &GetTexture(floor?ResolveFloorArt(tx,ty):FloorPiece);
 				cellLight = LightAt(tx, ty, distance) + (floor ? 0 : 1);
 			}
@@ -7749,6 +7883,8 @@ void DrawFirstPerson(const Surface &output)
 			const int u = std::clamp(static_cast<int>((point.x - tx) * 64), 0, 63);
 			const int v = std::clamp(static_cast<int>((point.y - ty) * 64), 0, 63);
 			uint8_t color = floor ? cellTexture->floor[v * 64 + u] : CeilingMaterial[v * 64 + u];
+            if(cellSurface==SurfaceType::Water||cellSurface==SurfaceType::Bridge)
+                color=SurfaceMaterial(cellSurface)[v*64+u];
 			if (color == 0) {
 				if (fallback == nullptr) fallback = &GetTexture(FloorPiece);
 				color = fallback->floor[v * 64 + u];

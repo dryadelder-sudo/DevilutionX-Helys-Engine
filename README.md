@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.5 · Build #5 (verified Android CI) · source-available engine extension**
+**DevX - Helys Engine 0.6 · Build #6 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -79,3 +79,23 @@ The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-s
 0.4 signed ARM64 and independent LGPL relink passed. Handset diagnostics confirmed all three routes; the tester reported rear walls closed but Pepin's doorway blocked.
 
 0.5 implements facing transfer, actor-height geometry-aware doorway navigation and custom GLB import. Host tests, signed ARM64 CI, package verification and independent LGPL relink passed. Physical Android acceptance and Windows build/runtime verification are pending. Refer to [current project state](PROJECT_STATE.md) for exact status.
+
+## 0.6 surface authoring
+
+In supported single-player town ISO 3D open World Editor and tap the map to
+place a pin. Select **GROUND**, **WATER**, **BRIDGE**, or **SURF RESET**.
+Each action paints one tile and atomically saves a separate local surface
+file (`world-surfaces-v1.txt`) in the configuration folder. WATER is a recessed
+non-walkable surface; BRIDGE is a walkable level deck over water, with solid
+mesh blockers still respected. Extend a crossing by painting adjacent bridge
+tiles from land to land; paint WATER to remove its deck, or SURF RESET to
+return to the original surface/ownership policy. The protected actor/object/
+trigger/stair/bounds cells cannot be painted. The player cannot paint the tile
+they occupy. No original 2D assets or native tiles are modified.
+
+This is generic, explicit authoring: existing legacy art is not automatically
+classified as water or bridge. The Vulkan FPS and ISO 3D consumers share the
+height-aware surface and bank geometry. Legacy CPU FPS displays the new
+material on its existing flat plane; legacy native ISO 2D is unaffected.
+Current scope is tile-aligned ground-level decks, not ramps, stacked floors,
+swimming, or fluid simulation. Physical Android and Windows tests are pending.
