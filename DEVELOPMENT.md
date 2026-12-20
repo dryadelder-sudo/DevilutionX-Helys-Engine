@@ -202,3 +202,5 @@ walls, elevated geometry, view transitions and safe-area scaling.
 ## CI handoff (maintainer preference)
 
 Once an Android build is triggered, report the exact GitHub Actions run link and stop. No periodic CI polling or status checks. Resume checking, failure diagnosis, signing/relink verification and artifact delivery only at the maintainer's explicit request. The workflow continues independently; stopping monitoring does not cancel it.
+
+When the maintainer requests a check and the complete release CI has succeeded, verify the signed standalone APK, matching checksums and independent LGPL relink, then immediately deliver the actual `.apk` as a direct downloadable attachment/link (not merely the Actions URL, ZIP, or build status). Persist it in the maintainer's file Library and verified restricted backup. If CI has not fully succeeded, send the current status and Actions URL, then stop; no polling. Never re-sign or substitute a different build.
