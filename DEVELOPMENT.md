@@ -198,3 +198,7 @@ walls, elevated geometry, view transitions and safe-area scaling.
 - Inspect ARCH BLOCK QUERY reasons; near-player query logs are rate limited
   and do not alone prove a specific attempted move. Device test from both
   ends of an original bridge, water sides, repaint/deletion/reload and walls.
+
+## CI handoff (maintainer preference)
+
+Once an Android build is triggered, report the exact GitHub Actions run link and stop. No periodic CI polling or status checks. Resume checking, failure diagnosis, signing/relink verification and artifact delivery only at the maintainer's explicit request. The workflow continues independently; stopping monitoring does not cancel it.
