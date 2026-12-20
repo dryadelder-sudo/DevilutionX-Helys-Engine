@@ -226,6 +226,27 @@ Keep this file current at every meaningful handoff. Repeatable process:
   editor/GLB persistence, in-place update and CPU/native 2D fallback.
   Windows compile and runtime are separate pending checks.
 
+## 0.6 handset QA — 2026-12-20
+
+- Tester reports legacy 2D collision remains active in ISO 3D. Legacy
+  art is intentionally retained as a visual placement reference in the
+  editor, not automatic collision authority in 3D.
+- At the same NPC location (Pepin), FPS permits going around the actor
+  while ISO 3D blocks the route. Screenshots show both views; this is a
+  tester-reported movement discrepancy, not yet an identified code cause.
+  Possible contributors include native static tile flags, pathfinding
+  prefilters, actor occupancy and diagonal/edge clearance.
+- 0.7 priority: separate reference art from static collision ownership;
+  use the same scene-derived solid/surface and actor/object rules for both
+  3D views, retaining continuous FPS motion and tile-based ISO motion.
+  Audit all ISO destination, path and movement-edge checks for independent
+  legacy static vetoes. Preserve legitimate gameplay guards and native
+  2D collision unchanged. Verify with original generic test fixtures and
+  physical testing; a continuous FPS path need not be tile-reachable if
+  the available clearance is genuinely too narrow for ISO movement.
+- Water/bridge acceptance, editor persistence and Windows tests remain
+  pending. No new build requested by this report.
+
 ## Attribution packaging — after the pinned 0.6 source
 
 The development branch contains the version-independent Helys attribution,
