@@ -3,11 +3,11 @@
 Last reviewed: 2026-12-20.
 
 
-## 0.8 / Build #8 — candidate, CI queued
+## 0.8 / Build #8 — signed internal APK; relink pending
 
 - Merged PR #1; immutable code pin `9e91026f4dad1f9818f5b0d631d8b4064ed09313`; private CI commit `3ae92ef47de5d971be7f1d4d238d9cd95a223af5`; run [50635838371](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50635838371) queued at launch. No polling unless requested.
 - Prepared tree: 1602 files, `c4f069ae00c781d7e88c6112cd476d00a3f4644c499711335440a745d5266988`. Android version 0.8 / code 8; permanent signing identity retained in CI configuration.
-- Bounded step-up/down and shared FPS/ISO visual height presentation, 130 ms elapsed-time easing; physics remains on exact support height. Original 2D, generated collision and NPC occupancy unchanged. Host C++ tests 3/3, source notice and Java identity passed. Android compile/signature/relink and handset threshold/NPC routing acceptance not yet verified. Latest signed APK remains 0.7; public promotion still gated by independent relink.
+- Bounded step-up/down and shared FPS/ISO visual height presentation, 130 ms elapsed-time easing; physics remains on exact support height. Original 2D, generated collision and NPC occupancy unchanged. Host C++ tests 3/3, source notice and Java identity passed. Android build job `156244746948` succeeded; relink job `156248429554` in progress on explicit maintainer check. Signed APK artifact `17369559385` downloaded; ZIP and APK SHA-256 verified, APK ZIP integrity passed. SHA-256 `a516b0843e38b797e2bdd9a2e19f5bbb66f43d0b7f960fd11e25c004aa33354e`. APK delivered privately for testing and backed up to restricted Drive. Latest signed APK is 0.8; handset threshold/NPC routing and independent relink pending. Public promotion still gated by independent relink.
 
 ## Active release line
 
