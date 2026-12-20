@@ -74,3 +74,7 @@ project is separate and its own documentation and workflow remain unchanged.
    location. Distinguish offered APKs from installed and device-tested APKs.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## CI monitoring — maintainer request
+
+After pushing a release build, send the maintainer the GitHub Actions run link and end the turn. Do not poll, monitor, or repeatedly check the CI status while it runs; this unnecessarily consumes the user's limits. Check the run, diagnose failures, verify artifacts and deliver the APK only when the maintainer explicitly asks. Never cancel a running build just because monitoring is stopped.
