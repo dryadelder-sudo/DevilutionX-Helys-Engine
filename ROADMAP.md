@@ -173,8 +173,9 @@
 
 ### Actor Workshop — approved recipe-first direction
 
-- [ ] 0.9.5 A: generic normalized sculpt operations, bounded deterministic field, undo/redo and recipe round-trip tests.
-- [ ] 0.9.5 B: detached workshop tools, local save/load and editable synthetic fixture; verify free roam and exit.
+- [x] 0.9.5 A: generic normalized sculpt operations, bounded deterministic field, undo/redo and recipe round-trip tests.
+- [x] 0.9.5 B implementation: Android detached workshop tools, local save/load and editable synthetic fixture.
+- [ ] 0.9.5 B validation: compile/sign, handset edits/replay and exit restoration. Windows controls and generic author input remain pending.
 - [ ] C: shared replay in runtime, async validated cache and fallback.
 - [ ] D: benchmark-based 32/64/128/256 quality tiers (subject to resource ceilings), independent mesh LOD and manual override.
 
