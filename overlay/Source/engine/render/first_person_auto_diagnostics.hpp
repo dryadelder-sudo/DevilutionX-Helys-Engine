@@ -20,6 +20,7 @@
 #include <windows.h>
 #endif
 #include "engine/render/first_person_visual_replacement.hpp"
+#include "engine/render/first_person_actor_presentation.hpp"
 
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/presentation_io.hpp"
@@ -319,6 +320,17 @@ class AutoDiagnostics {
     DiagFrame previous{};
     bool hasPrevious=false;
 public:
+    struct ReliefTotals {
+        uint64_t frames=0,eligible=0,accepted=0,invalid=0,budget=0,submitted=0,triangles=0,gpuBudget=0,culled=0;
+        void Add(const ActorReliefEvidence &e) {
+            ++frames;eligible+=e.eligible;accepted+=e.accepted;invalid+=e.invalid;budget+=e.budget;
+            submitted+=e.submitted;triangles+=e.triangles;gpuBudget+=e.gpuBudget;culled+=e.culled;
+        }
+    };
+    std::array<ReliefTotals,8> reliefTotals {};
+    void RecordActorRelief(const ActorReliefEvidence &e) {
+        if(e.captured&&unsigned(e.mode)<4)reliefTotals[unsigned(e.mode)+4*unsigned(e.iso)].Add(e);
+    }
     DiagAggregate total{};
     std::array<DiagAggregate,DiagUiNames.size()> ui{};
     std::array<DiagAggregate,DiagBackendNames.size()> backend{};
@@ -392,6 +404,13 @@ public:
          <<"Frame percentiles use 1 ms buckets capped at 255 ms. GPU samples can describe the preceding queued frame.\n"
          <<"Allocations are probe-owned Vulkan memory, not total process or swapchain memory.\n"
          <<"TOTAL";total.Write(o);o<<" transitions="<<total.transitions<<" fallback_events="<<Fallbacks<<"\n";
+        for(unsigned i=0;i<reliefTotals.size();++i) {
+            const auto &r=reliefTotals[i];
+            o<<"ACTOR_RELIEF view="<<(i<4?"FPS3D":"ISO3D")<<" mode="<<(i%4)
+             <<" presented_frames="<<r.frames<<" eligible="<<r.eligible<<" accepted="<<r.accepted
+             <<" invalid="<<r.invalid<<" capture_budget="<<r.budget<<" submitted_actors="<<r.submitted
+             <<" submitted_triangles="<<r.triangles<<" gpu_budget="<<r.gpuBudget<<" culled="<<r.culled<<"\n";
+        }
         o<<"OVERLAY_FRAMES off="<<overlayFrames[0]<<" minimal="<<overlayFrames[1]<<" debug="<<overlayFrames[2]<<"\n";
         o<<"VULKAN_RETRY errors="<<VulkanErrors<<"\n";
         o<<"RENDER_ROUTE cpu_manual="<<renderRoutes[0]<<" cpu_unported="<<renderRoutes[1]
