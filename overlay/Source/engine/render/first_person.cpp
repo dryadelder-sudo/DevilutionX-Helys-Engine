@@ -533,6 +533,8 @@ struct SpritePixels {
 	int bottomPadding = 0;
     mutable bool reliefAnalyzed = false;
     mutable std::shared_ptr<const ActorReliefGrid> actorRelief {};
+    mutable bool warpAnalyzed=false;
+    mutable std::optional<ActorWarpProfile> warpProfile {};
 };
 struct StaticProp {
     Vec2 position;
@@ -596,6 +598,7 @@ Vec2 ArchitectureBlankCamera{};
 bool CompactDevOpen=false;
 // Experimental, opt-in; regular sprites and native simulation remain unchanged.
 ActorReliefMode ReliefMode=ActorReliefMode::Off;
+bool ActorWarpEnabled=false;
 ActorReliefEvidence ReliefEvidence {};
 #ifdef __ANDROID__
 bool CompactMenuOpen=false,CompactHud=false;
@@ -833,6 +836,9 @@ struct Billboard {
 	double elevation;
 	bool floorContact = false;
 	SceneEntityId entity {};
+    bool warpRequested=false;
+    std::optional<ClxSprite> warpNeighbor {};
+    double warpWeight=0;
 };
 
 bool Modal()
@@ -1057,16 +1063,21 @@ void UpdateCamera()
 	}
 }
 
-Direction ViewDirection(Direction direction, Vec2 position)
+double ViewDirectionAngle(Direction direction, Vec2 position)
 {
 	const Displacement facing(direction);
 	const double angle = std::atan2(static_cast<double>(facing.deltaY), static_cast<double>(facing.deltaX))
 	    - std::atan2(Camera.y - position.y, Camera.x - position.x);
-	const int sector = static_cast<int>(std::lround(angle / (Pi / 4)));
+	return angle;
+}
+
+Direction ViewDirection(Direction direction,Vec2 position)
+{
+	const int sector = static_cast<int>(std::lround(ViewDirectionAngle(direction,position) / (Pi / 4)));
 	return static_cast<Direction>((sector % 8 + 8) % 8);
 }
 
-ClxSprite MonsterSprite(const Monster &monster, Vec2 position)
+ClxSprite MonsterSprite(const Monster &monster, Vec2 position,bool warp=false,std::optional<ClxSprite> *neighbor=nullptr,double *weight=nullptr)
 {
 	MonsterGraphic graphic = MonsterGraphic::Stand;
 	switch (monster.getVisualMonsterMode()) {
@@ -1081,10 +1092,22 @@ ClxSprite MonsterSprite(const Monster &monster, Vec2 position)
 		graphic = MonsterGraphic::Special; break;
 	default: break;
 	}
-	const auto sprites = monster.type().getAnimData(graphic).spritesForDirection(ViewDirection(monster.direction, position));
-	if (!sprites)
-		return monster.animInfo.currentSprite();
-	return (*sprites)[std::clamp(static_cast<int>(monster.animInfo.getFrameToUseForRendering()), 0, static_cast<int>(sprites->numSprites()) - 1)];
+    const auto &anim=monster.type().getAnimData(graphic);
+    const int frame=monster.animInfo.getFrameToUseForRendering();
+    if(warp&&neighbor&&weight&&anim.sprites&&anim.sprites->isSheet()&&anim.sprites->sheet().numLists()==8) {
+        const auto pair=ActorNearestDirectionPair(ViewDirectionAngle(monster.direction,position));
+        const auto first=anim.spritesForDirection(static_cast<Direction>(pair.source));
+        const auto second=anim.spritesForDirection(static_cast<Direction>(pair.neighbor));
+        if(first&&second&&first->numSprites()==second->numSprites()&&frame>=0&&frame<int(first->numSprites())) {
+            const auto source=(*first)[frame],other=(*second)[frame];
+            if(source!=other&&pair.weight>0&&source.width()==other.width()&&source.height()==other.height()
+                &&source.width()<=512&&source.height()<=512) {*neighbor=other;*weight=pair.weight;}
+            return source;
+        }
+    }
+    const auto sprites=anim.spritesForDirection(ViewDirection(monster.direction, position));
+    if(!sprites||sprites->numSprites()==0)return monster.animInfo.currentSprite();
+    return (*sprites)[std::clamp(frame,0,int(sprites->numSprites())-1)];
 }
 
 int LightAt(int x, int y, double distance, bool side = false)
@@ -3049,6 +3072,30 @@ std::shared_ptr<const ActorReliefGrid> ResolveActorRelief(const Billboard &billb
     return pixels.actorRelief;
 }
 
+std::optional<ActorWarpProfile> CachedActorWarpProfile(const SpritePixels &pixels)
+{
+    if(!pixels.warpAnalyzed) {
+        pixels.warpProfile=BuildActorWarpProfile(pixels.pixels.data(),pixels.width,pixels.height,pixels.pixels.size());
+        pixels.warpAnalyzed=true;
+    }
+    return pixels.warpProfile;
+}
+std::optional<ActorWarpGrid> ResolveActorWarp(const Billboard &billboard,const SpritePixels &pixels,
+    const std::optional<ActorWarpProfile> &neighbor,bool relief)
+{
+    if(!billboard.warpRequested)return {};
+    ++ReliefEvidence.warpEligible;
+    if(relief&&neighbor) {
+        const auto source=CachedActorWarpProfile(pixels);
+        if(source) {
+            const auto result=BuildActorDirectionWarp(*source,*neighbor,billboard.warpWeight);
+            if(result){++ReliefEvidence.warpAccepted;return result;}
+        }
+    }
+    ++ReliefEvidence.warpRejected;
+    return {};
+}
+
 void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<float> &depths, double horizon, double focal)
 {
     if(IsoCapture) {
@@ -3071,6 +3118,9 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 	const double scale = focal * billboard.scale / (96 * p.depth);
 	const int width = std::max(1, static_cast<int>(billboard.sprite.width() * scale));
 	const int height = std::max(1, static_cast<int>(billboard.sprite.height() * scale));
+    // Copy the neighbor silhouette before decoding the source: DecodeSprite
+    // can clear the bounded cache, so no reference to the neighbor survives.
+    const auto neighbor=billboard.warpNeighbor&&ReliefEvidence.accepted<128?CachedActorWarpProfile(DecodeSprite(*billboard.warpNeighbor)):std::optional<ActorWarpProfile>{};
 	const SpritePixels &pixels = DecodeSprite(billboard.sprite);
 	const int left = static_cast<int>(p.screenX) - width / 2;
 	// Native object/item frames can retain empty rows below the artwork.
@@ -3081,13 +3131,14 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 	if (left >= out.w() || left + width <= 0 || top >= out.h() || bottom < 0)
 		return;
     const auto relief=ResolveActorRelief(billboard,pixels);
+    const auto warp=ResolveActorWarp(billboard,pixels,neighbor,bool(relief));
     RecordScene("sprite", [&](SceneFrame &scene){
         const double worldScale=billboard.scale/96.0;
         scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
             billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
             scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
             billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-            billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode});
+            billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode,warp});
     });
     if(CollectOnly)return;
     if(relief) {
@@ -3101,7 +3152,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
                 RasterizeWorldTriangle(out,depths,view,triangle,[&](uint8_t color,int light) {
                     return Shade(billboard.translation?billboard.translation[color]:color,light);
                 });
-            },ReliefMode);
+            },ReliefMode,warp?&*warp:nullptr);
         return;
     }
 	for (int x = std::max(0, left); x < std::min(out.w(), left + width); ++x) {
@@ -5721,7 +5772,7 @@ Rectangle CompactDevRect(int width,int slot)
     const int w=std::min(480,width-16)/4;
     return {{8+(slot%4)*w,72+(slot/4)*30},{w,30}};
 }
-constexpr int CompactDevSlots=13;
+constexpr int CompactDevSlots=14;
 void CompactSwitchView(bool legacy)
 {
     if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
@@ -5787,6 +5838,10 @@ void CompactDevButton(int slot)
     case 12:
         ReliefMode=static_cast<ActorReliefMode>((unsigned(ReliefMode)+1)%4);
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR RELIEF mode="+std::to_string(unsigned(ReliefMode)));
+        RedrawEverything();break;
+    case 13:
+        ActorWarpEnabled=!ActorWarpEnabled;
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
     default:break;
     }
@@ -5886,7 +5941,7 @@ void DrawCompactMenu(const Surface &out)
             "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]};
+            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF"};
         for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
         if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -7564,8 +7619,11 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
-			sprites.push_back({ position, IsoCapture?monster.animInfo.currentSprite():MonsterSprite(monster, position), trn, LightAt(monster.position.tile.x, monster.position.tile.y, p.depth), 1.8, 0, false,
-                { SceneEntityKind::Monster, unsigned(ActiveMonsters[i]) } });
+            const bool requestWarp=!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
+            std::optional<ClxSprite> neighbor;double weight=0;
+            const auto sprite=IsoCapture?monster.animInfo.currentSprite():MonsterSprite(monster,position,requestWarp,&neighbor,&weight);
+            sprites.push_back({position,sprite,trn,LightAt(monster.position.tile.x,monster.position.tile.y,p.depth),1.8,0,false,
+                {SceneEntityKind::Monster,unsigned(ActiveMonsters[i])},requestWarp,neighbor,weight});
 		}
 		for (int i = 0; i < ActiveObjectCount; ++i) {
 			const Object &object = Objects[ActiveObjects[i]];
