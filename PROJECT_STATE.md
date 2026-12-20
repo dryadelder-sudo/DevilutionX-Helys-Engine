@@ -2,6 +2,14 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.1 — internal actor relief QA candidate
+
+- Exact source pin `7bec25fbf4602af0ee0b05330d709a9cde167104`, staged restricted CI pin `eaade6af2338c305b412dc31fe4ad60283187894`; 1603 prepared files, canonical tree SHA-256 `fb6b3b994fa1c5add37f47d8934b392ba9ff1975edd609acde94f0070ab2bad3`. Ten files changed versus the exact 0.9 source; all ten uploaded blob hashes verified. Android versionName 0.9.1/versionCode 10, same package/signing identity. Reserve higher versionCode for subsequent candidates (0.10 will not reuse 10).
+- DEV relief button cycles OFF (default), ON (normal), DEEP (3x shallow thickness, at most 0.45 world tiles), GRID (same depth plus visible UV triangle-grid/palette witness in Vulkan direct). GRID is an alpha-masked UV witness, not a polygon edge overlay outside the silhouette; indexed bridge/probe and CPU retain native colors. No gameplay, occupancy or collision change.
+- Successful direct presentations aggregate ACTOR_RELIEF by FPS3D/ISO3D and mode 0/1/2/3: eligible, accepted, invalid, capture budget, submitted actors/triangles, GPU budget and culled. Values are sums across presented frames, not counts of distinct actors or visible pixels. Toggle transitions logged. No claims of physical visibility from counters alone.
+- C++ host tests 3/3 with warnings as errors, Java export identity and Helys notice verifier passed. Deep 3x, foot anchoring, debug palette flags, ordinary billboard coexistence, and mode/view counters covered. Shader compilation/native Android and handset acceptance still pending. No new game assets added; actual directional warp and custom animated GLB actor packs remain pending.
+- Device next: compare OFF/ON/DEEP/GRID close up, export REPORT from both 3D modes. Confirm accepted/submitted counters, visible grid, then proceed with directional correspondence. Keep 0.8 public release untouched. No CI polling.
+
 ## 0.9 initial handset report — relief not visually distinguishable
 
 - Maintainer reports no discernible visual difference after testing. Diagnostic `devx-helys-engine-autodiagnostics-1797790181599.txt` (schema/version 9): 3970/3970 Vulkan Direct frames, 0 CPU fallbacks/drops/retries; 3141 FPS3D and 654 ISO3D presentations; aggregate interval average 115.266 FPS, p95 11 ms (mixed scenes, not an isolated relief benchmark).
