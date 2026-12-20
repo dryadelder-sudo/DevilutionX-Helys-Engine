@@ -19,7 +19,10 @@ Last reviewed: 2026-12-20.
   `5291e8c2c10455dabca045f0179d94615fa373507c6e650be97623019e80282c`.
   Host C++ tests (3/3), CI Java contract, ARM64 build, package identity,
   permanent certificate, catalog/notices and independent relink passed.
-  Standalone APK made available to the maintainer. Real handset and Windows
+  Standalone APK made available to the maintainer. Exact source, APK,
+  redistribution kit, relink evidence, checksums and public certificate
+  backed up in the restricted maintainer Drive folder (file sizes verified).
+  Real handset and Windows
   tests remain pending; not a public binary release.
 
 - Public development: `main`, source overlay. Private personal work remains
