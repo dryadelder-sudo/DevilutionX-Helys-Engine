@@ -322,9 +322,11 @@ class AutoDiagnostics {
 public:
     struct ReliefTotals {
         uint64_t frames=0,eligible=0,accepted=0,invalid=0,budget=0,submitted=0,triangles=0,gpuBudget=0,culled=0;
+        uint64_t warpEligible=0,warpAccepted=0,warpRejected=0,warpSubmitted=0;
         void Add(const ActorReliefEvidence &e) {
             ++frames;eligible+=e.eligible;accepted+=e.accepted;invalid+=e.invalid;budget+=e.budget;
             submitted+=e.submitted;triangles+=e.triangles;gpuBudget+=e.gpuBudget;culled+=e.culled;
+            warpEligible+=e.warpEligible;warpAccepted+=e.warpAccepted;warpRejected+=e.warpRejected;warpSubmitted+=e.warpSubmitted;
         }
     };
     std::array<ReliefTotals,8> reliefTotals {};
@@ -409,7 +411,8 @@ public:
             o<<"ACTOR_RELIEF view="<<(i<4?"FPS3D":"ISO3D")<<" mode="<<(i%4)
              <<" presented_frames="<<r.frames<<" eligible="<<r.eligible<<" accepted="<<r.accepted
              <<" invalid="<<r.invalid<<" capture_budget="<<r.budget<<" submitted_actors="<<r.submitted
-             <<" submitted_triangles="<<r.triangles<<" gpu_budget="<<r.gpuBudget<<" culled="<<r.culled<<"\n";
+             <<" submitted_triangles="<<r.triangles<<" gpu_budget="<<r.gpuBudget<<" culled="<<r.culled
+             <<" warp_eligible="<<r.warpEligible<<" warp_accepted="<<r.warpAccepted<<" warp_rejected="<<r.warpRejected<<" warp_submitted="<<r.warpSubmitted<<"\n";
         }
         o<<"OVERLAY_FRAMES off="<<overlayFrames[0]<<" minimal="<<overlayFrames[1]<<" debug="<<overlayFrames[2]<<"\n";
         o<<"VULKAN_RETRY errors="<<VulkanErrors<<"\n";
