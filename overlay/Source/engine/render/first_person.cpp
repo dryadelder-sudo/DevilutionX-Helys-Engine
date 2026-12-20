@@ -723,7 +723,8 @@ bool QaMode = false;
 // until process exit. Never switch back to the original live-save directory.
 bool AutoQaSession = false;
 // Interactive lab uses the same process-lifetime save isolation.
-bool QaSandboxSession=false, QaSandboxGod=true, QaSandboxFrozen=false, QaSandboxStep=false;
+bool QaSandboxSession=false, QaSandboxGod=true;
+QaPauseState QaSandboxPause {};
 bool QaSandboxMenuOpen=false;
 bool ArchitectureDeletionScope()
 {
@@ -857,14 +858,14 @@ int WorldHeight()
 	return std::max(64, std::min(static_cast<int>(GetViewportHeight()), GetMainPanel().position.y));
 }
 
-Vec2 ActorLocation(Point tile, const AnimationInfo &anim, Direction direction, bool walking)
+Vec2 ActorLocation(Point tile, const AnimationInfo &anim, Direction direction, bool walking,bool interpolate=true)
 {
 	Vec2 position { tile.x + 0.5, tile.y + 0.5 };
 	if (walking) {
 		// Avoid converting the fractional walking animation to integer
 		// isometric pixel offsets and then converting those pixels back.
 		const Displacement step(direction);
-		const double progress = std::clamp(static_cast<double>(anim.getAnimationProgress()) / AnimationInfo::baseValueFraction, 0.0, 1.0);
+		const double progress = std::clamp(static_cast<double>(anim.getAnimationProgress(interpolate)) / AnimationInfo::baseValueFraction, 0.0, 1.0);
 		position = position + Vec2 { static_cast<double>(step.deltaX), static_cast<double>(step.deltaY) } * progress;
 	}
 	return position;
@@ -1093,7 +1094,7 @@ ClxSprite MonsterSprite(const Monster &monster, Vec2 position,bool warp=false,st
 	default: break;
 	}
     const auto &anim=monster.type().getAnimData(graphic);
-    const int frame=monster.animInfo.getFrameToUseForRendering();
+    const int frame=monster.animInfo.getFrameToUseForRendering(!FirstPersonQaSandboxActorsFrozen());
     if(warp&&neighbor&&weight&&anim.sprites&&anim.sprites->isSheet()&&anim.sprites->sheet().numLists()==8) {
         const auto pair=ActorNearestDirectionPair(ViewDirectionAngle(monster.direction,position));
         const auto first=anim.spritesForDirection(static_cast<Direction>(pair.source));
@@ -1106,7 +1107,7 @@ ClxSprite MonsterSprite(const Monster &monster, Vec2 position,bool warp=false,st
         }
     }
     const auto sprites=anim.spritesForDirection(ViewDirection(monster.direction, position));
-    if(!sprites||sprites->numSprites()==0)return monster.animInfo.currentSprite();
+    if(!sprites||sprites->numSprites()==0)return (*monster.animInfo.sprites)[frame];
     return (*sprites)[std::clamp(frame,0,int(sprites->numSprites())-1)];
 }
 
@@ -3937,7 +3938,7 @@ bool FirstPersonEnabled()
 bool FirstPersonIsoWorldEnabled()
 {
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    return IsoWorldRequested&&!Enabled&&LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+    return IsoWorldRequested&&!Enabled&&QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,GeometryLabRunning||GeometryLabPending);
 #else
     return false;
 #endif
@@ -3974,10 +3975,15 @@ bool FirstPersonQaEnabled()
 bool FirstPersonAutoQaSession() { return AutoQaSession || QaSandboxSession; }
 bool FirstPersonQaSandboxAllowTick()
 {
-    if(!QaSandboxSession || gbIsMultiplayer || !QaSandboxFrozen)return true;
-    if(!QaSandboxStep)return false;
-    QaSandboxStep=false;
-    return true;
+    return !QaSandboxPause.WorldPaused(QaSandboxSession,gbIsMultiplayer);
+}
+bool FirstPersonQaSandboxAllowActorTick()
+{
+    return QaSandboxPause.AllowActorTick(QaSandboxSession,gbIsMultiplayer);
+}
+bool FirstPersonQaSandboxActorsFrozen()
+{
+    return QaSandboxPause.ActorsFrozen(QaSandboxSession,gbIsMultiplayer);
 }
 
 int FirstPersonMeleeTarget()
@@ -3995,7 +4001,7 @@ int FirstPersonMeleeTarget()
         if (monster.hasNoLife() || (monster.flags & MFLAG_HIDDEN) || CanTalkToMonst(monster)
             || !IsTileVisible(monster.position.tile))
             continue;
-        const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+        const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking(),!FirstPersonQaSandboxActorsFrozen());
         if (!FpsMeleeAim(origin, Yaw, center, MyPlayer->position.tile.WalkingDistance(monster.position.tile)))
             continue;
         const Vec2 delta = center - origin;
@@ -4618,7 +4624,7 @@ void StartSandbox()
         QaSandboxMessage="Cannot create isolated lab save";return;
     }
     paths::SetPrefPath(isolated);
-    QaSandboxSession=true;QaSandboxGod=true;QaSandboxFrozen=false;QaSandboxStep=false;
+    QaSandboxSession=true;QaSandboxGod=true;QaSandboxPause.Reset();
     QaSandboxLevel=1;QaSandboxSpellLevel=5;QaSandboxMonster=0;QaSandboxItem=0;
     QaMode=false;AutoQaArmed=false;AutoQaMessage.clear();
     for(bool &visited:MyPlayer->_pLvlVisited)visited=false;
@@ -4670,7 +4676,7 @@ std::optional<Point> SandboxSpawnPoint(bool item)
 
 void SandboxSpawnMonster()
 {
-    if(!SandboxReady()||QaSandboxFrozen||leveltype==DTYPE_TOWN||!MyPlayer->isLevelOwnedByLocalClient()) {
+    if(!SandboxReady()||FirstPersonQaSandboxActorsFrozen()||leveltype==DTYPE_TOWN||!MyPlayer->isLevelOwnedByLocalClient()) {
         QaSandboxMessage="Spawn: unfreeze in dungeon";return;
     }
     const auto type=SandboxMonsterType(QaSandboxMonster);
@@ -4686,7 +4692,7 @@ void SandboxSpawnMonster()
 
 void SandboxSpawnItem()
 {
-    if(!SandboxReady()||QaSandboxFrozen) {QaSandboxMessage="Spawn: unfreeze first";return;}
+    if(!SandboxReady()||FirstPersonQaSandboxActorsFrozen()) {QaSandboxMessage="Spawn: unfreeze first";return;}
     const auto pos=SandboxSpawnPoint(true);
     if(!pos||ActiveItemCount>=MAXITEMS){QaSandboxMessage="No free item tile / slot";return;}
     const auto count=ActiveItemCount;
@@ -5452,7 +5458,7 @@ void SandboxButton(int slot)
         if(!SandboxReady()||QaSandboxLevel==currlevel) {
             QaSandboxMessage="Stand still; choose another level";break;
         }
-        QaSandboxFrozen=QaSandboxStep=false;QaSandboxMenuOpen=false;
+        QaSandboxPause.Reset();QaSandboxMenuOpen=false;
         StartNewLvl(*MyPlayer,QaSandboxLevel==0?WM_DIABPREVLVL:WM_DIABNEXTLVL,QaSandboxLevel);
         Log("QA Sandbox native level request {}",QaSandboxLevel);break;
     case 2:QaSandboxLevel=(QaSandboxLevel+1)%(SandboxLastLevel()+1);break;
@@ -5460,20 +5466,26 @@ void SandboxButton(int slot)
         QaSandboxSpellLevel=QaSandboxSpellLevel%MaxSpellLevel+1;
         SandboxGrantSpells();break;
     case 4:QaSandboxGod=!QaSandboxGod;break;
-    case 5:QaSandboxFrozen=!QaSandboxFrozen;QaSandboxStep=false;QaSandboxMenuOpen=false;break;
-    case 6:QaSandboxFrozen=true;QaSandboxStep=true;QaSandboxMenuOpen=false;break;
+    case 5:
+        QaSandboxPause.ToggleActors();QaSandboxMenuOpen=false;
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,QaSandboxPause.mode==QaPauseMode::Actors?"QA FREEZE ACTORS":"QA RESUME");break;
+    case 6:
+        QaSandboxPause.StepActors();QaSandboxMenuOpen=false;
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"QA STEP ACTORS");break;
     case 7:
-        QaSandboxFrozen=true;QaSandboxStep=false;QaSandboxMenuOpen=false;
-        VkWorldPreview={};VkWorldPending=true;VkWorldLabel="VK ...";break;
+        QaSandboxPause.ToggleAll();QaSandboxMenuOpen=false;
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,QaSandboxPause.mode==QaPauseMode::All?"QA PAUSE ALL":"QA RESUME");break;
     case 8:QaSandboxMenuOpen=false;break;
     case 9:
         QaSandboxMonster=SandboxMonsterType(QaSandboxMonster+1);break;
     case 10:SandboxSpawnMonster();break;
     case 11:QaSandboxItem=(QaSandboxItem+1)%4;break;
     case 12:SandboxSpawnItem();break;
-    case 13:GeometryLabMenu=true;QaSandboxMessage="Geometry Lab  •  finite burst";break;
+    case 13:
+        if(!FirstPersonEnabled()){QaSandboxMessage="Geometry Lab: switch to FPS";break;}
+        GeometryLabMenu=true;QaSandboxMessage="Geometry Lab  •  finite burst";break;
     case 14:
-        QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;
+        QaSandboxMenuOpen=false;QaSandboxPause.Reset();
         gbRunGameResult=false;gbRunGame=false;break;
     }
 }
@@ -5488,7 +5500,7 @@ void DrawSandboxMenu(const Surface &out)
     const std::array<std::string,15> labels{
         "L -","GO L "+std::to_string(QaSandboxLevel),"L +",
         "SPELL LV "+std::to_string(QaSandboxSpellLevel),QaSandboxGod?"GOD ON":"GOD OFF",
-        QaSandboxFrozen?"RESUME":"FREEZE","STEP","FREEZE+VK","CLOSE",
+        QaSandboxPause.mode==QaPauseMode::Actors?"RESUME ACTORS":"FREEZE ACTORS","STEP ACTORS",QaSandboxPause.mode==QaPauseMode::All?"RESUME ALL":"PAUSE ALL","CLOSE",
         mon,"SPAWN MON",itemNames[size_t(QaSandboxItem)],"SPAWN ITEM",
         "GEOMETRY LAB","EXIT LAB"};
     const std::array<std::string,5> entry{QaMode?"QA 2X ON":"QA 2X OFF","START LAB","CLOSE","EXPORT REPORT","ARCH EDITOR"};
@@ -5759,7 +5771,7 @@ bool DiagnosticStripVisible(int width,int height,int endX=ShotX+ShotW)
 // Ordinary gameplay exposes only one compact menu; no hidden legacy hitboxes.
 bool CompactLegacyControls()
 {
-    return AutoQaSession||QaSandboxSession||GeometryLabRunning||GeometryLabPending
+    return AutoQaSession||GeometryLabRunning||GeometryLabPending
         ||(AutoQaArmed&&SDL_GetTicks()-AutoQaArmTime<=5000);
 }
 Rectangle CompactTopRect(int width,int slot)
@@ -5775,8 +5787,9 @@ Rectangle CompactDevRect(int width,int slot)
 constexpr int CompactDevSlots=14;
 void CompactSwitchView(bool legacy)
 {
+    if(GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
     if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
-    QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;QaMode=false;CursorReleased=false;
+    QaSandboxMenuOpen=false;GeometryLabMenu=false;QaMode=false;CursorReleased=false;
     ArchitectureMapFingerActive=false;CompactDevOpen=false;
     if(Enabled&&ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitecturePinValid) {
         ArchitectureBlankCamera=ClampArchitecturePoint(ArchitecturePin-Forward(Yaw)*4.,MAXDUNX,MAXDUNY);
@@ -5817,14 +5830,14 @@ void CompactDevButton(int slot)
         if(threeD){const auto result=RunVulkanProbe();VkProbeLabel=result.passed?"VK OK":"VK ERR";VkProbeDetail=result.detail;}
         break;
     case 8:
-        if(threeD&&!gbIsMultiplayer) {
+        if((threeD||FirstPersonIsoWorldEnabled())&&!gbIsMultiplayer&&!AutoQaSession) {
             CompactDevOpen=false;QaSandboxMenuOpen=SandboxMenuFits(GetScreenWidth(),gnScreenHeight);
             if(!QaSandboxMenuOpen)QaMode=!QaMode;
             FirstPersonReleaseMouse();
         }
         break;
     case 9:
-        if(threeD&&!gbIsMultiplayer&&!ArchitectureBlankActive()) {
+        if(threeD&&!gbIsMultiplayer&&!QaSandboxSession&&!ArchitectureBlankActive()) {
             CompactDevOpen=false;AutoQaArmed=true;AutoQaArmTime=SDL_GetTicks();
             AutoQaMessage="Set MODE / LEVEL; tap AUTO to start";
         }
@@ -5886,7 +5899,7 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
         }
     }
     if(QaSandboxMenuOpen) {
-        for(int i=0;i<5;++i)if(SandboxButtonRect(width,i).contains(point)) {
+        for(int i=0;i<(QaSandboxSession?SandboxCols*SandboxRows:5);++i)if(SandboxButtonRect(width,i).contains(point)) {
             SandboxButton(i);return hit();
         }
         QaSandboxMenuOpen=false;return hit();
@@ -5928,7 +5941,7 @@ void DrawCompactMenu(const Surface &out)
     };
     draw(CompactTopRect(out.w(),0),ArchitectureBlankActive()?"BLANK MENU":"MENU");
     if(CompactMenuOpen) {
-        const bool isoAllowed=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+        const bool isoAllowed=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,GeometryLabRunning||GeometryLabPending);
         const bool active3D=Enabled||IsoWorldRequested;
         const bool preferIso=active3D?IsoWorldRequested:PreferredIso3D;
         draw(CompactTopRect(out.w(),1),(!isoAllowed&&!IsoWorldRequested)?"CAM FPS":active3D?(preferIso?"GO FPS":"GO ISO"):(preferIso?"CAM ISO":"CAM FPS"));
@@ -5941,7 +5954,7 @@ void DrawCompactMenu(const Surface &out)
             "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF"};
+            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF"};
         for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
         if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -6217,11 +6230,12 @@ bool FirstPersonHandleTouchEvent(const SDL_Event &event)
 		return true;
 	}
 	if (event.type == SDL_EVENT_FINGER_DOWN && Rectangle { { ToggleX, ToggleY }, { ToggleW, ToggleH } }.contains(point)) {
+        if(GeometryLabRunning||GeometryLabPending||AutoQaSession)return true;
 		DetectInputMethod(event, { ControllerButton_NONE, false });
 		FirstPersonReleaseMouse();
 		Enabled = !Enabled;
         if(!Enabled){ReleaseDirectInput();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();}
-		QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;
+		QaSandboxMenuOpen=false;
 		QaMode = false;
 		CursorReleased = false;
 		ToggleFinger = id;
@@ -6775,7 +6789,7 @@ void FirstPersonDrawTouchToggle(const Surface &out)
         }
         if (!GeometryLabRunning && !GeometryLabPending && !gbIsMultiplayer && out.w() >= QaX + QaW) {
             DrawHalfTransparentRectTo(out, QaX, ToggleY, QaW, ToggleH);
-            DrawString(out, QaSandboxSession?(QaSandboxFrozen?"LAB HOLD":"LAB MENU"):
+            DrawString(out, QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":"LAB MENU"):
                 SandboxMenuFits(out.w(),out.h())?"QA LAB":QaMode?"QA 2X ON":"QA OFF",
                 Rectangle { { QaX, ToggleY }, { QaW, ToggleH } },
                 { .flags = UiFlags::ColorGold | UiFlags::AlignCenter | UiFlags::VerticalCenter });
@@ -6818,7 +6832,7 @@ bool FirstPersonHandleGameAction(const GameAction &action)
 	if (action.type != GameActionType_PRIMARY_ACTION && action.type != GameActionType_SECONDARY_ACTION
 	    && action.type != GameActionType_CAST_SPELL)
 		return false;
-    if(ArchitectureBlankActive()||QaSandboxMenuOpen||(QaSandboxSession&&QaSandboxFrozen))return true;
+    if(ArchitectureBlankActive()||QaSandboxMenuOpen||!FirstPersonQaSandboxAllowTick())return true;
 	FirstPersonUpdateInput();
 	if (!TouchCaptured && !GamepadCaptured)
 		return false;
@@ -6869,7 +6883,8 @@ void SyncFacingTransition(bool fromFps,bool toFps)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 void SwitchViewControl(bool legacy)
 {
-    const bool allowIso=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+    if(GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
+    const bool allowIso=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,false);
     const ViewSelection current{Enabled,IsoWorldRequested,PreferredIso3D};
     const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
     PreferredIso3D=next.preferIso;
@@ -7177,7 +7192,7 @@ void FirstPersonUpdateTarget()
 void FirstPersonGameTick()
 {
     if(!Enabled)ApplyPendingIsoFacing();
-    if (AutoQaSession || QaSandboxMenuOpen || (QaSandboxSession&&QaSandboxFrozen)) return;
+    if (AutoQaSession || QaSandboxMenuOpen || !FirstPersonQaSandboxAllowTick()) return;
 	if (!FirstPersonMouseLook() || MyPlayer == nullptr || Modal())
 		return;
 	FirstPersonUpdateTarget();
@@ -7252,7 +7267,7 @@ void FirstPersonGameTick()
                 for (size_t i = 0; i < ActiveMonsterCount; ++i) {
                     const Monster &monster = Monsters[ActiveMonsters[i]];
                     if (monster.hasNoLife()) continue;
-                    const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+                    const Vec2 center = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking(),!FirstPersonQaSandboxActorsFrozen());
                     if (std::hypot(center.x-FreePosition.x, center.y-FreePosition.y) < 3.0)
                         actors.push_back(center);
                 }
@@ -7614,14 +7629,14 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			const Monster &monster = Monsters[ActiveMonsters[i]];
 			if (!monster.animInfo.sprites || (monster.flags & MFLAG_HIDDEN) || !IsTileLit(monster.position.tile))
 				continue;
-			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
+			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking(),!FirstPersonQaSandboxActorsFrozen());
 			const Projection p = Project(Camera, Yaw, position, width);
 			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
             const bool requestWarp=!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
             std::optional<ClxSprite> neighbor;double weight=0;
-            const auto sprite=IsoCapture?monster.animInfo.currentSprite():MonsterSprite(monster,position,requestWarp,&neighbor,&weight);
+            const auto sprite=IsoCapture?(*monster.animInfo.sprites)[monster.animInfo.getFrameToUseForRendering(!FirstPersonQaSandboxActorsFrozen())]:MonsterSprite(monster,position,requestWarp,&neighbor,&weight);
             sprites.push_back({position,sprite,trn,LightAt(monster.position.tile.x,monster.position.tile.y,p.depth),1.8,0,false,
                 {SceneEntityKind::Monster,unsigned(ActiveMonsters[i])},requestWarp,neighbor,weight});
 		}
