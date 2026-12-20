@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.1 handset — both 3D submission paths confirmed
+
+- Maintainer confirmed GRID works visually in FPS3D. Follow-up diagnostic `devx-helys-engine-autodiagnostics-1797792371516.txt` schema 9/version 10 confirms ISO3D: OFF 730 frames/4380 eligible/0 submitted; ON 1157 frames/3017 submitted/343056 triangles; DEEP 672 frames/1832 submitted/203905 triangles; GRID 374 frames/1100 submitted/115837 triangles. Total enabled ISO3D: 5949 submitted actor instances/662798 triangles, 7269 culled, zero invalid or budget fallback. Cull is expected for offscreen instances. FPS3D in this report only OFF; earlier report covers its enabled modes.
+- 3356/3356 Vulkan Direct, no dropped frames, CPU fallback or Vulkan retry; aggregate 77.047 FPS, p95 17 ms. Mixed-scene average is not an isolated comparison. Counters establish submission, not fragment visibility; ISO GRID visual confirmation not explicitly reported.
+- Next: directional correspondence and shared actor presentation architecture after visual confirmation in ISO3D. Keep existing native simulation and collision authoritative; no new build launched from this diagnostic.
+
 ## 0.9.1 handset diagnostic — FPS3D submission confirmed
 
 - Maintainer diagnostic `devx-helys-engine-autodiagnostics-1797792228790.txt`, schema 9/version 10. FPS3D OFF 2001 frames/6202 eligible/0 submitted; ON 2960 frames/8429 eligible & submitted/1078384 triangles; DEEP 717 frames/1578 eligible & submitted/201744 triangles; GRID 1525 frames/3963 eligible & submitted/497537 triangles. Total enabled: 13970 actor submissions, 1777665 triangles; no invalid/capture budget/GPU budget/cull counts. This proves geometry submission, not pixel visibility or distinct actor count. Toggle events logged.
