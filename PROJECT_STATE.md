@@ -2,6 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.2 — directional correspondence internal candidate
+
+- Exact source pin `0883a96c8b134e1a3958e3a5ccd5cfb27b38e23b`, staged restricted CI pin `b09349b689a461024dd37bc387a016de31f45b33`; 1603 prepared files, canonical tree SHA-256 `74f910f4011b8ae7729fad8dd8979afed4aa4d7e35dc985f6f07459b093754f4`. Seven files changed versus the exact 0.9.1 source archive; all seven uploaded Git blob hashes verified. Android 0.9.2/versionCode 11, same package/signing identity.
+- DEV WARP OFF/ON button, default OFF, effective only in FPS3D when RELIEF ON/DEEP/GRID is active and eligible enemy has a valid eight-direction sheet. Nearest frame stays selected, neighboring same action/phase frame contributes a bounded row silhouette correspondence; UV and palette unchanged, no generated or persisted texture, no crossfade. Reject different frame dimensions/counts, missing/single direction, incompatible or sparse silhouette, near-zero displacement and excessive offsets. Feet and top remain fixed. Cache only bounded profiles, copy neighbor profile before source decode to avoid dangling cache refs. This does not reconstruct full 3D anatomy. ISO3D retains native discrete facing, NPC single-frame path and native 2D unchanged. No simulation or collision changes.
+- ACTOR_RELIEF diagnostics append warp_eligible/accepted/rejected/submitted, where submitted means successful direct geometry submission, not visible fragments. WARP toggle logged. Rejected frames retain ordinary relief/nearest frame. Abstract tests cover wrapped direction pair, midpoint correspondence, rejected inputs, monotone row mapping bounds, preserved source UV/anchors and coexistence in GPU scene; C++ host 3/3 with warnings as errors, Java export identity and Helys notice verifier passed. Native Android compilation and handset QA pending.
+- Next: find multi-direction enemy in FPS3D, set RELIEF ON + WARP ON, move/turn around it, compare WARP OFF and export REPORT. Confirm warp_submitted > 0 and no visual tearing. If highly incompatible frames, examine rejection stats before expanding mapping; no claim of smooth texture transition or full animated GLB replacement. Continue toward generic authored model packs after acceptance. No CI polling.
+
 ## 0.9.2 plan — directional correspondence prototype
 
 - Maintainer explicitly confirmed GRID visible in ISO3D too. 0.9.1 relief geometry/witness accepted in both 3D views; this is not full animation/quality acceptance.
