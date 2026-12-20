@@ -305,10 +305,10 @@ struct DiagEvent {
     int level=0;
     std::array<char,240> message{};
 };
-enum class FrameProducer : uint8_t { Isometric, FirstPerson, Menu, Loading, Video };
+enum class FrameProducer : uint8_t { Isometric, FirstPerson, Menu, Loading, Video, Isometric3D };
 
-inline constexpr std::array<const char *, 5> FrameProducerNames {
-    "isometric", "first_person", "menu", "loading", "video"
+inline constexpr std::array<const char *, 6> FrameProducerNames {
+    "isometric", "first_person", "menu", "loading", "video", "isometric_3d"
 };
 
 class AutoDiagnostics {

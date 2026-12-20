@@ -1343,7 +1343,7 @@ void DrawView(const Surface &out, Point startPosition)
 	CalcFirstTilePosition(startPosition, offset);
 	if (FirstPersonEnabled())
 		DrawFirstPerson(out);
-	else
+	else if (!DrawFirstPersonIsoWorld(out))
 		DrawGame(out, startPosition, offset);
 	if (AutomapActive) {
 		DrawAutomap(out.subregionY(0, gnViewportHeight));
@@ -1898,7 +1898,7 @@ void DrawAndBlit()
         FirstPersonFinishFrameProfile(ms(frameStart,FrameClock::now()),0,0,0);
         return;
     }
-    if (!FirstPersonEnabled())
+    if (!FirstPersonEnabled() && !FirstPersonIsoWorldEnabled())
         PrepareIsometricPresentation(GlobalBackBuffer());
     if (FirstPersonGameplayFrameDropped()) {
         FirstPersonFinishFrameProfile(ms(frameStart,FrameClock::now()),0,0,0);

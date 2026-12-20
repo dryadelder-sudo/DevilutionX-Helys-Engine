@@ -240,7 +240,8 @@ int main()
                 }
                 triangles+=m.faces.size();buildings+=m.kind==ArchitectureKind::Building;halls+=m.kind==ArchitectureKind::Hall;walls+=m.kind==ArchitectureKind::Wall;
             }
-            assert(buildings==10&&halls==1&&walls==2&&catalog.size()==13&&triangles==30300);
+            assert(buildings==10&&halls==1&&walls==2&&catalog.size()==14&&triangles==31020);
+            assert(catalog.back().kind==ArchitectureKind::Prop&&catalog.back().faces.size()==720);
             PropVolume line;line.kind=PropPrimitive::Linear;line.center={5,5};PropLinear(line.faces,line.center,true,.9);
             auto replaced=ReplaceLinearArchitecture(catalog,line,materials);
             if(walls) assert(replaced.kind==PropPrimitive::Linear&&replaced.faces.size()>=12&&replaced.sharedMaterials==materials);

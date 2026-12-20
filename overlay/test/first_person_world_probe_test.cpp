@@ -9,6 +9,7 @@
 #include <windows.h>
 #endif
 #include "engine/render/first_person_world_probe.hpp"
+#include "engine/render/first_person_architecture_collision.hpp"
 #include "engine/render/first_person_readback.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_native_ui.hpp"
@@ -26,6 +27,41 @@
 using namespace devilution::first_person;
 int main()
 {
+    {
+        const Vec2 anchor{10.5,20.5};
+        SceneView view{anchor,IsoYaw,0,1.3,2.6,1,IsoTileFocal,200,32,800,400,true,400};
+        for(const auto offset:std::array<Vec2,4>{{{1,0},{0,1},{-2,3},{.25,-.75}}}) {
+            const auto v=WorldProbeProject(view,{anchor+offset,0,0,0},1);
+            const Vec2 screen{(v.x+1)*400,(v.y+1)*200};
+            assert(std::abs(screen.x-(400+32*(offset.x-offset.y)))<1e-4);
+            assert(std::abs(screen.y-(200+16*(offset.x+offset.y)))<1e-4);
+            const auto back=IsoGroundFromScreen(screen,{400,200},IsoTileFocal,anchor);
+            assert(std::hypot(back.x-anchor.x-offset.x,back.y-anchor.y-offset.y)<1e-5);
+        }
+        const auto ground=WorldProbeProject(view,{anchor,0,0,0},1);
+        const auto above=WorldProbeProject(view,{anchor,1,0,0},1);
+        assert(ground.w==1&&above.w==1&&above.y<ground.y&&above.z<ground.z);
+        const auto camera=BuildWorldCameraPush(view,.8f);
+        assert(camera.projectionMode==1&&camera.originX==0&&camera.isoDepthScale>0);
+        view.isometric=false;assert(BuildWorldCameraPush(view,1).projectionMode==0);
+    }
+    {
+        ArchitectureCollisionGrid grid;
+        const auto vertical=[](double x,double y,double z) {
+            PropVolume mesh;TownVolumeFace f{};
+            f.vertices={MeshVertex{{x,y},z,0,0},MeshVertex{{x,y+1},z,0,0},MeshVertex{{x,y},z+1,0,0}};
+            mesh.faces.push_back(f);return mesh;
+        };
+        grid.Reset(20,20);grid.Open(5*20+5);
+        assert(grid.At(5,5)==ArchitectureCollision::Open);
+        grid.Add(vertical(5.5,5,0));assert(grid.At(5,5)==ArchitectureCollision::Blocked);
+        assert(grid.At(6,5)==ArchitectureCollision::Native);
+        grid.Open(5*20+5);assert(grid.At(5,5)==ArchitectureCollision::Blocked);
+        grid.Reset(20,20);grid.Add(vertical(7.5,5,0));
+        assert(grid.At(5,5)==ArchitectureCollision::Native&&grid.At(7,5)==ArchitectureCollision::Blocked);
+        grid.Reset(20,20);grid.Add(vertical(7.5,5,2));assert(grid.At(7,5)==ArchitectureCollision::Native);
+    }
+
     {
         struct Target {
             const void *surface;

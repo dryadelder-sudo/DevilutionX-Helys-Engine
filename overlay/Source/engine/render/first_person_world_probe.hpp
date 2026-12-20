@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/render/first_person_scene_world.hpp"
+#include "engine/render/first_person_iso_projection.hpp"
 #include "engine/render/first_person_visual_replacement.hpp"
 #include "engine/render/first_person_indexed_material.hpp"
 #include <stdexcept>
@@ -47,13 +48,17 @@ struct WorldCameraPush {
     std::array<float, 4> depth; // eye height, horizon, far scale, viewport fraction
     uint32_t billboardOrder = uint32_t(ResidentWorldMaterials::BillboardOrder);
     uint32_t geometryMode=0, geometryColor=0;
+    uint32_t projectionMode=0;
+    float originX=0, isoDepthScale=0;
 };
 inline WorldCameraPush BuildWorldCameraPush(const SceneView &view, float fraction)
 {
     const auto f = Forward(view.yaw), r = Right(view.yaw);
-    return {{float(f.x), float(f.y), float(r.x), float(r.y)},
+    WorldCameraPush result{{float(f.x), float(f.y), float(r.x), float(r.y)},
         {float(view.camera.x), float(view.camera.y), float(2 * view.focal / view.width), float(2 * view.focal / view.height)},
         {float(view.eyeHeight), float(2 * view.horizon / view.height - 1), float(view.farPlane / (view.farPlane - .04)), fraction}};
+    if(view.isometric) { result.projectionMode=1;result.originX=float(2*view.screenOriginX/view.width-1);result.isoDepthScale=float(1/(2*view.farPlane)); }
+    return result;
 }
 
 struct WorldChunk {
@@ -502,6 +507,10 @@ inline WorldProbeVertex WorldProbeProject(const SceneView &view,const MeshVertex
     const Vec2 delta=v.position-view.camera;
     const double depth=delta.x*forward.x+delta.y*forward.y, side=delta.x*right.x+delta.y*right.y;
     const auto &color=WorldColors.at(kind);
+    if(view.isometric) {
+        const auto p=ProjectIso(delta,v.height,forward,right,view.focal,view.width,view.height,view.screenOriginX,view.horizon,view.farPlane);
+        return {float(p.x),float(p.y),float(p.z),1,color[0]/255.f,color[1]/255.f,color[2]/255.f};
+    }
     return {float(side*2*view.focal/view.width),
         float((2*view.horizon/view.height-1)*depth+2*view.focal*(view.eyeHeight-v.height)/view.height),
         float(view.farPlane/(view.farPlane-nearClip)*(depth-nearClip)),float(depth),
@@ -569,7 +578,7 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
         b.worldWidth<=0||b.worldHeight<=0||b.basePadding<0||b.image==NoMaterial)
         throw std::runtime_error("Invalid scene billboard");
     const double depth=MeshDepth({b.position,b.elevation,0,0},view.camera,forward);
-    if(depth<.08||depth>view.farPlane){++result.culled;return;}
+    if(!view.isometric&&(depth<.08||depth>view.farPlane)){++result.culled;return;}
     const Vec2 half=right*(b.worldWidth*.5);
     const double bottom=b.elevation-b.basePadding,top=bottom+b.worldHeight;
     const Vec2 leftEdge=b.position-half,rightEdge=b.position+half;
@@ -624,7 +633,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
     result.height=unsigned(std::max(1.0,std::round(view.height*scale)));
     if(textured)result.material.Init(scene, atlas);
     // Town sky uses the actual palette, only above the captured horizon.
-    if(textured&&scene.town) {
+    if(textured&&scene.town&&!view.isometric) {
         const float h=float(std::clamp(2*view.horizon/view.height-1,-1.0,1.0));
         if(h>-1)for(const auto &xy:std::array<Vec2,6>{{{-1,-1},{1,-1},{1,h},{-1,-1},{1,h},{-1,h}}}) {
             WorldProbeVertex v{float(xy.x),float(xy.y),1,1,0,0,0};

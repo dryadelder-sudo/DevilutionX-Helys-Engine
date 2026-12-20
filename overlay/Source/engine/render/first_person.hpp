@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "engine/surface.hpp"
+#include "engine/point.hpp"
 #include "engine/render/presentation_io.hpp"
 #include "utils/sdl_compat.h"
 
@@ -28,6 +29,9 @@ void FirstPersonToggleView();
 bool FirstPersonControllerLookWanted();
 void FirstPersonResetDeviceInput();
 bool FirstPersonEnabled();
+int FirstPersonArchitectureCollision(Point position);
+bool FirstPersonIsoWorldEnabled();
+bool DrawFirstPersonIsoWorld(const Surface &out);
 bool FirstPersonMouseLook();
 bool FirstPersonQaEnabled();
 bool FirstPersonAutoQaSession();

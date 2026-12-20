@@ -170,7 +170,7 @@ inline std::string ArchitectureEditsJson(const std::vector<ArchitectureEdit> &ed
 
 // Shared 2D/3D browser categories. Filtering affects authoring selection,
 // not scene visibility, native gameplay or the model identity.
-enum class ArchitectureCategory : uint8_t { All, Buildings, Halls, Walls };
+enum class ArchitectureCategory : uint8_t { All, Buildings, Halls, Walls, Props };
 inline bool ArchitectureCategoryMatches(ArchitectureCategory category,ArchitectureKind kind)
 {
     return category==ArchitectureCategory::All||unsigned(category)==unsigned(kind);
@@ -215,8 +215,8 @@ inline Vec2 ArchitectureFreeCameraStep(Vec2 position,Vec2 movement,int width,int
     return length<.01?position:ClampArchitecturePoint(position+movement*(.24/std::max(1.,length)),width,height);
 }
 inline constexpr std::array<double,4> ArchitectureRotationSteps{45.,5.,1.,.1};
-inline constexpr std::array<double,4> ArchitecturePositionSteps{.5,.1,.025,.005};
-inline constexpr std::array<double,4> ArchitectureScaleSteps{1.2,1.05,1.01,1.001};
+inline constexpr std::array<double,4> ArchitecturePositionSteps{.25,.1,.025,.005};
+inline constexpr std::array<double,4> ArchitectureScaleSteps{.25,.1,.025,.005};
 inline double ArchitectureRotate(double yaw,double delta)
 {
     double a=std::fmod(yaw+delta,360.);

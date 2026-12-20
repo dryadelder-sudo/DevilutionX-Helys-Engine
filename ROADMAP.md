@@ -2,32 +2,27 @@
 
 ## 0.1 — Build #1
 
-- Signed ARM64 build compiled and package checks passed.
-- Initial Android device diagnostics received; complete device validation before public binary publication.
-- Independent LGPL recipient-kit rebuild/relink verification passed.
-- Preserve the exact build source, signing identity, notices and corresponding source/relink materials.
+- Signed ARM64 build and independent LGPL recipient-kit rebuild/relink passed.
+- Initial Android device diagnostics received. The exact build source remains pinned.
 
-## 0.2 — Next public release
+## 0.2 — Build #2 candidate
 
-- Separate Android export destinations and file names from private builds (source change; pending APK validation).
-- Develop the public release line first; keep personal experiments in a separate private project.
+- [x] Separate Android export locations; public release line is primary.
+- [x] Standalone attributed well appended without changing existing model IDs.
+- [x] Model-surface collision rasterization and native town navigation query.
+- [x] Quarter-tile placement, per-axis additive scale and fine numeric transforms.
+- [x] ISO 3D V1: shared Vulkan world geometry and orthographic view; legacy 2D fallback.
+- [x] Portable catalog, projection, collision and rendering contract tests.
+- [ ] Android ARM64 compilation, signing, matching source and independent relink.
+- [ ] Device validation of camera alignment, movement, editing, reload and interactions.
 
-- Extend the attributed clay catalog with the well only; keep existing catalog IDs and attribution.
-- Derive placement collision geometry from each model and its transform rather than
-  relying on hard-coded map-cell obstructions. Preserve interactions, native
-  simulation and navigation; keep the blank editing canvas free of obsolete collision.
-- Add precise optional snapping and quarter-tile left/right and front/back offsets,
-  fine rotation, and scale presets 0.25, 0.50, 0.75 and 1.00 with per-axis adjustment
-  where useful. Keep 2D placement and 3D fine adjustment synchronized.
-- Verify collision changes after moving, rotating, scaling, deleting and reloading
-  placements. Increment Android versionCode while retaining the release signing identity.
+## 0.3 and later
 
-## Longer-term priorities
-
+- Improve roof/wall occlusion, elevated-surface picking and actor presentation.
+- Refine collision/protected cell handling and editor snap behavior.
 - Improve Vulkan throughput, persistent GPU scene uploads and CPU fallback.
-- Improve ground painting, asset categories, generic importer and persistence.
-- Expand regression tests and device coverage.
-- Publish independently verified binary builds with complete matching notices
-  and corresponding source/relink materials.
+- Extend ground painting, importer, asset categories and persistence.
+- Expand regression tests and device coverage; publish only verified binary builds
+  with matching notices and corresponding source/relink materials.
 
 The long-term goal is an extensible, reusable world editor and rendering backend.

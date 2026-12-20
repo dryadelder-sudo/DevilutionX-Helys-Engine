@@ -65,6 +65,8 @@
 #include "engine/render/first_person_prop_material.hpp"
 #include "engine/render/first_person_architecture_catalog.hpp"
 #include "engine/render/first_person_architecture_editor.hpp"
+#include "engine/render/first_person_architecture_collision.hpp"
+#include "engine/render/first_person_iso_projection.hpp"
 #include "engine/render/first_person_scene.hpp"
 #include "engine/render/first_person_vulkan_probe.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
@@ -386,6 +388,10 @@ size_t TouchFovIndex = 3;
 #ifndef __ANDROID__
 bool Enabled = true;
 #endif
+// Render camera only; native isometric controls and simulation stay active in ISO3D.
+bool IsoWorldRequested=false;
+bool IsoCapture=false;
+double IsoScreenOriginX=0;
 bool Captured = false;
 bool AttackHeld = false;
 bool SpellHeld = false;
@@ -508,6 +514,7 @@ ArchitectureCatalog ActiveArchitectureCatalog;
 std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
 std::vector<ArchitectureEdit> ArchitectureEdits;
 std::vector<PropVolume> ArchitectureEditedMeshes;
+ArchitectureCollisionGrid ArchitectureNavigation;
 std::vector<ArchitectureDeletion> ArchitectureDeletedOrigins;
 std::vector<uint8_t> ArchitectureDeletedCells;
 bool ArchitectureDeletionsLoaded=false,ArchitectureDeletionStoreReady=false;
@@ -1535,6 +1542,7 @@ uint8_t OpaquePropZero()
     return uint8_t(best);
 }
 
+void RebuildArchitectureNavigation();
 void BuildTerrainProps()
 {
     if(ArchitectureDeletionScope())LoadArchitectureDeletions();
@@ -1554,6 +1562,7 @@ void BuildTerrainProps()
         }
     }
     if (TerrainPropsReady) return;
+    ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
@@ -1582,7 +1591,7 @@ void BuildTerrainProps()
         if(piece==0)continue;
         ++presentCells;
         auto &cell=ownership[cellIndex(x,y)];
-        cell.solid=IsTileSolid(tile);
+        cell.solid=TileHasAny(tile,TileProperties::Solid);
         cell.special=dObject[x][y]!=0 || dSpecial[x][y]!=0 || StairTiles[x][y]!=0;
         objectCells += dObject[x][y]!=0;
         specialCells += dSpecial[x][y]!=0;
@@ -1940,7 +1949,7 @@ void BuildTerrainProps()
                     const int ox = (grouping - 1 + dx - dy) * 32;
                     const int oy = (dx + dy) * 16;
                     const bool upperClaimed=claimed[cellIndex(tile.x,tile.y)]!=0;
-                    const bool lowObstacle = IsTileSolid(tile) && !TileHasAny(tile, TileProperties::BlockLight | TileProperties::BlockMissile) && StairTiles[tile.x][tile.y] == 0;
+                    const bool lowObstacle = TileHasAny(tile,TileProperties::Solid) && !TileHasAny(tile, TileProperties::BlockLight | TileProperties::BlockMissile) && StairTiles[tile.x][tile.y] == 0;
                     for (int y = 0; y < 240; ++y)
                         for (int x = 0; x < 64; ++x) {
                             uint8_t color = !upperClaimed && (town || lowObstacle) && y < 224 ? texture.iso[y * 64 + x] : 0;
@@ -2056,7 +2065,29 @@ void BuildTerrainProps()
             BuildArchitectureEditMeshes(ArchitectureEdits,ArchitectureEditedMeshes);
         }
     }
+    RebuildArchitectureNavigation();
+}
 
+void RebuildArchitectureNavigation()
+{
+    ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
+    if (!ArchitectureDeletionScope() || ArchitectureBlankActive()) return;
+    for (const auto &d:ArchitectureDeletedOrigins)
+        for (size_t cell:d.cells) ArchitectureNavigation.Open(cell);
+    for(const auto &prop:TerrainProps) {
+        if(!prop.architectureOwner)continue;
+        for(size_t cell:prop.architectureOwnerCells)ArchitectureNavigation.Open(cell);
+        if(!ArchitectureOverrideIndex(prop.architectureOwner))ArchitectureNavigation.Add(prop.procedural);
+    }
+    for(size_t i=0;i<ArchitectureEdits.size()&&i<ArchitectureEditedMeshes.size();++i)
+        if(ArchitectureEditVisible(ArchitectureEdits[i],false)&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))
+            ArchitectureNavigation.Add(ArchitectureEditedMeshes[i]);
+}
+
+bool IsoCaptureNear(Vec2 point,double radius=0)
+{
+    const auto d=point-Camera;
+    return std::abs(d.x)<=FarPlane+radius&&std::abs(d.y)<=FarPlane+radius;
 }
 
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
@@ -2066,7 +2097,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
     const auto drawMesh=[&](const PropVolume &mesh) {
         const auto p=Project(Camera,Yaw,mesh.center,out.w());
-        if(!mesh.Visible(p,PlaneScale,FarPlane))return;
+        if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):!mesh.Visible(p,PlaneScale,FarPlane))return;
         const SoftwareMeshView view{Camera,Yaw,EyeHeight,horizon,focal,height};
         const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
@@ -2082,12 +2113,12 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
             continue;
         }
         const auto projection = Project(Camera, Yaw, prop.position, out.w());
-        if (projection.depth < 0.1 || projection.depth > FarPlane || std::abs(projection.lateral) > projection.depth * PlaneScale + 5) continue;
-		const double scale = focal / (32 * projection.depth);
+        if (IsoCapture?!IsoCaptureNear(prop.position,5):(projection.depth < 0.1 || projection.depth > FarPlane || std::abs(projection.lateral) > projection.depth * PlaneScale + 5)) continue;
+		const double scale = IsoCapture?1.:focal / (32 * projection.depth);
 		const int w = std::max(1, static_cast<int>(prop.art.width * scale));
 		const int h = std::max(1, static_cast<int>(prop.art.height * scale));
-		const int left = static_cast<int>(projection.screenX) - w / 2;
-		const int bottom = static_cast<int>(horizon + focal * (EyeHeight - prop.elevation) / projection.depth);
+		const int left = IsoCapture?0:static_cast<int>(projection.screenX) - w / 2;
+		const int bottom = IsoCapture?0:static_cast<int>(horizon + focal * (EyeHeight - prop.elevation) / projection.depth);
 		const int top = bottom - h;
 		const int light = LightAt(Tile(prop.position.x), Tile(prop.position.y), projection.depth);
         RecordScene("prop", [&](SceneFrame &scene){
@@ -2117,7 +2148,7 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
 	for (const Stairway &stairs : Stairways) {
 		const Vec2 center { (stairs.minX + stairs.maxX) * 0.5, (stairs.minY + stairs.maxY) * 0.5 };
 		const double depth = Project(Camera, Yaw, center, out.w()).depth;
-		if (depth < -5 || depth > FarPlane + 5) continue;
+		if (IsoCapture?!IsoCaptureNear(center,5):(depth < -5 || depth > FarPlane + 5)) continue;
 		const double low = stairs.alongY ? stairs.minY : stairs.minX;
 		const double high = stairs.alongY ? stairs.maxY : stairs.maxX;
 		const double sideLow = stairs.alongY ? stairs.minX : stairs.minY;
@@ -2404,7 +2435,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
         scene.liveCapture = LiveGpuCapture;
 #endif
-        scene.view={Camera,Yaw,Pitch,EyeHeight,RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height};
+        scene.view={Camera,Yaw,Pitch,EyeHeight,RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX};
         scene.town=leveltype==DTYPE_TOWN;
         scene.skyColor=scene.town?PAL16_BLUE+15:0;
         for(size_t n=0;n<scene.palette.size();++n) {
@@ -2439,7 +2470,7 @@ void FinishSceneCapture()
     // misses for the actual referenced level materials, validating new CEL
     // reads first. Keep missing/invalid counters honest on rejection.
     RecordScene("terrain", [](SceneFrame &scene){
-        const int range = static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
+        const int range = scene.view.isometric ? std::max(32,int(std::ceil(std::max(scene.view.width*.5,scene.view.height)/scene.view.focal))+4) : static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
         const int centerX = Tile(Camera.x), centerY = Tile(Camera.y);
         if (scene.liveCapture && scene.Complete() && scene.terrainRevision != 0
             && centerX - range >= scene.x0 && centerX + range < scene.x1
@@ -2534,6 +2565,19 @@ void FinishSceneCapture()
 
 void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<float> &depths, double horizon, double focal)
 {
+    if(IsoCapture) {
+        if(!IsoCaptureNear(billboard.position,3))return;
+        const auto &pixels=DecodeSprite(billboard.sprite);
+        const double worldScale=billboard.scale/96.;
+        RecordScene("iso sprite",[&](SceneFrame &scene) {
+            scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
+                billboard.floorContact?pixels.bottomPadding*worldScale:0.,
+                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
+                billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+                billboard.light,0,0,pixels.width,pixels.height,billboard.entity});
+        });
+        return;
+    }
 	const Projection p = Project(Camera, Yaw, billboard.position, out.w());
 	if (p.depth < 0.08 || p.depth > FarPlane)
 		return;
@@ -2581,7 +2625,7 @@ void AddSprite(std::vector<Billboard> &sprites, Point tile, ClxSprite sprite, do
 		return;
 	const Vec2 position { tile.x + 0.5, tile.y + 0.5 };
 	const Projection p = Project(Camera, Yaw, position, 640);
-	if (p.depth < 0.05 || p.depth > FarPlane || std::abs(p.lateral) > p.depth * std::max(1.3, PlaneScale) + 2)
+	if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane || std::abs(p.lateral) > p.depth * std::max(1.3, PlaneScale) + 2))
 		return;
 	sprites.push_back({ position, sprite, trn, LightAt(tile.x, tile.y, p.depth), scale, elevation, floorContact, entity });
 }
@@ -3297,11 +3341,49 @@ bool PresentIndexedMenuFrame(const Surface &surface, void (*draw)(void *), void 
 
 #endif
 
+int FirstPersonArchitectureCollision(Point position)
+{
+    if(!ArchitectureDeletionScope()||!InDungeonBounds(position)||ArchitectureBlankActive())return -1;
+    const auto state=ArchitectureNavigation.At(position.x,position.y);
+    if(state==ArchitectureCollision::Native)return -1;
+    if(dPiece[position.x][position.y]==0||dSpecial[position.x][position.y]!=0||
+        dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return -1;
+    for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return -1;
+    for(const auto &t:Towners)if(t.anim&&t.position==position)return -1;
+    return int(state);
+}
+
 bool FirstPersonEnabled()
 {
     // View mode is independent of the last active input device. Hot switching
     // must not silently change camera mode.
     return Enabled;
+}
+bool FirstPersonIsoWorldEnabled()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    return IsoWorldRequested&&!Enabled&&LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+#else
+    return false;
+#endif
+}
+namespace {
+struct IsoViewAnchor { Vec2 world,screen; double focal; };
+[[maybe_unused]] IsoViewAnchor CurrentIsoAnchor(int width,int height)
+{
+    const int zoom=*GetOptions().Graphics.zoom?2:1;
+    const auto tile=ViewPosition;
+    const auto pos=GetScreenPosition(tile);
+    Vec2 screen{double((pos.x+32)*zoom),double((pos.y-15)*zoom)};
+    if(zoom==2&&CanPanelsCoverView()&&IsLeftPanelOpen())screen.x+=SidePanelSize.width;
+#ifdef __ANDROID__
+    if(ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitectureMapReady)
+        return {ArchitectureMapCenter,{width*.5,height*.5},IsoTileFocal*zoom};
+#else
+    (void)width;(void)height;
+#endif
+    return {{tile.x+.5,tile.y+.5},screen,IsoTileFocal*zoom};
+}
 }
 bool FirstPersonMouseLook() { return FirstPersonEnabled() && Captured; }
 bool FirstPersonQaSandboxUnlimited()
@@ -3417,6 +3499,7 @@ void FirstPersonResetLevel()
 #endif
     ActiveArchitectureCatalog.clear();ActiveArchitectureMaterials.reset();ArchitectureEditedMeshes.clear();
 	TerrainPropsReady = false;
+    ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TownVegetationSpecialClaimed.fill(0);
     PropGeneratorCounts.fill(0);
     PropGeneratorCandidates = 0;
@@ -4165,6 +4248,7 @@ bool CommitArchitectureEdit(ArchitectureEdit e)
     std::vector<PropVolume> meshes;
     if(!BuildArchitectureEditMeshes(candidate,meshes)){ArchitectureEditorStatus="Transform/mesh limit";return false;}
     ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+    RebuildArchitectureNavigation();
     ArchitectureSelect(e);ArchitectureDirty=true;ArchitectureEditorStatus=e.hidden?"Hidden; SAVE to persist":"Unsaved transform";
     return true;
 }
@@ -4191,6 +4275,7 @@ void ToggleArchitectureCanvas()
     ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitecturePinValid=false;ArchitectureNumericOpen=false;
     ArchitectureMapReady=false;ArchitectureMapCollision=false;ArchitecturePickScope=0;
     LoadArchitectureEdits();
+    RebuildArchitectureNavigation();
     // Invalidate only scene residency, retaining the native presentation device.
     LastScene.reset();InvalidateVulkanDirectScene();
     ArchitectureEditorStatus=ArchitectureBlankMode?"Blank: free editor camera":"Generated scene restored";
@@ -4293,6 +4378,7 @@ void DeleteArchitectureInstance(const ArchitectureEdit &e)
         ArchitectureDeletedOrigins=std::move(deleted);
         ArchitectureDeletedCells=ArchitectureDeletionMask(ArchitectureDeletedOrigins,size_t(MAXDUNX)*MAXDUNY);
         ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+    RebuildArchitectureNavigation();
         ArchitectureDirty=true;
         const bool editsSaved=SaveArchitectureEdits();
         TerrainProps.clear();TerrainPropsReady=false;
@@ -4305,6 +4391,7 @@ void DeleteArchitectureInstance(const ArchitectureEdit &e)
             ArchitectureEditorStatus="Delete save failed; unchanged";return;
         }
         ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+    RebuildArchitectureNavigation();
         ArchitectureDirty=false;
         LastScene.reset();InvalidateVulkanDirectScene();
         ArchitectureEditorStatus="Instance deleted; saved";
@@ -4363,8 +4450,8 @@ void ArchitectureEditorButton(int slot)
         current->model=ArchitectureNextModel;current->hidden=false;CommitArchitectureEdit(*current);return;
     }
     if(slot==24) {
-        for(unsigned n=0;n<4;++n) {
-            ArchitectureBrowseCategory=ArchitectureCategory((unsigned(ArchitectureBrowseCategory)+1)%4);
+        for(unsigned n=0;n<5;++n) {
+            ArchitectureBrowseCategory=ArchitectureCategory((unsigned(ArchitectureBrowseCategory)+1)%5);
             if(std::any_of(ActiveArchitectureCatalog.begin(),ActiveArchitectureCatalog.end(),[](const auto &m){return ArchitectureCategoryMatches(ArchitectureBrowseCategory,m.kind);}))break;
         }
         if(!ArchitectureCategoryMatches(ArchitectureBrowseCategory,ActiveArchitectureCatalog[ArchitectureNextModel%ActiveArchitectureCatalog.size()].kind))
@@ -4427,6 +4514,7 @@ void ArchitectureEditorButton(int slot)
         std::vector<PropVolume> meshes;
         if(!BuildArchitectureEditMeshes(candidate,meshes))return;
         ArchitectureEdits=std::move(candidate);ArchitectureEditedMeshes=std::move(meshes);
+    RebuildArchitectureNavigation();
         ArchitectureSelectedId=0;ArchitectureSelectedOwner=owner;ArchitectureDirty=true;
         ArchitectureEditorStatus="Automatic model restored";return;
     }
@@ -4442,7 +4530,7 @@ void ArchitectureEditorButton(int slot)
     case 11:current->yaw=ArchitectureRotate(current->yaw,angle);break;
     case 12:case 13:
         for(unsigned i=0;i<3;++i)if(!ArchitectureScaleAxis||ArchitectureScaleAxis==i+1)
-            current->scale[i]*=slot==12?1./ArchitectureScaleSteps[ArchitecturePrecision]:ArchitectureScaleSteps[ArchitecturePrecision];
+            current->scale[i]=std::clamp(current->scale[i]+(slot==12?-1.:1.)*ArchitectureScaleSteps[ArchitecturePrecision],.05,10.);
         break;
     default:return;
     }
@@ -4550,7 +4638,7 @@ void DrawArchitectureEditor(const Surface &out)
     if(!ArchitectureEditorOpen||!ArchitectureEditorAvailable())return;
     const std::array<const char *,4> axes{"XYZ","X","Y","Z"};
     const std::array<const char *,4> precisions{"45 DEG","5 DEG","1 DEG","0.1 DEG"};
-    const std::array<const char *,4> categories{"CAT ALL","CAT BLDG","CAT HALL","CAT WALL"};
+    const std::array<const char *,5> categories{"CAT ALL","CAT BLDG","CAT HALL","CAT WALL","CAT PROP"};
     const std::array<const char *,4> scopes{"ALL","AUTO ONLY","NEW ONLY","HIDDEN"};
     const auto selected=ArchitectureCurrentSelection();
     const char *resetLabel=selected&&selected->hidden?"SHOW":"RESET";
@@ -4996,8 +5084,7 @@ Rectangle CompactDevRect(int width,int slot)
 constexpr int CompactDevSlots=12;
 void CompactSwitchView()
 {
-    FirstPersonReleaseMouse();Enabled=!Enabled;
-    if(!Enabled){ReleaseDirectInput();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();}
+    FirstPersonToggleView();
     QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;QaMode=false;CursorReleased=false;
     ArchitectureMapFingerActive=false;CompactDevOpen=false;
     if(Enabled&&ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitecturePinValid) {
@@ -5028,7 +5115,7 @@ void CompactDevButton(int slot)
         break;
     case 3:if(threeD)FirstPersonRequestSceneCapture(false);break;
     case 4:if(!gbIsMultiplayer)ExportPassiveReport();break;
-    case 5:if(threeD)RequestInGameScreenshot();break;
+    case 5:if(threeD||FirstPersonIsoWorldEnabled())RequestInGameScreenshot();break;
     case 6:
         if(threeD) {
             if(!VkWorldPreview.pixels.empty()){VkWorldPreview={};VkWorldLabel="VK WORLD";}
@@ -5121,6 +5208,13 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
             }
         }
     }
+    if(FirstPersonIsoWorldEnabled()&&ArchitectureEditorOpen&&point.y<WorldHeight()) {
+        const auto v=CurrentIsoAnchor(width,WorldHeight());
+        ArchitecturePin=ClampArchitecturePoint(IsoGroundFromScreen({double(point.x),double(point.y)},v.screen,v.focal,v.world),MAXDUNX,MAXDUNY);
+        ArchitecturePinValid=true;
+        ArchitecturePickPoint(ArchitecturePin,.12);
+        return hit();
+    }
     // Outside the panel ordinary controls continue to function, except for
     // detached 2D Blank authoring where game-world clicks must not move player.
     if(ArchitectureBlankActive()&&!FirstPersonEnabled()&&ArchitectureEditorOpen&&point.y<WorldHeight())return hit();
@@ -5134,7 +5228,7 @@ void DrawCompactMenu(const Surface &out)
     };
     draw(CompactTopRect(out.w(),0),ArchitectureBlankActive()?"BLANK MENU":"MENU");
     if(CompactMenuOpen) {
-        draw(CompactTopRect(out.w(),1),FirstPersonEnabled()?"GO 2D":"GO 3D");
+        draw(CompactTopRect(out.w(),1),FirstPersonEnabled()?(LiveGpuRequested()?"GO ISO":"GO 2D"):FirstPersonIsoWorldEnabled()?"GO 2D":"GO FPS");
         draw(CompactTopRect(out.w(),2),LiveGpuRequested()?"GPU":"CPU");
         draw(CompactTopRect(out.w(),3),CompactDevOpen?"DEV CLOSE":"DEV");
     }
@@ -5494,7 +5588,7 @@ void FirstPersonBeginFrameProfile()
     } else PassiveLastFrameEnd={};
     ServicePassiveReport(SDL_GetTicks());
     // Direct UI uses a fresh command stream, so all native panel components must redraw.
-    if(LiveGpuRequested()&&!RenderState.Failed()&&FirstPersonEnabled()&&!AutoQaSession)RedrawEverything();
+    if(LiveGpuRequested()&&!RenderState.Failed()&&(FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&!AutoQaSession)RedrawEverything();
 #endif
 }
 
@@ -5783,7 +5877,7 @@ void FirstPersonFinishFrameProfile(double drawMs,double viewMs,double blitMs,dou
         else if (f.backend==DiagBackend::Bridge) f.renderRoute=RenderRoute::ExplicitBridge;
         else if (f.requested && RenderState.Failed()) f.renderRoute=RenderRoute::VulkanRetry;
         if (f.backend != DiagBackend::Dropped || f.requested) {
-            PassiveDiagnostics.Presentation(FirstPersonEnabled() ? FrameProducer::FirstPerson : FrameProducer::Isometric,
+            PassiveDiagnostics.Presentation(FirstPersonEnabled() ? FrameProducer::FirstPerson : FirstPersonIsoWorldEnabled()?FrameProducer::Isometric3D:FrameProducer::Isometric,
                 f.renderRoute);
         }
         PassiveDiagnostics.Frame(f);
@@ -5798,7 +5892,7 @@ void FirstPersonFinishFrameProfile(double drawMs,double viewMs,double blitMs,dou
             MinimalOverlayTick=uint32_t(f.tick);
             MinimalOverlayBackend=f.backend;
             const double fps=f.interval>0 ? 1000/f.interval : 0;
-            if (fps>0 && FirstPersonEnabled()) std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%.0f FPS  %s  G %u/%u/%u/%u/%u",
+            if (fps>0 && (FirstPersonEnabled()||FirstPersonIsoWorldEnabled())) std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%.0f FPS  %s  G %u/%u/%u/%u/%u",
                 fps,DiagBackendNames[unsigned(f.backend)],PropGeneratorCounts[1],PropGeneratorCounts[2],PropGeneratorCounts[3],PropGeneratorCounts[4],PropGeneratorCounts[5]);
             else if (fps>0) std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%.0f FPS  %s",fps,DiagBackendNames[unsigned(f.backend)]);
             else std::snprintf(MinimalOverlayText.data(),MinimalOverlayText.size(),"%s",DiagBackendNames[unsigned(f.backend)]);
@@ -5869,7 +5963,7 @@ void FirstPersonDrawTouchToggle(const Surface &out)
 		return;
     if(!CompactLegacyControls()) {
         if(Modal())return;
-        if(CompactHud&&FirstPersonEnabled()&&!ArchitectureEditorOpen&&!CompactDevOpen&&!QaSandboxMenuOpen) {
+        if(CompactHud&&(FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&!ArchitectureEditorOpen&&!CompactDevOpen&&!QaSandboxMenuOpen) {
             const auto overlay=EffectiveDiagnosticsOverlay();
             if(overlay==DiagnosticsOverlay::Debug){DrawSceneCaptureStatus(out);DrawLiveFrameProfile(out);}
             else if(overlay==DiagnosticsOverlay::Minimal&&MinimalOverlayText[0])
@@ -6041,7 +6135,18 @@ bool FirstPersonHandleGameAction(const GameAction &action)
 
 void FirstPersonToggleView()
 {
-    Enabled=!Enabled;
+    const bool wasFps=Enabled;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    const bool allowIso=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+    if(wasFps&&allowIso){Enabled=false;IsoWorldRequested=true;}
+    else if(IsoWorldRequested){Enabled=false;IsoWorldRequested=false;}
+    else {Enabled=!Enabled;IsoWorldRequested=false;}
+    ReleaseDirectInput();
+    LastScene.reset();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,Enabled?"VIEW FPS3D":IsoWorldRequested?"VIEW ISO3D":"VIEW LEGACY2D");
+#else
+    Enabled=!wasFps;
+#endif
     CursorReleased=false;
     FirstPersonReleaseMouse();
     RedrawEverything();
@@ -6727,10 +6832,10 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 				continue;
 			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking());
 			const Projection p = Project(Camera, Yaw, position, width);
-			if (p.depth < 0.05 || p.depth > FarPlane)
+			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
-			sprites.push_back({ position, MonsterSprite(monster, position), trn, LightAt(monster.position.tile.x, monster.position.tile.y, p.depth), 1.8, 0, false,
+			sprites.push_back({ position, IsoCapture?monster.animInfo.currentSprite():MonsterSprite(monster, position), trn, LightAt(monster.position.tile.x, monster.position.tile.y, p.depth), 1.8, 0, false,
                 { SceneEntityKind::Monster, unsigned(ActiveMonsters[i]) } });
 		}
 		for (int i = 0; i < ActiveObjectCount; ++i) {
@@ -6753,9 +6858,14 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 		}
 	}
 	for (const Player &player : Players) {
-		if (&player != MyPlayer && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites)
-			AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
+		if ((&player != MyPlayer || IsoCapture) && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites) {
+            if(IsoCapture) {
+                const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
+                sprites.push_back({position,player.currentSprite(),nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),
+                    1.8,0,false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
+            } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
+        }
 	}
 	for (int i = 0; i < ActiveItemCount; ++i) {
 		const Item &item = Items[ActiveItems[i]];
@@ -6775,7 +6885,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 		const bool guardian = missile._mitype == MissileID::Guardian;
 		ClxSprite frame = (*missile._miAnimData)[missile._miAnimFrame - 1];
 		const auto &data = GetMissileSpriteData(missile._miAnimType);
-		if (!portal && data.animFAmt == 16 && missile.position.velocity != Displacement {}) {
+		if (!IsoCapture && !portal && data.animFAmt == 16 && missile.position.velocity != Displacement {}) {
 			const Vec2 velocity = FromScreenOffset(missile.position.velocity.deltaX, missile.position.velocity.deltaY);
 			const double angle = std::atan2(velocity.y, velocity.x) - std::atan2(Camera.y - position.y, Camera.x - position.x);
 			const int group = (static_cast<int>(std::lround(angle / (Pi / 8))) % 16 + 16) % 16;
@@ -7031,6 +7141,30 @@ void DrawWorldPreview(const Surface &out,int viewHeight)
 }
 #endif
 } // namespace
+
+bool DrawFirstPersonIsoWorld(const Surface &output)
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(!FirstPersonIsoWorldEnabled())return false;
+    const auto out=output.subregionY(0,std::min(output.h(),static_cast<int>(GetViewportHeight())));
+    FindTerrainDefaults();
+    const auto v=CurrentIsoAnchor(out.w(),out.h());
+    // Reuse FPS scene capture and resident geometry. Do not change aim, input,
+    // simulation or the persistent FPS camera position.
+    struct CameraGuard {
+        Vec2 camera=Camera;double yaw=Yaw,pitch=Pitch;
+        ~CameraGuard(){Camera=camera;Yaw=yaw;Pitch=pitch;IsoCapture=false;}
+    } guard;
+    Camera=v.world;Yaw=IsoYaw;Pitch=0;IsoCapture=true;IsoScreenOriginX=v.screen.x;
+    LiveGpuShown=false;
+    if(DrawLiveVulkanWorld(out,v.screen.y,v.focal,out.h()))return true;
+    // Explicit, honest fallback: legacy indexed isometric presentation.
+    PrepareIsometricPresentation(output);
+#else
+    (void)output;
+#endif
+    return false;
+}
 
 void DrawFirstPerson(const Surface &output)
 {

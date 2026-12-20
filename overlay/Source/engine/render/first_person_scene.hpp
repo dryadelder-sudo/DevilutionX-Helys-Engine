@@ -81,6 +81,8 @@ struct SceneView {
     Vec2 camera;
     double yaw, pitch, eyeHeight, roomHeight, planeScale, focal, horizon, farPlane;
     int width,height;
+    bool isometric=false;
+    double screenOriginX=0;
 };
 struct SceneTriangle {
     std::array<MeshVertex,3> vertices;
@@ -215,7 +217,7 @@ void EmitSceneTerrain(const SceneFrame &scene,Submit &&submit)
         if(!c.floorHole)
             submit(TerrainFace{{MeshVertex{a,0,0,0},MeshVertex{b,0,1,0},MeshVertex{e,0,1,1},MeshVertex{d,0,0,1}},
                 c.floor,scene.floorFallback,TerrainKind::Floor,c.x,c.y,false,c.x,c.y});
-        if(!scene.town)
+        if(!scene.town&&!scene.view.isometric)
             submit(TerrainFace{{MeshVertex{a,z,0,0},MeshVertex{d,z,0,1},MeshVertex{e,z,1,1},MeshVertex{b,z,1,0}},
                 scene.ceiling,scene.floorFallback,TerrainKind::Ceiling,c.x,c.y,false,c.x,c.y});
         if(!c.solidWall)continue;

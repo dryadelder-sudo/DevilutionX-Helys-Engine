@@ -14,6 +14,9 @@ layout(push_constant) uniform WorldCamera {
     uint billboardOrder;
     uint geometryMode;
     uint geometryColor;
+    uint projectionMode;
+    float originX;
+    float isoDepthScale;
 } camera;
 void main() {
     vec4 position = clipPosition;
@@ -57,6 +60,14 @@ void main() {
         float z = dot(delta, camera.axis.xy);
         float side = dot(delta, camera.axis.zw);
         if ((meta.w & 4096u) != 0u) side += position.w;
+        if (camera.projectionMode == 1u) {
+            float y = camera.depth.y + camera.lens.w * (-z * 0.5 - position.z * 0.8660254038);
+            gl_Position = vec4(camera.originX + side * camera.lens.z,
+                y * camera.depth.w + camera.depth.w - 1.0,
+                0.5 + (z * 0.8660254038 - position.z * 0.5) * camera.isoDepthScale, 1.0);
+            meta.w &= ~(modelSpaceTerrain | 4096u);
+            return;
+        }
         float y = camera.depth.y * z + camera.lens.w * (camera.depth.x - position.z);
         gl_Position = vec4(side * camera.lens.z,
             y * camera.depth.w + z * (camera.depth.w - 1.0),

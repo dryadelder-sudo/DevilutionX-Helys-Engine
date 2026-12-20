@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.1 (Build #1)
+# DevX - Helys Engine 0.2 (Build #2 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.1`,
-and versionCode is `1`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.2`,
+and versionCode is `2`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Subsequent public releases must retain the application ID and signing identity
 and increment versionCode. The first public installation is separate from
@@ -43,9 +43,9 @@ done
 
 The supplied ARC1 catalog is installed by prepare.py at
 `android-project/app/src/main/static-assets/architecture/local-models.arc` and
-packaged through the Android static-assets source set. It contains 13 meshes
-and 30,300 triangles; the accompanying attribution and license must remain.
-SHA-256: `21a4867cf0da10ef3963475f2a750883287f98d19b4941e099d2f73826fcc8e6`.
+packaged through the Android static-assets source set. It contains 14 meshes
+and 31,020 triangles; the accompanying attribution and license must remain.
+SHA-256: `3d419eb0ed8165bb4614fddb25afe8790395de1794d977d1f955534f87a57113`.
 Fallback geometry remains available when no valid catalog is supplied.
 
 Before binary redistribution, collect and verify notices and matching source,
@@ -64,8 +64,8 @@ Independent LGPL recipient-kit rebuild/relink verification passed.
 The public release line is the primary development target. Personal experiments
 remain in a separate private project and must not enter the public distribution.
 
-For the next public release (0.2), Android 10+ diagnostic TXT/ZIP and world-editor
-exports will use `Download/DevX-Helys-Engine/`; screenshots will use
+In 0.2, Android 10+ diagnostic TXT/ZIP and world-editor
+exports use `Download/DevX-Helys-Engine/`; screenshots use
 `Pictures/DevX-Helys-Engine/`. Debug builds use a separate
 `DevX-Helys-Engine-Dev` folder. On older Android, exports use the system file
 picker or app-specific storage as appropriate. Existing exports remain where
@@ -81,3 +81,24 @@ javac -d "$test_out" \
   tests/ExportIdentityTest.java
 java -cp "$test_out" org.diasurgical.devilutionx.ExportIdentityTest
 ```
+
+
+## 0.2 ISO 3D V1 and model collision
+
+Cycle the single view control FPS -> ISO 3D -> legacy 2D -> FPS. ISO 3D uses
+the existing Vulkan SceneFrame with an orthographic 2:1 ground projection
+(45-degree azimuth, 30-degree elevation), native tile projection/zoom, a
+visible local actor and open-top dungeon geometry. CPU or unsupported devices
+retain legacy 2D. New gameplay collision is rasterized from the transformed
+model faces within actor height into a shared single-player town navigation
+grid. Only validated architecture-origin cells can release native solids;
+objects, special cells, triggers, stairs and NPC positions retain native
+rules. Blank editor camera remains detached and collision-free. Native
+pathfinding is tile-based, not continuous triangle physics. Existing model
+IDs and save/config storage are unchanged.
+
+Device acceptance: check movement, selection and screen/world alignment;
+place the well using CAT PROP; compare FPS and ISO geometry, move/scale/rotate,
+delete, save/reload and verify navigation; test multi-view switching, dungeon
+ceilings, UI panels, CPU fallback, and Android update installation. Exact
+occlusion handling and elevated-surface GPU picking remain follow-up work.

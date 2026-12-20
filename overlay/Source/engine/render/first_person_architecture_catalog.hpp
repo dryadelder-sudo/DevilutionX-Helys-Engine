@@ -9,7 +9,7 @@
 
 namespace devilution::first_person {
 
-enum class ArchitectureKind : uint8_t { Building=1, Hall=2, Wall=3 };
+enum class ArchitectureKind : uint8_t { Building=1, Hall=2, Wall=3, Prop=4 };
 struct ArchitectureFace { std::array<uint16_t,3> vertex; uint8_t material; };
 struct ArchitectureModel {
     ArchitectureKind kind;
@@ -35,7 +35,7 @@ inline bool ParseArchitectureCatalog(const std::vector<uint8_t> &data, Architect
         if(data.size()-i<18)return false;
         const auto kind=get(1);const auto flags=get(3);
         const auto w=get(2),d=get(2),h=get(2),nv=get(4),nf=get(4);
-        if(flags||kind<1||kind>3||!w||!d||!h||w>32767||d>32767||h>32767||nv<3||nv>65535||!nf||nf>20000
+        if(flags||kind<1||kind>4||!w||!d||!h||w>32767||d>32767||h>32767||nv<3||nv>65535||!nf||nf>20000
             ||triangles+nf>80000||6ULL*nv+7ULL*nf>data.size()-i)return false;
         ArchitectureModel model{ArchitectureKind(kind),w*.001,d*.001,h*.001,{},{}};
         model.vertices.reserve(nv);model.faces.reserve(nf);

@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.1 · Build #1 · source-available engine extension**
+**DevX - Helys Engine 0.2 · Build #2 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -9,15 +9,16 @@ official Blizzard product.
 
 ## Current functionality
 
-- Android ARM64 target with first-person and native 2D views.
+- Android ARM64 target with first-person 3D, experimental orthographic ISO 3D, and native 2D reference/fallback.
 - Vulkan direct world rendering, CPU reference/fallback and shared scene data.
 - Bounded procedural geometry, indexed material generation and native input sampling.
 - Model catalog and live world editor: placement, rotation, scaling, deletion,
-  2D/3D adjustment, ground categories and placement export.
+  2D/3D adjustment, quarter-tile and per-axis scale steps, ground categories and placement export.
+- Model-derived town navigation collision shared by FPS and ISO 3D.
 - Developer diagnostics and portable geometry/material contract tests.
 
-The bundled ARC1 catalog includes 13 untextured standalone meshes (10 buildings,
-1 hall and 2 wall modules) adapted from Brutal Diablo's clay models, under
+The bundled ARC1 catalog includes 14 untextured standalone meshes (10 buildings,
+1 hall, 2 wall modules and 1 well) adapted from Brutal Diablo's clay models, under
 [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). See the
 [catalog attribution and license](overlay/android-project/app/src/main/static-assets/architecture/ATTRIBUTION.txt). No original Blizzard
 textures, game archives or source-scene placements are supplied; users must
@@ -39,4 +40,5 @@ Initial Android device diagnostics received; a public binary is not yet publishe
 Independent LGPL recipient-kit rebuild/relink verification passed.
 
 The public release line is the primary development target. Personal experiments
-remain separate. Version 0.2 will use its own Android export folders; see [Build instructions](BUILD.md).
+remain separate. Version 0.2 uses separate Android export folders; see [Build instructions](BUILD.md).
+The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-surface navigation occupancy. Android build and device validation are pending; roof/occlusion handling and exact picking parity are not claimed.

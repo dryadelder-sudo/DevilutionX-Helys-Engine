@@ -12,11 +12,11 @@ and disclaimer. Author identifies the untextured shapes as their own work
 and permits noncommercial sharing/adaptation with attribution. The textured
 version is not released under that grant.
 
-Modified by Helys: mesh-local geometry extraction, separate building/hall/wall
+Modified by Helys: mesh-local geometry extraction, separate building/hall/wall and standalone well
 modules, recentering, millimetre quantization, indexing and generic material
 assignment. Source scene placements, game textures and interactive panels
-are excluded. local-models.arc (ARC1), 313,586 bytes, 13 meshes, 30,300 triangles
-SHA256 21a4867cf0da10ef3963475f2a750883287f98d19b4941e099d2f73826fcc8e6
+are excluded. local-models.arc (ARC1), 320,954 bytes, 14 meshes, 31,020 triangles
+SHA256 3d419eb0ed8165bb4614fddb25afe8790395de1794d977d1f955534f87a57113
 
 Noncommercial only. Diablo and Tristram are copyright Blizzard Entertainment,
 Inc. The author's license does not convey rights owned by others; no Blizzard

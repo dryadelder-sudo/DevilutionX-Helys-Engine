@@ -91,7 +91,7 @@ public:
         const auto matchesCell = [](const SceneCell &a, const SceneCell &b) {
             return a.x == b.x && a.y == b.y && a.solidWall == b.solidWall && a.floorHole == b.floorHole;
         };
-        if (bounds_ != bounds || town_ != scene.town || roomHeight_ != scene.view.roomHeight
+        if (bounds_ != bounds || town_ != scene.town || iso_ != scene.view.isometric || roomHeight_ != scene.view.roomHeight
             || !std::equal(topology_.begin(), topology_.end(), scene.cells.begin(), scene.cells.end(), matchesCell)) {
             faces_.clear();
             EmitSceneTerrain(scene, [&](TerrainFace face) {
@@ -101,6 +101,7 @@ public:
             topology_ = scene.cells;
             bounds_ = bounds;
             town_ = scene.town;
+            iso_ = scene.view.isometric;
             roomHeight_ = scene.view.roomHeight;
         }
 
@@ -117,7 +118,7 @@ public:
 
 private:
     std::array<int, 4> bounds_ {};
-    bool town_ = false;
+    bool town_ = false, iso_ = false;
     double roomHeight_ = 0;
     std::vector<SceneCell> topology_;
     std::vector<TerrainFace> faces_;
