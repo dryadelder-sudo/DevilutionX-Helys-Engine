@@ -3,6 +3,13 @@
 Last reviewed: 2026-12-20.
 
 
+## 0.9 development checkpoint — unreleased
+
+- Active branch `helys-0.9-actor-relief`; exact code checkpoint `f818f1f4f5d939d225a8db5cc84b119e33a20b11`.
+- Optional generic NPC/monster relief feeds the shared scene, Vulkan FPS/ISO and software FPS. Default off; Dev RELIEF ON/OFF. No simulation or collision changes.
+- Portable C++ tests 3/3, Java export identity and Helys source notice verifier passed. Android compile and handset QA not run. No version bump, build, relink or merge. Direction correspondence/warp and custom animated GLB actor import/binding remain pending.
+- Resume using [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md), ordered next steps. Latest signed/published APK remains 0.8.
+
 ## 0.8 / Build #8 — public WIP pre-release
 
 - Merged PR #1; immutable code pin `9e91026f4dad1f9818f5b0d631d8b4064ed09313`; private CI commit `3ae92ef47de5d971be7f1d4d238d9cd95a223af5`; run [50635838371](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50635838371) queued at launch. No polling unless requested.
