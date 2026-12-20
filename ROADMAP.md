@@ -89,7 +89,7 @@
   catalog; in-place update with saves retained.
 - [ ] Windows build and runtime tests (source implementation only so far).
 
-## 0.6 — Build #6 source candidate: 3D surface and collision authority
+## 0.6 — Build #6 verified Android CI: 3D surface and collision authority
 
 - [x] Separate legacy 2D static art collision from 3D scene collision; do not
   unconditionally disable native gameplay guards. Explicitly classify
@@ -115,7 +115,9 @@
 - [ ] Verify backward-compatible world editor persistence, legacy 2D fallback,
   facing, model import, and navigation; no change to package/save identity.
 - [x] Host C++ tests (3/3).
-- [ ] Signed ARM64 CI and independent LGPL relink; handset QA and separate Windows gate.
+- [x] Signed ARM64 CI, permanent signing key, matching source, package checks and independent LGPL relink.
+- [ ] Handset QA and separate Windows gate.
+- [ ] Next version: include Helys notices and credits already staged after the pinned 0.6 source.
 
 ## Later
 
