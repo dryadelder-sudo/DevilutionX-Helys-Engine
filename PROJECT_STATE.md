@@ -2,6 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.4 — signed internal APK and first handset report
+
+- Exact source pin `8dbbd5b4916824e71030ebb62cffd0b8433d824e`, restricted CI pin `1089b43d190b1fef6f80a0651dec5d3990113f5d`; [run 50674307161](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50674307161), build job 156365237767 succeeded, including permanent signing and package/ABI/catalog/notices checks. Relink job 156368833876 in progress at the one requested check; no further monitoring.
+- APK artifact 17386250637, redistribution artifact 17385841779. Both ZIP digests and all three payload checksums match. All 1604 prepared source members byte-identical to reviewed candidate backup. APK ZIP integrity and local embedded certificate match; attribution verifier passed for APK/source/kit. SHA-256 APK `526adcaa50c4d976a65c8e3404ad88882d030319cef640c2556cc56e57bd309f`, source `bc05e4ecf39419e0fcbb54ff9fe74c6266c3c90dac91ae98e04ac66373727726`, kit `16bc6ea94861cba0d481056bf97a2062b688bb936225a8530dd8eec3db9bddc9`. Android 0.9.4/versionCode 13. APK saved in maintainer Library and offered privately; public release remains 0.8.
+- Fresh handset diagnostic schema 9/version 13: 5879 frames, all VK_DIRECT, zero CPU frames/bridge/dropped, interval-derived mean 118.480 FPS, p50/p95/p99 9/10/11 ms. Previous process version 12 is not current evidence. No explicit Actor Lab evidence in this report; still requires visual confirmation. Next: FPS3D > DEV > ACTOR LAB, inspect abstract calibration mesh from multiple sides, exit and confirm return to gameplay; continue workshop recipe milestones only after confirmation.
+
+
 ## 0.9.2 handset request — actor-only QA Freeze/Step
 
 - Maintainer reports FREEZE freezes player too. Source audit: GameLogic returns before ProcessPlayers/ProcessMonsters/ProcessTowners when FirstPersonQaSandboxAllowTick rejects; FPS movement input also explicitly checks QaSandboxFrozen. This is global simulation pause, not actor-only freeze.
