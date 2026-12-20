@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.5 Actor Workshop — work started
+
+- Approved normalized deterministic recipe workflow recorded in DEVELOPMENT.md and ROADMAP.md. Start from verified 0.9.4 source `8dbbd5b4916824e71030ebb62cffd0b8433d824e` (versionCode 13); preserve prior APK and release. 0.9.4 Actor Lab free roam accepted by maintainer; relink not rechecked.
+- Immediate resume: implement portable bounded sculpt field and recipe replay/undo/redo on a synthetic fixture; test, commit phase A, then wire in-world tools and local persistence for phase B. No new build until host tests and exact pin verification. Runtime queue/cache and adaptive quality are subsequent stages; no game-specific assets or recipes.
+
+
 ## 0.9.4 — signed internal APK and first handset report
 
 - Exact source pin `8dbbd5b4916824e71030ebb62cffd0b8433d824e`, restricted CI pin `1089b43d190b1fef6f80a0651dec5d3990113f5d`; [run 50674307161](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50674307161), build job 156365237767 succeeded, including permanent signing and package/ABI/catalog/notices checks. Relink job 156368833876 in progress at the one requested check; no further monitoring.
