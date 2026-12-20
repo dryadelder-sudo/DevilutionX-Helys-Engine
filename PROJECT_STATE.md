@@ -2,12 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
-## 0.9.1 — internal actor relief QA candidate
+## 0.9.1 — internal actor relief QA candidate pushed
 
 - Exact source pin `7bec25fbf4602af0ee0b05330d709a9cde167104`, staged restricted CI pin `eaade6af2338c305b412dc31fe4ad60283187894`; 1603 prepared files, canonical tree SHA-256 `fb6b3b994fa1c5add37f47d8934b392ba9ff1975edd609acde94f0070ab2bad3`. Ten files changed versus the exact 0.9 source; all ten uploaded blob hashes verified. Android versionName 0.9.1/versionCode 10, same package/signing identity. Reserve higher versionCode for subsequent candidates (0.10 will not reuse 10).
 - DEV relief button cycles OFF (default), ON (normal), DEEP (3x shallow thickness, at most 0.45 world tiles), GRID (same depth plus visible UV triangle-grid/palette witness in Vulkan direct). GRID is an alpha-masked UV witness, not a polygon edge overlay outside the silhouette; indexed bridge/probe and CPU retain native colors. No gameplay, occupancy or collision change.
 - Successful direct presentations aggregate ACTOR_RELIEF by FPS3D/ISO3D and mode 0/1/2/3: eligible, accepted, invalid, capture budget, submitted actors/triangles, GPU budget and culled. Values are sums across presented frames, not counts of distinct actors or visible pixels. Toggle transitions logged. No claims of physical visibility from counters alone.
 - C++ host tests 3/3 with warnings as errors, Java export identity and Helys notice verifier passed. Deep 3x, foot anchoring, debug palette flags, ordinary billboard coexistence, and mode/view counters covered. Shader compilation/native Android and handset acceptance still pending. No new game assets added; actual directional warp and custom animated GLB actor packs remain pending.
+- Restricted Drive backup uploaded: source ZIP SHA-256 `b3ef0a717b96bcf7dbcb67cf79e4cc5e0d3df82b12fbaac8868484ef606dfc6f`; docs ZIP SHA-256 `dd3a81b1056143356b8b6abbb46d0c423a5753abd75866707e633405327e2528`; both archives integrity checked. Release CI branch fast-forward succeeded; initial run-ID lookup did not return a run yet. [Workflow](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/workflows/android-public.yml). No polling.
 - Device next: compare OFF/ON/DEEP/GRID close up, export REPORT from both 3D modes. Confirm accepted/submitted counters, visible grid, then proceed with directional correspondence. Keep 0.8 public release untouched. No CI polling.
 
 ## 0.9 initial handset report — relief not visually distinguishable
