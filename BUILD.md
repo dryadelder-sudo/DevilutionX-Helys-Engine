@@ -67,6 +67,12 @@ The exact built source is pinned at [`build-1`](../../tree/build-1), commit
 Initial Android device diagnostics received; a public binary is not yet published.
 Independent LGPL recipient-kit rebuild/relink verification passed.
 
+Build #2 (0.2): Android ARM64 build, permanent signing identity and matched
+source/package verification passed for source commit
+`5fbe017644a1d7d0d9ae48fccfde49f42a0eadee`. Independent LGPL relink and
+handset validation are pending. See [PROJECT_STATE.md](PROJECT_STATE.md)
+for exact run/artifact identifiers and acceptance status.
+
 ## Development and export locations
 
 The public release line is the primary development target. Personal experiments

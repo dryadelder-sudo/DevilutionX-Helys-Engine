@@ -44,4 +44,4 @@ Independent LGPL recipient-kit rebuild/relink verification passed.
 
 The public release line is the primary development target. Personal experiments
 remain separate. Version 0.2 uses separate Android export folders; see [Build instructions](BUILD.md).
-The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-surface navigation occupancy. Android build and device validation are pending; roof/occlusion handling and exact picking parity are not claimed.
+The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-surface navigation occupancy. Android ARM64 compilation, signing and package checks passed; independent LGPL relink and device validation are pending. Roof/occlusion handling and exact picking parity are not claimed.

@@ -14,7 +14,8 @@
 - [x] ISO 3D V1: shared Vulkan world geometry and orthographic view; legacy 2D fallback.
 - [x] ISO 3D uses native tile-based navigation; FPS 3D retains continuous free movement.
 - [x] Portable catalog, projection, collision and rendering contract tests.
-- [ ] Android ARM64 compilation, signing, matching source and independent relink.
+- [x] Android ARM64 compilation, permanent signing identity, package checks and matching source.
+- [ ] Independent LGPL recipient-kit relink.
 - [ ] Device validation of camera alignment, movement, editing, reload and interactions.
 
 ## 0.3 and later
