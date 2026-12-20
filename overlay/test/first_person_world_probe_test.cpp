@@ -60,6 +60,16 @@ int main()
                 }
             });
         assert(count==ActorReliefGrid::Vertices&&shifted&&foot);
+        double normal=0,deep=0;
+        for(auto mode:{ActorReliefMode::Normal,ActorReliefMode::Deep}) {
+            double maximum=0;
+            EmitActorReliefTriangles(*relief,{2,3},.3,1,2,{1,0},{0,1},
+                [&](const std::array<MeshVertex,3> &tri) {
+                    for(const auto &v:tri){maximum=std::max(maximum,2-v.position.x);if(v.v==1)assert(v.position.x==2);}
+                },mode);
+            (mode==ActorReliefMode::Normal?normal:deep)=maximum;
+        }
+        assert(normal>0&&std::abs(deep-3*normal)<1e-8);
     }
     { // Render easing is independent of the authoritative support query.
         ArchitectureHeightPresentation smooth,fast,slow;
@@ -1197,6 +1207,26 @@ int main()
         assert(resident.vertices.size()>resident.billboardFirstVertex+6);
         for(size_t i=resident.billboardFirstVertex;i<resident.vertices.size();++i)
             assert(resident.vertices[i].flags==(16|ModelSpaceTerrain)&&resident.vertices[i].kind==7);
+        assert(resident.reliefEvidence.submitted==1);
+        assert(resident.reliefEvidence.triangles==(resident.vertices.size()-resident.billboardFirstVertex)/3);
+        reliefScene.billboards.front().reliefMode=ActorReliefMode::Grid;
+        reliefScene.palette[43]={0,255,255};reliefScene.palette[44]={0,75,140};
+        reliefScene.reliefEvidence.captured=true;reliefScene.reliefEvidence.mode=ActorReliefMode::Grid;
+        reliefScene.reliefEvidence.eligible=1;reliefScene.reliefEvidence.accepted=1;
+        const auto grid=BuildWorldProbeGeometry(reliefScene,true,true,nullptr,nullptr,false,
+            nullptr,nullptr,&reliefEntities,nullptr,&reliefSlots);
+        assert(grid.reliefEvidence.submitted==1&&grid.reliefEvidence.triangles>0);
+        assert(grid.reliefEvidence.eligible==1&&grid.reliefEvidence.accepted==1);
+        assert(grid.billboardOrder.size()==1);
+        for(size_t i=grid.billboardFirstVertex;i<grid.vertices.size();++i)
+            assert(grid.vertices[i].flags==(16|ModelSpaceTerrain|ActorReliefGridDebug|(43U<<16)|(44U<<24)));
+        auto diagnostics=std::make_unique<AutoDiagnostics>();
+        diagnostics->RecordActorRelief(grid.reliefEvidence);
+        auto off=grid.reliefEvidence;off.mode=ActorReliefMode::Off;off.iso=true;off.submitted=0;off.triangles=0;off.accepted=0;
+        diagnostics->RecordActorRelief(off);
+        assert(diagnostics->reliefTotals[3].frames==1&&diagnostics->reliefTotals[3].submitted==1);
+        assert(diagnostics->reliefTotals[4].frames==1&&diagnostics->reliefTotals[4].submitted==0);
+
         reliefScene.view={ordinary.position,IsoYaw,0,1.3,2.6,1,16,50,32,200,100,true,100};
         const auto isoRelief=BuildWorldProbeGeometry(reliefScene,true);
         assert(isoRelief.sprites==2);
