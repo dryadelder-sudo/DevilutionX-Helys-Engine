@@ -629,9 +629,10 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
                 }
             }
             result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());
-        },b.reliefMode);
+        },b.reliefMode,b.actorWarp?&*b.actorWarp:nullptr);
         const auto emitted=(result.vertices.size()-reliefStart)/3;
-        if(emitted){++result.reliefEvidence.submitted;result.reliefEvidence.triangles+=emitted;}
+        if(emitted){++result.reliefEvidence.submitted;result.reliefEvidence.triangles+=emitted;
+            if(b.actorWarp)++result.reliefEvidence.warpSubmitted;}
         else ++result.reliefEvidence.culled;
         ++result.sprites;
         return;
