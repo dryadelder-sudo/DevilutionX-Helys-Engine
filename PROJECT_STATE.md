@@ -22,8 +22,8 @@ Last reviewed: 2026-12-20.
   Standalone APK made available to the maintainer. Exact source, APK,
   redistribution kit, relink evidence, checksums and public certificate
   backed up in the restricted maintainer Drive folder (file sizes verified).
-  Real handset and Windows
-  tests remain pending; not a public binary release.
+  Initial 0.5 Android handset report received; full acceptance and Windows
+  tests remain pending. Not a public binary release.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
@@ -150,3 +150,35 @@ Keep this file current at every meaningful handoff. Repeatable process:
   across views, real doorway traversal, rear walls, custom GLB import and
   persistence, both landscape cutout orientations and CPU fallback. Windows
   build and runtime testing are separate and have not yet been performed.
+
+## 0.5 initial handset QA — 2026-12-20
+
+- Report `HELYS AUTODIAGNOSTICS schema=9 version=5`: 28,246 Vulkan Direct
+  frames, including 22,959 FPS, 1,415 ISO 3D and 3,872 native ISO 2D producer
+  frames. Interval-derived mean 114.428 FPS; p50 9 ms, p95 12 ms, p99 16 ms;
+  zero drops, Vulkan retries and CPU fallbacks. Mixed workload, not a
+  controlled performance comparison. The appended version=4 report is
+  independent and is excluded from these statistics.
+- The APK catalog fingerprint matched and 14 built-in models were reported;
+  custom models loaded=0, rejected=0, so import acceptance is not established.
+  Editor safe inset: logical width 1039, left 58, right 0.
+- Tester reports remaining apparently invisible legacy 2D collision in 3D
+  and requests water depth, non-walkable water, and traversable bridges.
+  Initial scene log: open=6021, blocked=2117, native=4406, model=695,
+  authored=74, hiddenProps=12, clippedNative=11, wallExtra=203.
+  Native counts include unresolved/void/protected cells and do not identify
+  the particular obstruction. Source review confirms native fallback is
+  deliberate: the generated query returns undecided for Native/protected
+  cells, and the navigation rebuild only clears owned or unrepresented
+  native static solids outside the protected set. It is not proof of the
+  precise blocked doorway cause. Add per-position reason diagnostics.
+- Next planned scope **0.6**: shared 3D navigation based on explicit surface
+  and obstacle ownership, with legacy static collision isolated to reference
+  2D and deliberately retained visible fallback contributors where necessary.
+  Preserve indispensable native gameplay semantics (actors, triggers, bounds,
+  stairs and dynamic solid objects) independently of old static art solidity.
+  Define original generic terrain water/depth, banks and walkable elevated
+  bridge surfaces; both FPS and ISO 3D must query the same surface/obstacle
+  policy, not globally clear water tiles beneath a bridge. No changes to
+  the native 2D collision map or user save identity. See ROADMAP.md for
+  acceptance criteria. No 0.6 code or build yet.
