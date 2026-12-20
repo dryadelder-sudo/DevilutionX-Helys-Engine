@@ -2,6 +2,11 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.2 handset feedback — manual QA Lab view switching
+
+- Maintainer reports presentation looks good, but switching from FPS to ISO disables QA Lab. Source audit confirms explicit `!QaSandboxSession` guards in FirstPersonIsoWorldEnabled, SwitchViewControl and compact view labels; CompactSwitchView also closes QA menu and clears freeze/step flags. The QA sandbox session itself may remain active; no evidence it was destroyed. Warp compatibility counters not yet supplied.
+- Next: permit manual isolated QA sandbox in FPS3D and ISO3D with matching view-control and renderer gates; retain sandbox isolation/save routing, spawned entities, invulnerability and appropriate pause/step state. Keep automated QA and FPS-only geometry stress lab explicitly guarded or stop those specialized runs cleanly. Audit QA controls and input for ISO, test switching in both directions and legacy 2D with no leakage into ordinary saves. No new build launched from this report.
+
 ## 0.9.2 signed internal APK — relink pending
 
 - CI run [50665938608](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50665938608), build job 156338991074 succeeded; relink job 156341829827 in progress at explicit check. No further polling. Source pin `0883a96c8b134e1a3958e3a5ccd5cfb27b38e23b`; CI commit `b09349b689a461024dd37bc387a016de31f45b33`.
