@@ -157,6 +157,11 @@
 
 ## 0.9 — 3D actor / sprite presentation (first priority)
 
+### 0.9.1 diagnostic follow-up
+
+- [x] Add mode cycle, exaggerated depth, indexed UV grid witness and successful direct submission counts by view/mode; host tests pass.
+- [ ] Native Android build and handset GRID/depth comparison acceptance; then directional warp and model packs.
+
 ### First source checkpoint
 
 - [x] A/B/C prototype and portable tests: generic bounded relief, selector, direction wrap helper, shared GPU and software FPS rendering, development toggle. See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md).
