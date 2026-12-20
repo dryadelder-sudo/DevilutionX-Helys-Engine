@@ -2,6 +2,12 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.1 handset diagnostic — FPS3D submission confirmed
+
+- Maintainer diagnostic `devx-helys-engine-autodiagnostics-1797792228790.txt`, schema 9/version 10. FPS3D OFF 2001 frames/6202 eligible/0 submitted; ON 2960 frames/8429 eligible & submitted/1078384 triangles; DEEP 717 frames/1578 eligible & submitted/201744 triangles; GRID 1525 frames/3963 eligible & submitted/497537 triangles. Total enabled: 13970 actor submissions, 1777665 triangles; no invalid/capture budget/GPU budget/cull counts. This proves geometry submission, not pixel visibility or distinct actor count. Toggle events logged.
+- ISO3D has zero presentations in this report; no ISO3D acceptance yet. Overall 7836 frames, Vulkan Direct 7831, 5 drops associated with surface wait, no CPU fallback or Vulkan retry; 117.990 FPS aggregate, p95 11 ms. Mixed-scene average is not an isolated performance comparison.
+- Next: ask maintainer whether cyan/blue GRID was actually visible and test ISO3D separately. If GRID is invisible despite submissions, inspect direct material/render visibility before investing in direction warp. No new build launched from this diagnostic.
+
 ## 0.9.1 signed internal APK — relink pending
 
 - CI run [50662475970](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50662475970), build job 156328131856 succeeded; relink job 156331167323 in progress at explicit check. No further polling. Source pin `7bec25fbf4602af0ee0b05330d709a9cde167104`; CI commit `eaade6af2338c305b412dc31fe4ad60283187894`.
