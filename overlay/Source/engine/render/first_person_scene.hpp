@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "engine/render/first_person_world.hpp"
+#include "engine/render/first_person_actor_presentation.hpp"
 #include "engine/render/first_person_surface.hpp"
 #include "engine/render/first_person_architecture.hpp"
 
@@ -121,6 +122,7 @@ struct SceneBillboard {
     int left,top,width,height;
     SceneEntityId entity {};
     uint32_t visualKey=0;
+    std::shared_ptr<const ActorReliefGrid> actorRelief {};
 };
 enum class SceneDrawKind:uint8_t { Triangle,Billboard };
 struct SceneDraw { SceneDrawKind kind; size_t index; };
