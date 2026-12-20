@@ -151,3 +151,14 @@
   with matching notices and corresponding source/relink materials.
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
+
+## 0.8 — candidate: bounded step-up/down and shared character elevation
+
+- [x] Record 0.7 handset observation: a low visible threshold blocks FPS entry; ISO 3D cannot route behind the nearby NPC. The precise model/actor contribution is still unverified.
+- [x] Implement generic authored mesh foot support for flat triangles above the base plane up to 0.30 world tiles; no named-location exceptions. Raise/lower the foot datum on contact and re-check body clearance against the original mesh at that elevation. Keep generated non-authored props, water, bounds, real actors and transition guards solid.
+- [x] Share the same geometry solver between continuous FPS circle queries and tile-centered ISO destinations/edge sweeps. Ground the FPS eye and ISO player billboard on this datum; native 2D and save formats remain unchanged.
+- [x] Targeted C++17 collision regression block passed with -O2 -Wall -Wextra -Werror: existing walls/openings, low threshold both directions, high platform, bare riser, ceiling and non-authored props. Not a complete prepared-tree test.
+- [ ] Recover the verified upstream snapshot and catalog; run all three full C++ tests, Java contract, source/notice and manifest checks. Review camera update ordering, performance and native ISO integration on real prepared sources.
+- [ ] Verify on the actual handset whether the threshold is within the step height and whether its top geometry is flat. Observe step up/down, head clearance, diagonal traversal, rear walls and the route around the NPC. If ISO has a remaining actor/edge constraint, log the actual rejection cause and adjust routing without allowing movement through actors or reverting to continuous ISO movement.
+- [ ] Add ramps, larger elevation differences, explicit walkable surface tags, per-floor connectivity and general stacked surfaces only after bounded thresholds are accepted. Avoid automatically inheriting legacy art collision.
+- [ ] Set 0.8/versionCode 8 only for the pinned release candidate, prepare the restricted CI manifest from exact code, retain permanent 0.1 signing identity and launch ARM64 CI; send the run link without polling. Independent relink before public promotion.
