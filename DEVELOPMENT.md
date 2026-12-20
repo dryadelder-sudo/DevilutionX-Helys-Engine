@@ -43,6 +43,8 @@ surface picking remain planned rather than asserted complete.
 
 See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md) for the current prototype, renderer ownership and ordered continuation. Keep actor presentation separate from native simulation and collision; keep the relief toggle off until validated. The optional replacement selector does not imply animated GLB support is implemented.
 
+For relief QA, use the four-mode DEV cycle and REPORT; ACTOR_RELIEF aggregates successful direct submissions by view and mode, not distinct actors or visible fragments. The GRID debug witness is palette-indexed and alpha-masked; do not treat it as full mesh reconstruction.
+
 ## 3. Host validation
 
 With a C++17 compiler and assertions enabled, from the prepared source tree:
