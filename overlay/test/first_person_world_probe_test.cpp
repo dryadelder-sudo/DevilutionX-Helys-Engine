@@ -31,6 +31,36 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Generic actor presentation: original abstract opaque test shape.
+        assert(ChooseActorPresentation(true,true,true)==ActorPresentation::ReplacementMesh);
+        assert(ChooseActorPresentation(false,true,true)==ActorPresentation::Relief);
+        assert(ChooseActorPresentation(false,false,true)==ActorPresentation::Billboard);
+        assert(ChooseActorPresentation(false,true,false)==ActorPresentation::Billboard);
+        const auto wrap=ActorDirectionalNeighbors(-3.14159265358979323846/8);
+        assert(wrap.first==7&&wrap.second==0&&std::abs(wrap.weight-.5)<1e-9);
+        const auto mid=ActorDirectionalNeighbors(3.14159265358979323846/8);
+        assert(mid.first==0&&mid.second==1&&std::abs(mid.weight-.5)<1e-9);
+        std::array<uint8_t,16*16> mask{};
+        for(int y=2;y<14;++y)for(int x=3;x<13;++x)mask[y*16+x]=1;
+        const auto relief=BuildActorRelief(mask.data(),16,16,mask.size());
+        assert(relief&&relief->depth[4*ActorReliefGrid::Side+4]>0);
+        assert(!BuildActorRelief(mask.data(),16,16,mask.size()-1));
+        assert(!BuildActorRelief(mask.data(),513,16,mask.size()));
+        std::array<uint8_t,16*16> empty{};
+        assert(!BuildActorRelief(empty.data(),16,16,empty.size()));
+        unsigned count=0;bool shifted=false,foot=false;
+        EmitActorReliefTriangles(*relief,{2,3},.3,1,2,{1,0},{0,1},
+            [&](const std::array<MeshVertex,3> &tri){
+                count+=3;
+                for(const auto &v:tri){
+                    assert(v.position.x>=1.85-1e-6&&v.position.x<=2);
+                    assert(v.u>=0&&v.u<=1&&v.v>=0&&v.v<=1);
+                    shifted|=v.position.x<1.99;
+                    if(v.v==1){assert(std::abs(v.height-.3)<1e-9&&v.position.x==2);foot=true;}
+                }
+            });
+        assert(count==ActorReliefGrid::Vertices&&shifted&&foot);
+    }
     { // Render easing is independent of the authoritative support query.
         ArchitectureHeightPresentation smooth,fast,slow;
         smooth.Reset(0.);
@@ -1147,6 +1177,30 @@ int main()
     assert(topLeft.u==0&&topLeft.v==0&&bottomRight.u==1&&bottomRight.v==1);
     assert(topLeft.y<bottomRight.y&&std::abs(topLeft.w-2)<1e-6&&std::abs(bottomRight.w-2)<1e-6);
     assert(std::abs(topLeft.y+1.5)<1e-6&&std::abs(bottomRight.y-2.5)<1e-6);
+    { // Relief and ordinary billboards coexist in resident GPU slots and probe paths.
+        auto reliefScene=scene;
+        std::array<uint8_t,16*16> mask{};
+        mask.fill(1);
+        auto &actor=reliefScene.billboards.front();
+        actor.image=reliefScene.materials.Intern(mask.data(),16,16);
+        actor.actorRelief=BuildActorRelief(mask.data(),16,16,mask.size());
+        actor.entity={SceneEntityKind::Monster,1};
+        auto ordinary=actor;ordinary.actorRelief.reset();ordinary.entity={SceneEntityKind::Item,2};
+        reliefScene.AddBillboard(ordinary);
+        const auto probe=BuildWorldProbeGeometry(reliefScene,true);
+        assert(probe.sprites==2&&probe.translatedSprites==2);
+        ResidentBillboards reliefEntities;
+        GpuBillboardSlots reliefSlots;
+        const auto resident=BuildWorldProbeGeometry(reliefScene,true,true,nullptr,nullptr,false,
+            nullptr,nullptr,&reliefEntities,nullptr,&reliefSlots);
+        assert(resident.sprites==2&&resident.billboardOrder.size()==1&&resident.billboards==&reliefSlots);
+        assert(resident.vertices.size()>resident.billboardFirstVertex+6);
+        for(size_t i=resident.billboardFirstVertex;i<resident.vertices.size();++i)
+            assert(resident.vertices[i].flags==16&&resident.vertices[i].kind==7);
+        reliefScene.view={ordinary.position,IsoYaw,0,1.3,2.6,1,16,50,32,200,100,true,100};
+        const auto isoRelief=BuildWorldProbeGeometry(reliefScene,true);
+        assert(isoRelief.sprites==2);
+    }
     scene.AddBillboard({{-1,.5},0,1,2,0,mat,NoMaterial,0,0,0,0,0});
     assert(BuildWorldProbeGeometry(scene,true).sprites==1);
     scene.billboards[0].translation=mat;
