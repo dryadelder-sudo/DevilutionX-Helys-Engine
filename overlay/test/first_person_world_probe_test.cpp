@@ -16,6 +16,7 @@
 #include "engine/render/first_person_glb.hpp"
 #include "engine/render/first_person_readback.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
+#include "engine/render/first_person_visual_hull.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/first_person_indexed_ui_reference.hpp"
 #include "engine/render/indexed_video_frame.hpp"
@@ -31,6 +32,24 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Eight abstract calibrated masks yield a stationary closed volume.
+        auto views=MakeHullSampleViews(24);
+        const auto hull=BuildVisualHull(views,24);
+        size_t expected=0;
+        for(int z=0;z<24;++z)for(int y=0;y<24;++y)for(int x=0;x<24;++x)
+            expected+=HullSampleCell(x,y,z,24);
+        assert(hull.resolution==24&&hull.cells>=expected&&hull.cells<24*24*24);
+        assert(!hull.faces.empty()&&hull.faces.size()<6*hull.cells);
+        std::array<bool,6> normals{};
+        for(const auto &f:hull.faces){
+            normals[f.direction]=true;
+            for(const auto &v:f.vertices)assert(v[0]>=-.5f&&v[0]<=.5f&&v[1]>=-.5f&&v[1]<=.5f&&v[2]>=0&&v[2]<=1);
+        }
+        assert(std::all_of(normals.begin(),normals.end(),[](bool b){return b;}));
+        views[3].mask.clear();
+        assert(BuildVisualHull(views,24).faces.empty());
+        assert(BuildVisualHull(MakeHullSampleViews(24),100).faces.empty());
+    }
     { // Manual isolated QA: actor ticks and world pause are separate.
         QaPauseState qa;
         assert(qa.AllowActorTick(true,false));
