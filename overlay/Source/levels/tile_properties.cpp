@@ -66,7 +66,7 @@ bool IsTileOccupied(Point position)
 	return false;
 }
 
-bool CanStep(Point startPosition, Point destinationPosition)
+bool CanStepNative(Point startPosition, Point destinationPosition)
 {
 	// These checks are written as if working backwards from the destination to the source, given
 	// both tiles are expected to be adjacent this doesn't matter beyond being a bit confusing
@@ -86,6 +86,11 @@ bool CanStep(Point startPosition, Point destinationPosition)
 		break;
 	}
 	return rv;
+}
+
+bool CanStep(Point startPosition, Point destinationPosition)
+{
+    return CanStepNative(startPosition,destinationPosition)&&FirstPersonArchitectureStep(startPosition,destinationPosition);
 }
 
 } // namespace devilution

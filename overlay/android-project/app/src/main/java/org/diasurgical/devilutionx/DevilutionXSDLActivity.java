@@ -16,6 +16,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
+import android.database.Cursor;
 import android.net.Uri;
 import android.widget.Toast;
 import android.util.DisplayMetrics;
@@ -35,6 +38,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
 import java.io.OutputStream;
 import java.util.UUID;
 import java.util.Arrays;
@@ -52,6 +57,96 @@ public class DevilutionXSDLActivity extends SDLActivity {
 	private boolean noExit;
 	private boolean startupDiagnosticsShown;
     private static final int QA_SAVE_REQUEST = 0x5141;
+    private static final int MODEL_IMPORT_REQUEST = 0x5142;
+    private static final long MODEL_MAX_BYTES = 16L * 1024 * 1024;
+    private final AtomicBoolean modelImportBusy = new AtomicBoolean(false);
+
+    public String worldEditorModelDirectory() {
+        File dir = new File(getFilesDir(), "world-model-inbox");
+        if (!dir.isDirectory() && !dir.mkdirs()) return "";
+        return dir.getAbsolutePath();
+    }
+
+    // SAF picker: no MANAGE_EXTERNAL_STORAGE and no assumption that the
+    // app can enumerate shared Downloads on recent Android versions.
+    public void worldEditorImportModels() {
+        runOnUiThread(() -> {
+            if (modelImportBusy.get()) { qaExportToast("Model import already running"); return; }
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("*/*");
+            pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if (Build.VERSION.SDK_INT >= 26) {
+                pick.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Download/Models"));
+            }
+            try { startActivityForResult(pick, MODEL_IMPORT_REQUEST); }
+            catch (RuntimeException error) { qaExportToast("Cannot open model file picker"); }
+        });
+    }
+
+    private boolean stageGlb(Uri uri) throws Exception {
+        String name = "model.glb";
+        try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
+        }
+        if (!name.toLowerCase(Locale.ROOT).endsWith(".glb")) return false;
+        String folder = worldEditorModelDirectory();
+        if (folder.isEmpty()) return false;
+        File dir = new File(folder);
+        File[] staged = dir.listFiles((d,n) -> n.endsWith(".glb"));
+        if (staged == null || staged.length >= 128) return false;
+        name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
+        if (name.length() > 60) name = name.substring(0, 56) + ".glb";
+        File temp = File.createTempFile("model-", ".tmp", dir);
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            long total = 0;
+            try (InputStream in = getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(temp)) {
+                if (in == null) return false;
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    if (n == 0) continue;
+                    total += n;
+                    if (total > MODEL_MAX_BYTES) return false;
+                    digest.update(buf,0,n); out.write(buf,0,n);
+                }
+            }
+            if (total < 20) return false;
+            try (FileInputStream in = new FileInputStream(temp)) {
+                if (in.read()!='g' || in.read()!='l' || in.read()!='T' || in.read()!='F') return false;
+            }
+            StringBuilder id = new StringBuilder();
+            for (byte b : digest.digest()) id.append(String.format(Locale.ROOT,"%02x",b & 255));
+            String prefix = id.toString() + "_";
+            for (File file : staged) if (file.getName().startsWith(prefix)) return true;
+            return temp.renameTo(new File(dir, prefix + name));
+        } finally { if (temp.exists()) temp.delete(); }
+    }
+
+    private void receiveModels(int resultCode, Intent data) {
+        if (resultCode != RESULT_OK || data == null || !modelImportBusy.compareAndSet(false,true)) return;
+        new Thread(() -> {
+            int ok=0, failed=0;
+            try {
+                ClipData clips=data.getClipData();
+                if (clips != null) {
+                    for (int i=0;i<Math.min(32,clips.getItemCount());++i) {
+                        try { if (stageGlb(clips.getItemAt(i).getUri())) ++ok; else ++failed; }
+                        catch (Exception error) { ++failed; android.util.Log.w("ModelImport","Model rejected",error); }
+                    }
+                    failed += Math.max(0,clips.getItemCount()-32);
+                } else if (data.getData() != null) {
+                    try { if (stageGlb(data.getData())) ++ok; else ++failed; }
+                    catch (Exception error) { ++failed; }
+                }
+            } finally { modelImportBusy.set(false); }
+            qaExportToast("Selected "+ok+" GLB, "+failed+" rejected. Tap REFRESH in World Editor.");
+        }, "world-model-import").start();
+    }
     public int geometryLabPressure() {
         ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
         if (manager != null) {
@@ -678,6 +773,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == MODEL_IMPORT_REQUEST) { receiveModels(resultCode,data); return; }
         if (requestCode != QA_SAVE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);
             return;

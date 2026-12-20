@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.4 (Build #4 candidate)
+# DevX - Helys Engine 0.5 (Build #5 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.4`,
-and versionCode is `4`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.5`,
+and versionCode is `5`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Every public release **must reuse the exact same permanent signing key from
 0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
@@ -169,3 +169,22 @@ GPU/CPU remains an independent control.
 On Android the World Editor uses horizontal display-cutout insets in logical
 UI coordinates for drawing and hit testing, without reducing the main Vulkan
 surface. Test in both landscape orientations and inspect ARCH EDITOR SAFE.
+
+## 0.5 facing, doorway geometry and local models
+
+The public release version remains on the original package identity and
+signing key. The 0.5 candidate adds a continuous facing-to-eight-directions
+conversion and transfers facing at FPS/ISO switches. Actor-height projected
+geometry keeps solid wall edges while checking the actual free-motion
+circle and ISO center-to-center movement rather than blocking a whole
+supercover tile. The prior coarse occupancy overlay remains diagnostic.
+Pepin's doorway and other handset paths require physical acceptance.
+
+The custom GLB parser is dependency-free except for the existing SDL PNG
+decoder and uses fixed catalog slots and private copies. Android uses the
+system document picker; Windows-DIRECT adds F12 editor access and resolves
+the actual Documents folder. See [MODEL_IMPORT.md](MODEL_IMPORT.md).
+Android CI must run the same three C++ tests and existing Java export test;
+the world-probe test now covers GLB parsing, invalid inputs, yaw wrap and
+doorway/wall passage. Java/native package compilation and Windows desktop
+compilation remain separate gates.

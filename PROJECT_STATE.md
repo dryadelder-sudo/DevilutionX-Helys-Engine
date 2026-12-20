@@ -4,6 +4,11 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
+- **0.5 / Build #5 / Android versionCode 5 candidate**: shared facing,
+  doorway geometry-aware navigation, GLB import and user documentation.
+  0.4 is the last verified signed CI build below. The new exact source pin
+  and CI run will be recorded after commit; handset and Windows tests pending.
+
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
 - Current verified CI build: **0.4 / public Build #4 / Android versionCode 4**.
@@ -100,9 +105,28 @@ Last reviewed: 2026-12-20.
 - **Next planned release: 0.5 / Build #5.** See ROADMAP.md for common facing
   across the three views (continuous FPS, eight-direction ISO 2D and ISO 3D),
   doorway clearance, and external World Editor model import from Android
-  Download/Models and Windows Documents/DevX-Helys-Engine/Models. This is
-  agreed scope and proposed importer design, not an implemented 0.5 build.
+  Download/Models and Windows Documents/DevX-Helys-Engine/Models. The 0.5 implementation is now a source candidate; see below.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:
 [AGENTS.md](AGENTS.md).
+
+## 0.5 source candidate
+
+- Shared native-facing conversion: continuous yaw in FPS; nearest of eight
+  world directions on entry to either ISO variant. ISO to FPS uses current
+  actor facing. Standing-animation update deferred if native action is busy.
+- Doorway navigation retains actor-height solid triangles and coarse diagnostic
+  supercover, but checks real circle clearance in FPS and center-to-center
+  authored edge clearance in native/ISO pathfinding. Host narrow-door and
+  rear-wall checks pass; Pepin's actual door requires handset verification.
+- Local static GLB importer supports up to 32 custom slots after 14 immutable
+  built-ins, 16 MiB/file, 20,000 triangles, 65,535 vertices, up to 5 opaque
+  materials, embedded PNG/UV0 and base-color factors. Android SAF selection
+  uses private copies; Windows Documents/F12 source implemented, not compiled.
+  Stable immutable slot IDs, missing-slot placeholders, no auto-fit of custom
+  assets; original GLBs remain external. Full instructions in README and
+  MODEL_IMPORT.md. Other formats, transparent materials and animations
+  remain unsupported.
+- Portable C++ regression tests pass. Local Java compiler / Android SDK
+  unavailable; Android compile/sign/relink and physical testing pending.

@@ -31,6 +31,7 @@ bool FirstPersonControllerLookWanted();
 void FirstPersonResetDeviceInput();
 bool FirstPersonEnabled();
 int FirstPersonArchitectureCollision(Point position);
+bool FirstPersonArchitectureStep(Point a,Point b);
 bool FirstPersonIsoWorldEnabled();
 bool DrawFirstPersonIsoWorld(const Surface &out);
 bool FirstPersonMouseLook();

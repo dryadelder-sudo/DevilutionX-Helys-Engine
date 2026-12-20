@@ -107,7 +107,7 @@ bool PlrDirOK(const Player &player, Direction dir)
 {
 	const Point position = player.position.tile;
 	const Point futurePosition = position + dir;
-	if (futurePosition.x < 0 || !PosOkPlayer(player, futurePosition)) {
+	if (futurePosition.x < 0 || !PosOkPlayer(player, futurePosition) || !FirstPersonArchitectureStep(position,futurePosition)) {
 		return false;
 	}
 
@@ -2612,7 +2612,7 @@ bool FirstPersonCommitFreeTile(Player &player, Point destination)
     const Point old = player.position.tile;
     if (destination == old) return true;
     if (old.WalkingDistance(destination) != 1 || !PosOkPlayer(player, destination)
-        || !CanStep(old, destination))
+        || !CanStepNative(old, destination))
         return false;
     // Transparency functions read the 3x3 neighbourhood.
     if (destination.x < 1 || destination.y < 1 || destination.x >= MAXDUNX - 1 || destination.y >= MAXDUNY - 1

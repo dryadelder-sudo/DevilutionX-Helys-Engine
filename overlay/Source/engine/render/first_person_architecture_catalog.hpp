@@ -6,6 +6,7 @@
 #include "first_person_procedural_props.hpp"
 #include <limits>
 #include <memory>
+#include <string>
 
 namespace devilution::first_person {
 
@@ -16,6 +17,10 @@ struct ArchitectureModel {
     double width,depth,height;
     std::vector<TownVolumePoint> vertices;
     std::vector<ArchitectureFace> faces;
+    std::vector<Vec2> uv{};
+    std::shared_ptr<const PropSharedMaterials> customMaterials{};
+    bool custom=false,available=true;
+    std::string name{};
 };
 using ArchitectureCatalog=std::vector<ArchitectureModel>;
 using ArchitectureMaterials=PropSharedMaterials;
@@ -100,7 +105,7 @@ inline ArchitectureFit SelectArchitectureModel(const ArchitectureCatalog &catalo
     ArchitectureFit result;
     if(!(w>0&&d>0&&height>0&&std::isfinite(w)&&std::isfinite(d)&&std::isfinite(height)))return result;
     for(size_t i=0;i<catalog.size();++i) {
-        const auto &m=catalog[i];if(m.kind!=kind)continue;
+        const auto &m=catalog[i];if(m.kind!=kind||m.custom||!m.available)continue;
         for(bool rotate:{false,true}) {
             const double x=w/(rotate?m.depth:m.width),y=d/(rotate?m.width:m.depth);
             // Wall modules are independently scalable along their run. Buildings
@@ -128,11 +133,12 @@ inline PropVolume InstantiateArchitectureTransform(const ArchitectureCatalog &ca
     if(index>=catalog.size()||!materials||!std::isfinite(root.x)||!std::isfinite(root.y)
         ||!std::isfinite(z)||!std::isfinite(yaw))return out;
     const auto &model=catalog[index];
+    if(!model.available)return out;
     const double w=model.width*factors[0],d=model.depth*factors[1],h=model.height*factors[2];
     if(!(w>0&&d>0&&h>0&&w<=32&&d<=32&&h<=26))return out;
     const double angle=std::remainder(yaw,360.)*Pi/180.;
     const double c=std::cos(angle),s=std::sin(angle);
-    out.center=root;out.faces.reserve(model.faces.size());out.sharedMaterials=materials;
+    out.center=root;out.faces.reserve(model.faces.size());out.sharedMaterials=model.customMaterials?model.customMaterials:materials;
     out.architectureModel=int(index);out.architectureYaw=yaw;out.architectureZ=z;out.architectureScale=factors;
     const auto scale=[&](TownVolumePoint p) {
         const double x=p.x*factors[0],y=p.y*factors[1];
@@ -150,7 +156,8 @@ inline PropVolume InstantiateArchitectureTransform(const ArchitectureCatalog &ca
             // World-unit planar repeat, not projection of an entire isometric object.
             const double x=p.x-root.x,y=p.y-root.y;
             // Keep the existing planar world UV policy for the auto-fit path.
-            face.vertices[k]={{p.x,p.y},p.z,horizontal?x:(useX?x:y),horizontal?y:-(p.z-z)};
+            const auto uv=model.uv.size()==model.vertices.size()?model.uv[f.vertex[k]]:Vec2{horizontal?x:(useX?x:y),horizontal?y:-(p.z-z)};
+            face.vertices[k]={{p.x,p.y},p.z,uv.x,uv.y};
             out.radius=std::max(out.radius,std::hypot(x,y));
         }
         out.faces.push_back(face);

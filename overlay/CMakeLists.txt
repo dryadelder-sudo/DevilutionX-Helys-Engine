@@ -89,7 +89,7 @@ if(WIN32 AND FP_REQUIRE_VULKAN)
   if(USE_SDL1 OR USE_SDL3)
     message(FATAL_ERROR "The initial Win32 native surface adapter requires SDL2")
   endif()
-  add_compile_definitions(FP_WIN32_DIRECT=1 FP_WINDOWS_BUILD_VERSION=861)
+  add_compile_definitions(FP_WIN32_DIRECT=1 FP_WINDOWS_BUILD_VERSION=5)
 endif()
 set(PROJECT_VERSION_WITH_SUFFIX "${VERSION_PREFIX}${VERSION_SUFFIX}")
 

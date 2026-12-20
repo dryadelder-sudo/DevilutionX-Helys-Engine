@@ -11,6 +11,7 @@
 #include "engine/render/first_person_world_probe.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
 #include "engine/render/first_person_view_controls.hpp"
+#include "engine/render/first_person_glb.hpp"
 #include "engine/render/first_person_readback.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_native_ui.hpp"
@@ -116,6 +117,23 @@ int main()
         assert(grid.At(7,8)==ArchitectureCollision::Blocked);
         assert(grid.At(6,8)!=ArchitectureCollision::Blocked); // door
         assert(grid.At(6,6)!=ArchitectureCollision::Blocked); // interior
+        // New navigation separates coarse overlay coverage from actual
+        // actor-centered occupancy and checks the traversed edge.
+        assert(grid.GameplayAt(6,4,false)!=ArchitectureCollision::Blocked);
+        assert(!grid.StepFits({6.5,3.5},{6.5,4.5}));
+        assert(!grid.StepFits({8.5,6.5},{9.5,6.5}));
+        assert(grid.StepFits({6.5,9.5},{6.5,8.5}));
+        assert(grid.Fits({6.5,8.95}));
+        assert(!grid.Fits({4.05,6.5}));
+        // An opening with jambs in the same tile must remain usable by FPS.
+        PropVolume tight;
+        addWall(tight,{4.05,8.95},{6.18,8.95});
+        addWall(tight,{6.82,8.95},{8.95,8.95});
+        ArchitectureCollisionGrid door;door.Reset(20,20);door.Add(tight,true);
+        assert(door.At(6,8)==ArchitectureCollision::Blocked);
+        assert(door.StepFits({6.5,8.5},{6.5,9.5}));
+        assert(door.Fits({6.5,8.95}));
+        assert(!door.Fits({6.18,8.95}));
         PropVolume reversed;
         addWall(reversed,{4.05,4.05},{8.95,4.05},true);
         addWall(reversed,{8.95,4.05},{8.95,8.95},true);
@@ -135,6 +153,32 @@ int main()
     }
 
     {
+        const std::string source=R"({"asset":{"version":"2.0"},"buffers":[{"byteLength":36}],"bufferViews":[{"buffer":0,"byteLength":36}],"accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],"materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],"nodes":[{"mesh":0,"translation":[2,0,3]}],"scenes":[{"nodes":[0]}],"scene":0})";
+        auto make=[&](std::string json){
+            std::vector<uint8_t> bytes;
+            auto put=[&](uint32_t val){for(int i=0;i<4;++i)bytes.push_back(uint8_t(val>>(8*i)));};
+            while(json.size()%4)json+=' ';
+            put(0x46546c67);put(2);put(uint32_t(28+json.size()+36));put(uint32_t(json.size()));put(0x4e4f534a);
+            bytes.insert(bytes.end(),json.begin(),json.end());
+            put(36);put(0x004e4942);
+            for(float f:{0.f,0.f,0.f,1.f,0.f,0.f,0.f,1.f,1.f}){uint32_t bits;std::memcpy(&bits,&f,4);put(bits);}
+            return bytes;
+        };
+        TownVolumePalette palette{};ArchitectureModel model{ArchitectureKind::Prop,1,1,1,{},{}};
+        std::string error;auto glb=make(source);
+        assert(ParseGlbModel(glb,palette,{},model,error));
+        assert(model.custom&&model.faces.size()==1&&model.uv.size()==3&&model.customMaterials);
+        assert(model.width==1&&model.depth==1&&model.height==1);
+        auto bad=glb;bad.pop_back();assert(!ParseGlbModel(bad,palette,{},model,error));
+        auto external=source;external.replace(external.find("byteLength"),10,"uri");
+        assert(!ParseGlbModel(make(external),palette,{},model,error));
+    }
+    {
+        assert(NativeFacing(0)==7);
+        assert(NativeFacing(23*FacingStep/45)==0);
+        assert(NativeFacing(359*FacingStep/45)==7);
+        for(unsigned i=0;i<8;++i)assert(NativeFacing(FacingYaw(i))==i);
+        assert(FacingSector(-FacingStep/2)==0);
         ViewSelection v;
         v=Switch3DCamera(v,true);assert(!v.fps&&!v.iso&&v.preferIso);
         v=ToggleLegacyView(v,true);assert(!v.fps&&v.iso);

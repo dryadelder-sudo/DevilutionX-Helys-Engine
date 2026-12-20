@@ -181,7 +181,7 @@ inline size_t ArchitectureBrowse(const ArchitectureCatalog &catalog,size_t curre
     current%=catalog.size();
     for(size_t n=1;n<=catalog.size();++n) {
         const size_t i=(current+(direction<0?catalog.size()-n:n))%catalog.size();
-        if(ArchitectureCategoryMatches(category,catalog[i].kind))return i;
+        if(catalog[i].available&&ArchitectureCategoryMatches(category,catalog[i].kind))return i;
     }
     return current;
 }

@@ -86,19 +86,52 @@ public:
     void Reset(int width, int height) {
         width_ = width; height_ = height; extraWallCells_=0;
         data_.assign(size_t(width) * height, ArchitectureCollision::Native);
+        base_=data_;center_.assign(data_.size(),false);buckets_.assign(data_.size(),{});polygons_.clear();edgeCache_.assign(data_.size(),{});edgeCacheUsed_=false;
     }
     void Open(size_t cell) {
         if (cell < data_.size() && data_[cell] == ArchitectureCollision::Native)
             data_[cell] = ArchitectureCollision::Open;
+        if(cell<base_.size()&&base_[cell]==ArchitectureCollision::Native)base_[cell]=ArchitectureCollision::Open;
     }
     ArchitectureCollision At(int x, int y) const {
         if (x < 0 || y < 0 || x >= width_ || y >= height_ || data_.empty())
             return ArchitectureCollision::Native;
         return data_[size_t(x) * height_ + y];
     }
+    ArchitectureCollision GameplayAt(int x,int y,bool freeMotion) const {
+        if(x<0||y<0||x>=width_||y>=height_||base_.empty())return ArchitectureCollision::Native;
+        const auto i=size_t(x)*height_+y;
+        return !freeMotion&&center_[i]?ArchitectureCollision::Blocked:base_[i];
+    }
+    bool Fits(Vec2 p) const {
+        const int x=Tile(p.x),y=Tile(p.y);
+        if(x<0||y<0||x>=width_||y>=height_||buckets_.empty())return true;
+        for(auto id:buckets_[size_t(x)*height_+y])if(Touches(polygons_[id],p))return false;
+        return true;
+    }
+    bool StepFits(Vec2 a,Vec2 b) const {
+        const auto d=b-a;
+        const int steps=std::max(1,int(std::ceil(std::hypot(d.x,d.y)/.04)));
+        for(int i=1;i<=steps;++i)if(!Fits(a+d*(double(i)/steps)))return false;
+        return true;
+    }
+    bool TileStepFits(int x,int y,int nx,int ny) const {
+        if(x<0||y<0||x>=width_||y>=height_||nx<0||ny<0||nx>=width_||ny>=height_||edgeCache_.empty())return true;
+        const int dx=nx-x,dy=ny-y;
+        if(std::abs(dx)>1||std::abs(dy)>1)return false;
+        if(!dx&&!dy)return true;
+        auto &value=edgeCache_[size_t(x)*height_+y][(dx+1)*3+dy+1];
+        if(!value) {
+            edgeCacheUsed_=true;
+            value=StepFits({x+.5,y+.5},{nx+.5,ny+.5})?1:2;
+            edgeCache_[size_t(nx)*height_+ny][(1-dx)*3+1-dy]=value;
+        }
+        return value==1;
+    }
     size_t Count(ArchitectureCollision state) const { return size_t(std::count(data_.begin(),data_.end(),state)); }
     size_t ExtraWallCells() const { return extraWallCells_; }
     void Add(const PropVolume &mesh, bool coverWalls = false) {
+        if(edgeCacheUsed_){std::fill(edgeCache_.begin(),edgeCache_.end(),std::array<uint8_t,9>{});edgeCacheUsed_=false;}
         constexpr double radius = .22, bottom = .06, top = 1.1;
         for (const auto &face : mesh.faces) {
             if(face.foliage)continue; // canopy is not a ground-level solid
@@ -125,22 +158,9 @@ public:
             if (polygon.size() < 2) continue;
             double x0=polygon[0].x,x1=x0,y0=polygon[0].y,y1=y0;
             for (auto v:polygon) { x0=std::min(x0,v.x);x1=std::max(x1,v.x);y0=std::min(y0,v.y);y1=std::max(y1,v.y); }
-            const auto touches = [&](Vec2 p) {
-                bool pos=false, neg=false;
-                double area=0;
-                for(size_t i=0;i<polygon.size();++i) {
-                    const auto a=polygon[i], b=polygon[(i+1)%polygon.size()];
-                    const Vec2 d{b.x-a.x,b.y-a.y}, v{p.x-a.x,p.y-a.y};
-                    const double cross=d.x*v.y-d.y*v.x;
-                    pos|=cross>1e-10;neg|=cross< -1e-10;
-                    area+=a.x*b.y-b.x*a.y;
-                    const double len=d.x*d.x+d.y*d.y;
-                    const double t=len>1e-14?std::clamp((v.x*d.x+v.y*d.y)/len,0.,1.):0.;
-                    const Vec2 diff=v-d*t;
-                    if(diff.x*diff.x+diff.y*diff.y<=radius*radius)return true;
-                }
-                return std::abs(area)>1e-10&&!(pos&&neg);
-            };
+            const auto touches = [&](Vec2 p) { return Touches(polygon,p); };
+            size_t polygonId=0;
+            if(coverWalls) { polygonId=polygons_.size();polygons_.push_back(polygon); }
             // Segment / tile intersection is independent of face winding and
             // handles the degenerate XY projection of a vertical triangle.
             // A tiny deterministic bias assigns an exact grid-line wall to
@@ -165,9 +185,16 @@ public:
             };
             for(int x=std::max(0,Tile(x0-radius));x<=std::min(width_-1,Tile(x1+radius));++x)
                 for(int y=std::max(0,Tile(y0-radius));y<=std::min(height_-1,Tile(y1+radius));++y)
-                    if(auto &cell=data_[size_t(x)*height_+y];cell!=ArchitectureCollision::Blocked) {
-                        if(touches({x+.5,y+.5}))cell=ArchitectureCollision::Blocked;
-                        else if(coverWalls&&crossesTile(x,y)) {
+                    {
+                        const auto i=size_t(x)*height_+y;
+                        const bool hit=touches({x+.5,y+.5});
+                        if(coverWalls) {
+                            buckets_[i].push_back(polygonId);
+                            if(hit)center_[i]=true;
+                        } else if(hit)base_[i]=ArchitectureCollision::Blocked;
+                        auto &cell=data_[i];
+                        if(hit)cell=ArchitectureCollision::Blocked;
+                        else if(coverWalls&&cell!=ArchitectureCollision::Blocked&&crossesTile(x,y)) {
                             cell=ArchitectureCollision::Blocked;
                             ++extraWallCells_;
                         }
@@ -175,6 +202,28 @@ public:
         }
     }
 private:
+    static bool Touches(const std::vector<TownVolumePoint> &polygon,Vec2 p) {
+                bool pos=false, neg=false;
+                double area=0;
+                for(size_t i=0;i<polygon.size();++i) {
+                    const auto a=polygon[i], b=polygon[(i+1)%polygon.size()];
+                    const Vec2 d{b.x-a.x,b.y-a.y}, v{p.x-a.x,p.y-a.y};
+                    const double cross=d.x*v.y-d.y*v.x;
+                    pos|=cross>1e-10;neg|=cross< -1e-10;
+                    area+=a.x*b.y-b.x*a.y;
+                    const double len=d.x*d.x+d.y*d.y;
+                    const double t=len>1e-14?std::clamp((v.x*d.x+v.y*d.y)/len,0.,1.):0.;
+                    const Vec2 diff=v-d*t;
+                    if(diff.x*diff.x+diff.y*diff.y<=.22*.22)return true;
+                }
+                return std::abs(area)>1e-10&&!(pos&&neg);
+    }
+    mutable std::vector<std::array<uint8_t,9>> edgeCache_;
+    mutable bool edgeCacheUsed_=false;
+    std::vector<ArchitectureCollision> base_;
+    std::vector<bool> center_;
+    std::vector<std::vector<size_t>> buckets_;
+    std::vector<std::vector<TownVolumePoint>> polygons_;
     int width_=0,height_=0;
     size_t extraWallCells_=0;
     std::vector<ArchitectureCollision> data_;

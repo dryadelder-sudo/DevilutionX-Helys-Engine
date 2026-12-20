@@ -65,6 +65,14 @@
 #include "engine/render/first_person_douglas_vegetation.hpp"
 #include "engine/render/first_person_prop_material.hpp"
 #include "engine/render/first_person_architecture_catalog.hpp"
+#include "engine/render/first_person_glb.hpp"
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+#include "utils/png.h"
+#include "utils/sdl_wrap.h"
+#endif
+#ifdef FP_WIN32_DIRECT
+#include <shlobj.h>
+#endif
 #include "engine/render/first_person_architecture_editor.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
 #include "engine/render/first_person_view_controls.hpp"
@@ -400,6 +408,8 @@ bool AttackHeld = false;
 bool SpellHeld = false;
 bool CursorReleased = false;
 bool CameraReady = false;
+std::optional<Direction> PendingIsoFacing;
+void ApplyPendingIsoFacing();
 bool VerticalLook = false;
 bool PickingInteraction = false;
 double Yaw = Pi / 4;
@@ -410,6 +420,7 @@ Vec2 FreePosition { 0, 0 };
 Vec2 FreePrevious { 0, 0 };
 uint32_t FreeTickTime = 0;
 
+bool AuthoredFreeFits(Vec2 p);
 bool FreeBlocked(int x, int y)
 {
     const Point tile { x, y };
@@ -535,18 +546,23 @@ unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
 Vec2 ArchitectureBlankCamera{};
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+bool CompactDevOpen=false;
 #ifdef __ANDROID__
-bool CompactMenuOpen=false,CompactDevOpen=false,CompactHud=false;
+bool CompactMenuOpen=false,CompactHud=false;
+#endif
 Vec2 ArchitectureMapCenter{},ArchitecturePin{};
 bool ArchitectureMapReady=false,ArchitecturePinValid=false,ArchitectureMapCollision=false;
 ArchitectureCategory ArchitectureBrowseCategory=ArchitectureCategory::All;
 unsigned ArchitecturePickScope=0; // 0 all, 1 automatic, 2 new, 3 hidden
 bool ArchitectureMapGround=true;
 double ArchitectureMapZoom=4.;
+#ifdef __ANDROID__
 bool ArchitectureMapFingerActive=false,ArchitectureMapDragged=false;
 SDL_FingerID ArchitectureMapFinger=0;
 Point ArchitectureMapStart{};
 Vec2 ArchitectureMapDragOrigin{};
+#endif
 #endif
 std::string ArchitectureEditorStatus;
 std::string ArchitectureEditFile;
@@ -585,7 +601,7 @@ bool BuildArchitectureEditMeshes(const std::vector<ArchitectureEdit> &edits,std:
     std::vector<PropVolume> result;
     for(const auto &e:edits) {
         if(!ArchitectureEditValid(e,ActiveArchitectureCatalog.size(),MAXDUNX,MAXDUNY))return false;
-        if(e.hidden){result.emplace_back();continue;}
+        if(e.hidden||!ActiveArchitectureCatalog[e.model].available){result.emplace_back();continue;}
         auto mesh=InstantiateArchitectureTransform(ActiveArchitectureCatalog,e.model,e.root,e.z,e.yaw,e.scale,
             PropPrimitive::Authored,ActiveArchitectureMaterials);
         if(mesh.faces.empty()||mesh.faces.size()>ArchitectureEditTriangleLimit-triangles)return false;
@@ -974,7 +990,7 @@ void UpdateCamera()
     if (FreeMatchesPlayer()) {
         const double alpha = std::min(1.0, double(SDL_GetTicks() - FreeTickTime) / std::max(1, int(gnTickDelay)));
         const Vec2 interpolated = FreePrevious + (FreePosition - FreePrevious) * alpha;
-        Camera = FreeCircleFits(interpolated, FreeBlocked) ? interpolated : FreePosition;
+        Camera = (FreeCircleFits(interpolated, FreeBlocked)&&AuthoredFreeFits(interpolated)) ? interpolated : FreePosition;
     } else {
         FreeValid = false;
     }
@@ -987,23 +1003,7 @@ void UpdateCamera()
 	if (!CameraReady) {
 		const Displacement dir(MyPlayer->_pdir);
 		Yaw = std::atan2(static_cast<double>(dir.deltaY), static_cast<double>(dir.deltaX));
-		// A level arrival should face the playable part of the map, rather than a stairwell wall.
-		if (CastRay(Camera, Forward(Yaw), WallAt).distance < (leveltype == DTYPE_TOWN ? 8 : 4)) {
-			double best = 0;
-			for (int i = 0; i < 8; ++i) {
-				const double yaw = i * Pi / 4;
-				const double distance = CastRay(Camera, Forward(yaw), WallAt).distance;
-				if (distance > best) {
-					Yaw = yaw;
-					best = distance;
-				}
-			}
-		}
 		Pitch = 0;
-		// The new-game landing is beside a cottage. Face the open lane, rather
-		// than aiming diagonally through its nearby facade toward the smithy.
-		if (leveltype == DTYPE_TOWN && Camera.x > 74 && Camera.y > 65 && Camera.y < 74)
-			Yaw = -Pi / 2;
 		CameraReady = true;
 	}
 }
@@ -1593,6 +1593,155 @@ bool ReadBuiltinArchitecture(std::vector<uint8_t> &data)
     return file.read(data.data(),data.size());
 #endif
 }
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+bool DecodeModelPng(const uint8_t *bytes,size_t size,std::vector<uint8_t> &rgb)
+{
+    // Reject oversized images before decompression. The decoder only sees
+    // embedded PNG data, not a path or URI.
+    const std::array<uint8_t,8> sig{137,80,78,71,13,10,26,10};
+    if(size<33||!std::equal(sig.begin(),sig.end(),bytes)||std::memcmp(bytes+12,"IHDR",4)!=0)return false;
+    auto be=[](const uint8_t *p){return uint32_t(p[0])<<24|uint32_t(p[1])<<16|uint32_t(p[2])<<8|uint32_t(p[3]);};
+    auto w=be(bytes+16),h=be(bytes+20);
+    if(!w||!h||w>1024||h>1024)return false;
+#ifdef USE_SDL3
+    auto *io=SDL_IOFromConstMem(bytes,size);if(!io)return false;
+    SDLSurfaceUniquePtr image(IMG_LoadPNG_IO(io));SDL_CloseIO(io);
+    if(!image)return false;
+    SDLSurfaceUniquePtr converted(SDL_ConvertSurface(image.get(),SDL_PIXELFORMAT_RGBA32));
+    if(!converted||!SDL_LockSurface(converted.get()))return false;
+#else
+    auto *io=SDL_RWFromConstMem(bytes,int(size));if(!io)return false;
+    SDLSurfaceUniquePtr image(IMG_LoadPNG_RW(io));SDL_RWclose(io);
+    if(!image)return false;
+    SDLSurfaceUniquePtr converted(SDL_ConvertSurfaceFormat(image.get(),SDL_PIXELFORMAT_RGBA32,0));
+    if(!converted||SDL_LockSurface(converted.get())<0)return false;
+#endif
+    rgb.resize(128*128*3);
+    for(unsigned y=0;y<128;++y)for(unsigned x=0;x<128;++x){
+        const auto *pixel=static_cast<const uint8_t *>(converted->pixels)+(y*unsigned(converted->h)/128)*converted->pitch+(x*unsigned(converted->w)/128)*4;
+        std::copy_n(pixel,3,rgb.data()+(y*128+x)*3);
+    }
+    SDL_UnlockSurface(converted.get());
+    return true;
+}
+namespace fs=std::filesystem;
+fs::path CustomModelSourceDirectory()
+{
+#ifdef __ANDROID__
+    std::string path;
+    GeometryLabActivity("worldEditorModelDirectory","()Ljava/lang/String;",[&](JNIEnv *env,jobject activity,jmethodID method){
+        auto value=static_cast<jstring>(env->CallObjectMethod(activity,method));
+        if(value&&!env->ExceptionCheck()) {
+            const char *chars=env->GetStringUTFChars(value,nullptr);
+            if(chars){path=chars;env->ReleaseStringUTFChars(value,chars);}
+            env->DeleteLocalRef(value);
+        }
+    });
+    return fs::u8path(path);
+#else
+    wchar_t path[MAX_PATH]{};
+    if(SUCCEEDED(SHGetFolderPathW(nullptr,CSIDL_PERSONAL,nullptr,SHGFP_TYPE_CURRENT,path)))
+        return fs::path(path)/"DevX-Helys-Engine"/"Models";
+    return {};
+#endif
+}
+bool ReadGlbFile(const fs::path &path,std::vector<uint8_t> &data)
+{
+    std::error_code ec;
+    if(!fs::is_regular_file(path,ec)||fs::is_symlink(path,ec))return false;
+    auto size=fs::file_size(path,ec);
+    if(ec||size>GlbMaxBytes||size<20)return false;
+    std::ifstream in(path,std::ios::binary);
+    if(!in)return false;
+    data.resize(size_t(size));
+    return bool(in.read(reinterpret_cast<char *>(data.data()),std::streamsize(size)));
+}
+std::string ModelDisplayName(const fs::path &path)
+{
+    const auto utf8=path.stem().u8string();
+    std::string name(utf8.begin(),utf8.end());
+#ifdef __ANDROID__
+    // Android stages immutable hash-prefixed names.
+    if(name.size()>65&&name[64]=='_')name.erase(0,65);
+#endif
+    for(auto &c:name)if(uint8_t(c)<32||uint8_t(c)>126)c='?';
+    return name.substr(0,40);
+}
+size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
+{
+    if(catalog.size()<BuiltinArchitectureModels)return 0;
+    // Fixed reserved slot numbers prevent missing/renamed files from shifting
+    // saved IDs. Never reuse a slot whose immutable cache file exists.
+    catalog.resize(BuiltinArchitectureModels);
+    ArchitectureModel missing{ArchitectureKind::Prop,1,1,1,{},{}};
+    missing.custom=true;missing.available=false;missing.name="Missing custom model";
+    catalog.resize(BuiltinArchitectureModels+CustomModelSlots,missing);
+    size_t count=0,rejected=0;std::string lastError;
+    try {
+        TownVolumePalette palette{};
+        for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+        if(paths::ConfigPath().empty())return 0;
+        const auto cache=fs::u8path(paths::ConfigPath())/"custom-models-v1";
+        std::error_code ec;fs::create_directories(cache,ec);
+        if(ec){ArchitectureEditorStatus="Model cache unavailable";return 0;}
+        auto slotPath=[&](size_t i){return cache/("slot-"+std::to_string(i)+".glb");};
+        auto namePath=[](fs::path p){p+=".name";return p;};
+        std::array<bool,CustomModelSlots> used{};
+        std::map<uint64_t,std::vector<size_t>> fingerprints;
+        for(size_t i=0;i<CustomModelSlots;++i) {
+            const auto path=slotPath(i);
+            used[i]=fs::exists(path,ec)||fs::exists(namePath(path),ec);
+            if(!used[i])continue;
+            std::vector<uint8_t> data;ArchitectureModel model=missing;
+            if(!ReadGlbFile(path,data)||!ParseGlbModel(data,palette,DecodeModelPng,model,lastError)){++rejected;continue;}
+            std::ifstream name(namePath(path));std::getline(name,model.name);
+            if(model.name.empty())model.name="Custom "+std::to_string(i+1);
+            catalog[BuiltinArchitectureModels+i]=std::move(model);++count;
+            fingerprints[ArchitectureCatalogFingerprint(data)].push_back(i);
+        }
+        const auto source=CustomModelSourceDirectory();
+        if(scan&&!source.empty()) {
+            fs::create_directories(source,ec);
+            std::vector<fs::path> inputs;
+            if(!ec)for(fs::directory_iterator it(source,ec),end;!ec&&it!=end&&inputs.size()<128;it.increment(ec)){
+                auto ext=it->path().extension().string();std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return char(std::tolower(c));});
+                if(ext==".glb")inputs.push_back(it->path());
+            }
+            std::sort(inputs.begin(),inputs.end());
+            for(const auto &input:inputs){
+                std::vector<uint8_t> data;
+                if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
+                const auto hash=ArchitectureCatalogFingerprint(data);
+                bool duplicate=false;
+                for(auto index:fingerprints[hash]){std::vector<uint8_t> cached;if(ReadGlbFile(slotPath(index),cached)&&cached==data){duplicate=true;break;}}
+                if(duplicate)continue;
+                const auto free=std::find(used.begin(),used.end(),false);
+                if(free==used.end()){++rejected;lastError="Custom catalog full";break;}
+                ArchitectureModel model=missing;
+                if(!ParseGlbModel(data,palette,DecodeModelPng,model,lastError)){++rejected;continue;}
+                const auto slot=size_t(free-used.begin());const auto dest=slotPath(slot);
+                // Rename new binary and retain a marker/name even if the user
+                // deletes the binary later. Do not overwrite any old slot.
+                auto temp=dest;temp+=".tmp";
+                {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));out.close();if(!out){++rejected;continue;}}
+                model.name=ModelDisplayName(input);if(model.name.empty())model.name="Custom "+std::to_string(slot+1);
+                {std::ofstream name(namePath(dest),std::ios::trunc);name<<model.name<<'\n';name.close();if(!name){++rejected;continue;}}
+                fs::rename(temp,dest,ec);if(ec){++rejected;continue;}
+                used[slot]=true;fingerprints[hash].push_back(slot);
+                catalog[BuiltinArchitectureModels+slot]=std::move(model);++count;
+            }
+        }
+        ArchitectureEditorStatus="Custom "+std::to_string(count)+" / "+std::to_string(CustomModelSlots)+"; rejected "+std::to_string(rejected);
+        if(rejected&&!lastError.empty())ArchitectureEditorStatus+=": "+lastError.substr(0,38);
+        // Diagnostics omit local filenames and full paths.
+        Log("ARCH CUSTOM loaded={} rejected={}",count,rejected);
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ARCH CUSTOM loaded="+std::to_string(count)+" rejected="+std::to_string(rejected));
+    } catch(const std::exception &e) {
+        LogError("ARCH CUSTOM import failed: {}",e.what());ArchitectureEditorStatus="Custom catalog read error";
+    }
+    return count;
+}
+#endif
 // Keep visual masking and collision arbitration on the same protected cells.
 // Vegetation specials consumed by an accepted generated tree are not unknown
 // interactive specials; all other original special/actor/trigger rules remain.
@@ -1647,9 +1796,13 @@ void RecomposeNativeProp(StaticProp &prop,const std::vector<size_t> &active)
 int ArchitectureGeneratedCollision(Point position)
 {
     if(!ArchitectureDeletionScope()||!InDungeonBounds(position)||ArchitectureBlankActive())return -1;
-    const auto state=ArchitectureNavigation.At(position.x,position.y);
+    const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,Enabled);
     if(state==ArchitectureCollision::Native||ArchitectureProtectedCell(position))return -1;
     return int(state);
+}
+bool AuthoredFreeFits(Vec2 p)
+{
+    return !ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
 }
 void RebuildArchitectureNavigation();
 void BuildTerrainProps()
@@ -2155,6 +2308,10 @@ void BuildTerrainProps()
         "PROP LAYOUTS state=%u recipes=%zu matches=%u built=%u failed=%u",
         layoutState,catalog.size(),layoutMatches,layoutBuilt,layoutMatches-layoutBuilt);
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
+#endif
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(town&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession)
+        RefreshCustomModels(architectureCatalog,true);
 #endif
     ActiveArchitectureCatalog=std::move(architectureCatalog);
     ActiveArchitectureMaterials=std::move(architectureMaterials);
@@ -3505,6 +3662,12 @@ int FirstPersonArchitectureCollision(Point position)
     return ArchitectureGeneratedCollision(position);
 }
 
+bool FirstPersonArchitectureStep(Point a,Point b)
+{
+    if((!Enabled&&!FirstPersonIsoWorldEnabled())||!ArchitectureDeletionScope()||ArchitectureBlankActive())return true;
+    if(a.WalkingDistance(b)>1)return false;
+    return ArchitectureNavigation.TileStepFits(a.x,a.y,b.x,b.y);
+}
 bool FirstPersonEnabled()
 {
     // View mode is independent of the last active input device. Hot switching
@@ -3528,7 +3691,7 @@ struct IsoViewAnchor { Vec2 world,screen; double focal; };
     const auto pos=GetScreenPosition(tile);
     Vec2 screen{double((pos.x+32)*zoom),double((pos.y-15)*zoom)};
     if(zoom==2&&CanPanelsCoverView()&&IsLeftPanelOpen())screen.x+=SidePanelSize.width;
-#ifdef __ANDROID__
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     if(ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitectureMapReady)
         return {ArchitectureMapCenter,{width*.5,height*.5},IsoTileFocal*zoom};
 #else
@@ -3639,15 +3802,18 @@ void FirstPersonResetLevel()
     CaptureNextFrame=CaptureEveryFrame;
     CaptureFailed=false;
 	FirstPersonReleaseMouse();
-	CameraReady = false;
+	CameraReady = false;PendingIsoFacing.reset();
 	TileTextures.clear();
 	TileTextureLookup.fill(nullptr);
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
     ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    CompactDevOpen=false;ArchitectureMapReady=ArchitecturePinValid=false;
+#endif
 #ifdef __ANDROID__
-    CompactMenuOpen=CompactDevOpen=false;ArchitectureMapReady=ArchitecturePinValid=ArchitectureMapFingerActive=false;
+    CompactMenuOpen=false;ArchitectureMapFingerActive=false;
 #endif
     ActiveArchitectureCatalog.clear();ActiveArchitectureMaterials.reset();ArchitectureEditedMeshes.clear();
 	TerrainPropsReady = false;
@@ -3723,6 +3889,7 @@ void FirstPersonResetDeviceInput()
 
 void FirstPersonUpdateInput()
 {
+    if(!Enabled)ApplyPendingIsoFacing();
 	if (MyPlayer == nullptr || !FirstPersonEnabled() || Modal() || CursorReleased) {
 		FirstPersonReleaseMouse();
 		return;
@@ -4281,9 +4448,10 @@ Rectangle SandboxButtonRect(int width,int slot)
     return {{8+(slot%SandboxCols)*w,SandboxMenuY+(slot/SandboxCols)*SandboxRowH},{w,SandboxRowH}};
 }
 
+#endif // Android QA-only controls
 // Live single-player visual authoring. Existing collision, actors and doors
 // remain simulation-owned; this panel never changes grid tiles or game saves.
-constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=7,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
+constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=8,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
 int ArchitectureEditorRowHeight()
 {
     return std::clamp((WorldHeight()-ArchitectureEditorY-31)/ArchitectureEditorRows,17,22);
@@ -4597,6 +4765,37 @@ void ArchitectureEditorButton(int slot)
 {
     if(ArchitectureNumericOpen){ArchitectureNumericButton(slot);return;}
     BuildTerrainProps();
+    if(slot==28) {
+#ifdef __ANDROID__
+        GeometryLabActivity("worldEditorImportModels","()V",[](JNIEnv *env,jobject activity,jmethodID method){env->CallVoidMethod(activity,method);});
+        ArchitectureEditorStatus="Select GLB files, then REFRESH";
+#else
+        auto dir=CustomModelSourceDirectory();
+        std::error_code ec;if(!dir.empty())fs::create_directories(dir,ec);
+        if(dir.empty()||ec)ArchitectureEditorStatus="Models folder unavailable";
+        else {ArchitectureEditorStatus="Documents/DevX-Helys-Engine/Models; REFRESH";}
+#endif
+        return;
+    }
+    if(slot==29) {
+        RefreshCustomModels(ActiveArchitectureCatalog,true);
+        const auto status=ArchitectureEditorStatus;
+        BuildArchitectureEditMeshes(ArchitectureEdits,ArchitectureEditedMeshes);
+        RebuildArchitectureNavigation();LastScene.reset();InvalidateVulkanDirectScene();
+        ArchitectureEditorStatus=status;return;
+    }
+    if(slot==30) {
+        for(size_t i=0;i<CustomModelSlots;++i){
+            size_t start=ArchitectureNextModel>=BuiltinArchitectureModels?ArchitectureNextModel-BuiltinArchitectureModels+1:0;
+            size_t index=BuiltinArchitectureModels+(start+i)%CustomModelSlots;
+            if(index<ActiveArchitectureCatalog.size()&&ActiveArchitectureCatalog[index].available){
+                ArchitectureNextModel=index;ArchitectureBrowseCategory=ArchitectureCategory::All;
+                ArchitectureEditorStatus=ActiveArchitectureCatalog[index].name;return;
+            }
+        }
+        ArchitectureEditorStatus="No custom models; IMPORT then REFRESH";return;
+    }
+    if(slot==31){ToggleArchitectureCanvas();return;}
     if(ActiveArchitectureCatalog.empty()){ArchitectureEditorStatus="No model catalog";if(slot==23)ArchitectureEditorOpen=false;return;}
     auto current=ArchitectureCurrentSelection();
     const double step=ArchitecturePositionSteps[ArchitecturePrecision],angle=ArchitectureRotationSteps[ArchitecturePrecision];
@@ -4628,6 +4827,7 @@ void ArchitectureEditorButton(int slot)
         ArchitectureEdit e;
         e.model=ArchitectureNextModel%ActiveArchitectureCatalog.size();
         const auto &m=ActiveArchitectureCatalog[e.model];
+        if(!m.available){ArchitectureEditorStatus="Missing model; select a valid catalog entry";return;}
         if(!FirstPersonEnabled()&&!ArchitecturePinValid){ArchitectureEditorStatus="Tap map to set pin";return;}
         e.root=ClampArchitecturePoint(!FirstPersonEnabled()?ArchitecturePin:Camera+Forward(Yaw)*std::min(16.,std::max(3.,m.depth*.5+2)),MAXDUNX,MAXDUNY);
         ArchitecturePickScope=0;CommitArchitectureEdit(e);return;
@@ -4638,12 +4838,13 @@ void ArchitectureEditorButton(int slot)
     }
     if(slot==21) {
         if(!current){ArchitectureEditorStatus="PICK or NEXT first";return;}
+        if(ArchitectureNextModel>=ActiveArchitectureCatalog.size()||!ActiveArchitectureCatalog[ArchitectureNextModel].available){ArchitectureEditorStatus="Missing catalog model";return;}
         current->model=ArchitectureNextModel;current->hidden=false;CommitArchitectureEdit(*current);return;
     }
     if(slot==24) {
         for(unsigned n=0;n<5;++n) {
             ArchitectureBrowseCategory=ArchitectureCategory((unsigned(ArchitectureBrowseCategory)+1)%5);
-            if(std::any_of(ActiveArchitectureCatalog.begin(),ActiveArchitectureCatalog.end(),[](const auto &m){return ArchitectureCategoryMatches(ArchitectureBrowseCategory,m.kind);}))break;
+            if(std::any_of(ActiveArchitectureCatalog.begin(),ActiveArchitectureCatalog.end(),[](const auto &m){return m.available&&ArchitectureCategoryMatches(ArchitectureBrowseCategory,m.kind);}))break;
         }
         if(!ArchitectureCategoryMatches(ArchitectureBrowseCategory,ActiveArchitectureCatalog[ArchitectureNextModel%ActiveArchitectureCatalog.size()].kind))
             ArchitectureNextModel=ArchitectureBrowse(ActiveArchitectureCatalog,ArchitectureNextModel,ArchitectureBrowseCategory,1);
@@ -4844,7 +5045,8 @@ void DrawArchitectureEditor(const Surface &out)
         "SCALE -","SCALE +",std::string("AX ")+axes[ArchitectureScaleAxis],precisions[ArchitecturePrecision],
         "DELETE","SAVE","EXPORT","UNSELECT","MODEL -","SWAP","NUMERIC","CLOSE",
         categories[unsigned(ArchitectureBrowseCategory)],resetLabel,scopes[ArchitecturePickScope],
-        FirstPersonEnabled()?(ArchitectureBlankActive()?"FOCUS":"PIN SEL"):ArchitectureMapGround?"GROUND ON":"GROUND OFF"};
+        FirstPersonEnabled()?(ArchitectureBlankActive()?"FOCUS":"PIN SEL"):ArchitectureMapGround?"GROUND ON":"GROUND OFF",
+        "IMPORT","REFRESH","CUSTOM +","CANVAS"};
     if(ArchitectureNumericOpen) {
         labels={"X","Y","Z","YAW","SCALE X","SCALE Y","SCALE Z","CANCEL",
             "0","1","2","3","4","5","6","7","8","9",".","+/-","BACK","CLEAR","RESET","APPLY"};
@@ -4862,7 +5064,9 @@ void DrawArchitectureEditor(const Surface &out)
     auto e=ArchitectureCurrentSelection();
     if(ArchitectureNumericOpen)std::snprintf(info,sizeof(info),"%s = %s",ArchitectureNumericNames[ArchitectureNumericField],ArchitectureNumericValue.c_str());
     else if(e)std::snprintf(info,sizeof(info),"M%zu>%zu X%.2f Y%.2f Z%.2f R%.1f",e->model,ArchitectureNextModel,e->root.x,e->root.y,e->z,e->yaw);
-    else std::snprintf(info,sizeof(info),"MODEL %zu / %zu | PICK or NEW",ArchitectureNextModel,ActiveArchitectureCatalog.size());
+    else if(ArchitectureNextModel<ActiveArchitectureCatalog.size()&&ActiveArchitectureCatalog[ArchitectureNextModel].custom)
+        std::snprintf(info,sizeof(info),"M%zu %s | NEW or SWAP",ArchitectureNextModel,ActiveArchitectureCatalog[ArchitectureNextModel].name.c_str());
+    else std::snprintf(info,sizeof(info),"MODEL %zu | PICK or NEW",ArchitectureNextModel);
     const int y=ArchitectureEditorY+rows*rowHeight;
     DrawString(out,info,Rectangle{{left,y},{width,16}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     if(!FirstPersonEnabled())DrawArchitectureMap(out);
@@ -4877,6 +5081,7 @@ void DrawArchitectureEditor(const Surface &out)
         {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
 }
 
+#ifdef __ANDROID__
 void SandboxButton(int slot)
 {
     if(!QaSandboxSession) {
@@ -6283,6 +6488,7 @@ void FirstPersonDrawTouchToggle(const Surface &out)
 	}
 #elif defined(FP_WIN32_DIRECT)
     if (!gbRunGame || MyPlayer==nullptr) return;
+    DrawArchitectureEditor(out);
     const auto overlay=EffectiveDiagnosticsOverlay();
     if (overlay==DiagnosticsOverlay::Debug) DrawLiveFrameProfile(out);
     if (overlay!=DiagnosticsOverlay::Off && MinimalOverlayText[0])
@@ -6337,6 +6543,32 @@ bool FirstPersonHandleGameAction(const GameAction &action)
 }
 
 namespace {
+void ApplyPendingIsoFacing()
+{
+    if(!PendingIsoFacing||!gbRunGame||!MyPlayer||MyPlayer->_pLvlChanging||MyPlayer->hasNoLife())return;
+    if(MyPlayer->_pmode!=PM_STAND)return; // don't cancel active walk, attack or spell
+    {
+        MyPlayer->_pdir=*PendingIsoFacing;
+        NewPlrAnim(*MyPlayer,player_graphic::Stand,*PendingIsoFacing);
+        RedrawViewport();
+    }
+    PendingIsoFacing.reset();
+}
+void SyncFacingTransition(bool fromFps,bool toFps)
+{
+    if(!MyPlayer||fromFps==toFps||ArchitectureBlankActive()||gbIsMultiplayer)return;
+    if(fromFps) {
+        if(CameraReady)PendingIsoFacing=static_cast<Direction>(NativeFacing(Yaw));
+        ApplyPendingIsoFacing();
+        // Keep native tile location, clear sub-tile interpolation before native movement.
+        FreeValid=false;
+    } else {
+        const auto facing=PendingIsoFacing.value_or(MyPlayer->_pdir);
+        PendingIsoFacing.reset();
+        Yaw=FacingYaw(unsigned(facing));Pitch=0;CameraReady=true;
+        FreeValid=false;
+    }
+}
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 void SwitchViewControl(bool legacy)
 {
@@ -6345,6 +6577,7 @@ void SwitchViewControl(bool legacy)
     const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
     PreferredIso3D=next.preferIso;
     if(next.fps==Enabled&&next.iso==IsoWorldRequested){RedrawEverything();return;}
+    SyncFacingTransition(Enabled,next.fps);
     Enabled=next.fps;IsoWorldRequested=next.iso;
     ReleaseDirectInput();
     LastScene.reset();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
@@ -6358,6 +6591,7 @@ void FirstPersonToggleView()
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     SwitchViewControl(false);
 #else
+    SyncFacingTransition(Enabled,!Enabled);
     Enabled=!Enabled;
     CursorReleased=false;FirstPersonReleaseMouse();RedrawEverything();
 #endif
@@ -6374,6 +6608,21 @@ void FirstPersonToggleLegacyView()
 bool FirstPersonHandleEvent(const SDL_Event &event)
 {
 #ifdef FP_WIN32_DIRECT
+    if(event.type==SDL_EVENT_KEY_DOWN&&SDLC_EventKey(event)==SDLK_F12&&!event.key.repeat) {
+        if(ArchitectureEditorOpen){if(!ArchitectureDirty||SaveArchitectureEdits()){ArchitectureEditorOpen=false;CursorReleased=false;}}
+        else {OpenArchitectureEditor();if(ArchitectureEditorOpen){CursorReleased=true;FirstPersonReleaseMouse();}}
+        RedrawEverything();return true;
+    }
+    if(ArchitectureEditorOpen&&ArchitectureEditorAvailable()&&event.type==SDL_EVENT_MOUSE_BUTTON_DOWN&&event.button.button==SDL_BUTTON_LEFT) {
+        const Point point{SDLC_EventButtonIntX(event),SDLC_EventButtonIntY(event)};
+        for(int i=0;i<(ArchitectureNumericOpen?24:ArchitectureEditorSlots);++i)if(ArchitectureEditorRect(GetScreenWidth(),i).contains(point)){
+            ArchitectureEditorButton(i);if(!ArchitectureEditorOpen)CursorReleased=false;RedrawEverything();return true;
+        }
+        if(!FirstPersonEnabled()){
+            for(int i=0;i<5;++i)if(ArchitectureMapButtonRect(GetScreenWidth(),i).contains(point)){ArchitectureMapButton(i);RedrawEverything();return true;}
+            if(ArchitectureMapRect(GetScreenWidth()).contains(point)){ArchitectureMapTap(point);RedrawEverything();return true;}
+        }
+    }
     if (event.type==SDL_EVENT_KEY_DOWN && SDLC_EventKey(event)==SDLK_F6 && !event.key.repeat) {
         ExportPassiveReport();
         return true;
@@ -6628,6 +6877,7 @@ void FirstPersonUpdateTarget()
 
 void FirstPersonGameTick()
 {
+    if(!Enabled)ApplyPendingIsoFacing();
     if (AutoQaSession || QaSandboxMenuOpen || (QaSandboxSession&&QaSandboxFrozen)) return;
 	if (!FirstPersonMouseLook() || MyPlayer == nullptr || Modal())
 		return;
@@ -6711,7 +6961,7 @@ void FirstPersonGameTick()
             const auto fits = [&](Vec2 p) {
                 const Point tile { Tile(p.x), Tile(p.y) };
                 return InDungeonBounds(tile) && PosOkPlayer(*MyPlayer, tile)
-                    && FreeCircleFits(p, FreeBlocked) && ActorFits(p, actors);
+                    && FreeCircleFits(p, FreeBlocked) && AuthoredFreeFits(p) && ActorFits(p, actors);
             };
             // QA speed uses two ordinary collision-checked substeps.
             const int substeps = (QaSandboxSession?QaMode:FirstPersonQaEnabled()) ? 2 : 1;

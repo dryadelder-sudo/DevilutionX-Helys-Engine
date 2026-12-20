@@ -156,3 +156,28 @@ intersection to the center-radius test; generic props retain the original
 sampling, and native protected interactions are preserved. Regressions cover
 shifted thin walls, reversed winding, door/interior clearance, diagonal
 walls, elevated geometry, view transitions and safe-area scaling.
+
+## 0.5 technical contract (candidate)
+
+- `first_person_view_controls.hpp`: use world-space yaw and native direction
+  mapping (SouthEast = +X, South = +X/+Y); normalize the eight sectors and snap
+  on FPS -> ISO only. Defer standing animation change until current native
+  action ends. Preserve the authoritative player tile and reset free-motion
+  interpolation when leaving/entering FPS.
+- `first_person_architecture_collision.hpp`: preserve original supercover
+  for diagnostics, split generic prop tile occupancy from authored center
+  occupancy and store actor-height projected polygons in local spatial
+  buckets. FPS checks the continuous player circle; ISO/native pathfinding
+  checks center-to-center edges (cached per rebuild). Native solid/interactive
+  cells retain authority; do not artificially open a named door by coordinates.
+- `first_person_glb.hpp`: strict bounded GLB parser, static active scene
+  transforms, indexed triangles/UV0 and max five base-color materials;
+  embedded PNG decoder callback uses existing SDL_image and palette.
+  Custom models append into 32 reserved IDs after the verified built-in ARC1
+  entries and never participate in automatic architecture fitting. Local
+  immutable slot files and name markers preserve identity; missing slots
+  render no mesh. Invalid inputs never modify an existing slot.
+- Android `DevilutionXSDLActivity`: selected GLBs via ACTION_OPEN_DOCUMENT,
+  private SHA-256 named inbox, bounded copies and REFRESH. Native code uses
+  config-path cache; Windows resolves Documents and provides desktop editor
+  F12. See MODEL_IMPORT.md. Do not bundle user GLBs in release artifacts.

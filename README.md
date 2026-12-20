@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.4 · Build #4 candidate · source-available engine extension**
+**DevX - Helys Engine 0.5 · Build #5 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -15,6 +15,8 @@ official Blizzard product.
 - Model catalog and live world editor: placement, rotation, scaling, deletion,
   2D/3D adjustment, quarter-tile and per-axis scale steps, ground categories and placement export.
 - Model-derived town navigation shared by FPS and ISO 3D: source-cell release for generated props, transformed architecture footprint arbitration, reversible prop suppression and native fallback clipping. The built-in catalog is read directly from the Android APK.
+- Shared actor facing between both ISO views and FPS: nearest 45-degree direction on leaving FPS.
+- Local GLB import in World Editor and Blank Canvas; see the guide below.
 - Developer diagnostics and portable geometry/material contract tests.
 
 The bundled ARC1 catalog includes 14 untextured standalone meshes (10 buildings,
@@ -34,6 +36,32 @@ Maintainer documentation: [Project instructions](AGENTS.md) ·
 Free non-commercial use and redistribution under the Sustainable Use License;
 source-available, not OSI-approved open source. Third-party terms are independent.
 
+## Make and import a GLB model
+
+1. Build an original static mesh in Blender (or another glTF 2.0 exporter).
+2. Put its base on the ground, apply rotation/scale, triangulate, unwrap UVs
+   and use opaque materials. Use Principled BSDF Base Color and embedded PNG
+   textures; keep the model simple.
+3. In Blender, select the mesh(es), choose **File → Export → glTF 2.0**,
+   select **glTF Binary (.glb)**, export selected objects with materials and
+   UVs (no animations/skins, compression or external images).
+4. **Android:** create `Download/Models/` (shown as Downloads/Models in
+   your file manager). Copy the GLB there. In single-player town open
+   MENU → DEV → WORLD EDITOR → IMPORT, choose the GLB(s) in Android's
+   picker, wait for the notification, then tap REFRESH → CUSTOM + → NEW.
+   Use the map pin in ISO, or aim in FPS; SAVE after placing.
+5. **Windows source (desktop build not yet verified):** put GLBs in
+   `Documents/DevX-Helys-Engine/Models/` under your real Windows Documents
+   known folder. In single-player town F12 opens the World Editor; REFRESH
+   → CUSTOM + → NEW. CANVAS switches between town and detached Blank Canvas.
+
+Supported 0.5 subset: GLB 2.0, static triangles, at most 16 MiB per file,
+20,000 triangles, 65,535 vertices and five material slots per model, 32 custom
+catalog slots. Embedded PNGs up to 1024×1024 are converted to indexed 128×128
+materials. The engine centers the base and treats one unit as one world tile.
+See [MODEL_IMPORT.md](MODEL_IMPORT.md) for detailed Blender, Android and
+Windows instructions, unsupported features and persistence.
+
 ## Build status
 
 Build #1 (0.1) has passed Android ARM64 compilation and signed-package checks.
@@ -48,4 +76,6 @@ The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-s
 
 0.3 passed ARM64 signing, package and independent LGPL relink. Device diagnostics confirm the 14-model packaged catalog and report rear-wall collision gaps.
 
-0.4 candidate: conservative actor-height authored wall coverage, separate FPS/ISO and 2D/3D controls, and Android display-cutout safe World Editor layout. Android CI and handset retesting are pending.
+0.4 signed ARM64 and independent LGPL relink passed. Handset diagnostics confirmed all three routes; the tester reported rear walls closed but Pepin's doorway blocked.
+
+0.5 candidate implements facing transfer, actor-height geometry-aware doorway navigation and custom GLB import. Host contract tests passed; ARM64 CI and device/Windows acceptance must be verified separately. Refer to [current project state](PROJECT_STATE.md) for exact status.

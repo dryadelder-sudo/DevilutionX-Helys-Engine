@@ -48,9 +48,9 @@
 - [ ] Remaining acceptance: both landscape orientations, other walls/doors,
   editor persistence, CPU fallback, in-place update with saves retained.
 
-## 0.5 — Build #5 (planned)
+## 0.5 — Build #5 candidate (implemented, acceptance pending)
 
-- [ ] One shared horizontal facing direction between FPS, ISO 3D and ISO 2D.
+- [x] One shared horizontal facing direction between FPS, ISO 3D and ISO 2D.
   FPS yaw is continuous (360 degrees); both isometric modes use the native
   eight directions. FPS -> either ISO mode snaps to the nearest 45 degrees
   in world coordinates, including wraparound at 360 degrees (e.g. 359 -> 0,
@@ -58,29 +58,31 @@
   camera yaw from the actor's current facing; ISO 2D <-> ISO 3D keeps that
   facing unchanged. FPS pitch is independent; strafing must not substitute
   movement direction for facing. Preserve player position and gameplay state.
-- [ ] Repair doorway/interior navigation (Pepin's door is the first acceptance
-  case). Preserve two-sided wall collision, distinguish actual openings and
-  protected native interactions from solid geometry, test FPS and ISO 3D
-  pathing through usable entrances without reopening rear-wall gaps.
-- [ ] World Editor custom model import: keep the bundled catalog immutable
+- [x] Implement doorway/interior geometry-aware navigation: retain two-sided
+  actor-height surfaces, check continuous FPS circle and ISO movement edges.
+  Host shifted-wall, narrow-door and winding tests pass. Pepin's actual
+  doorway is still a handset acceptance case.
+- [x] World Editor custom model import: keep the bundled catalog immutable
   and discover/import user-owned models into a separate custom catalog.
   Android target folder: shared `Download/Models/` (Downloads/Models in
-  the file manager). Use the system document picker / scoped storage with
-  persisted access where supported; allow choosing another folder or files
+  the file manager). Use the system document picker / scoped storage and private immutable copies;
+  allow choosing another folder or files
   rather than requiring broad storage permissions.
   Windows target: the user's actual Documents known folder,
-  `Documents/DevX-Helys-Engine/Models/`, with a configurable location.
-- [ ] Provide Import/Refresh in the catalog: validate supported mesh format,
+  `Documents/DevX-Helys-Engine/Models/`, using the OS Documents known folder; Android picker can choose other folders.
+- [x] Provide Import/Refresh in the catalog: validate supported mesh format,
   geometry bounds/counts, scale/origin, materials/textures and safe asset
-  references; show errors without crashing. Initial format proposal: GLB
-  (self-contained); OBJ/MTL and glTF with external textures to be evaluated.
+  references; show errors without crashing. Initial format: static GLB 2.0 with embedded PNGs (see MODEL_IMPORT.md);
+  OBJ/MTL and glTF with external textures to be evaluated.
   Imported geometry uses the existing common scene/render/collision/transform
   pipeline, appears in World Editor and Blank Canvas, can be placed, rotated,
   scaled and removed. Keep stable custom IDs, do not shadow built-in IDs,
   retain instances across reload, handle missing/replaced source files
   safely, and support local import on both platforms. Keep custom content
   out of release APKs/public repo unless explicitly authorized and licensed.
-- [ ] Test heading boundaries/round-trip across all three views, real doorway
+- [x] Portable C++ host tests: yaw quantization, GLB bounds and malformed input,
+  narrow door, rear wall and existing geometry/material contracts.
+- [ ] Android CI/sign/relink and real device: heading transitions, real doorway
   traversal, import/refresh/reload/deletion, malformed assets, and unchanged
   built-in catalog. Maintain permanent Android signing and build/relink
   gates; Windows runtime testing depends on the desktop build being available.
