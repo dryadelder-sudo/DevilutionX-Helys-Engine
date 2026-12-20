@@ -307,3 +307,11 @@ Show Credits screen prepends Helys attribution and retains all upstream lines.
 These changes do not retroactively alter the already pinned 0.6 release
 artifacts; include them in the next versioned build and verify with
 `tools/verify_helys_notice.py`. Android compilation and packaged notice verification passed in 0.7; Windows packaging remains unverified.
+
+## 0.8 height navigation — pending full validation
+
+- Candidate branch `helys-0.8-height-navigation`; implementation/test source commit `605d1875ebb93f2e35b1ff84c94edd5ec81e81d7` on the 0.7 documentation HEAD. This is not a new APK, release pin or promotion. Last signed device-test APK remains 0.7.
+- Maintainer 0.7 screenshots: visible low threshold appears to stop FPS entry; centered ISO cannot route behind adjacent NPC. These are observations, not proof of the exact blocker. The source previously clipped authored collision faces to a constant z=0.06..1.1 body band.
+- Candidate adds a bounded 0.30-tile flat authored support height, runtime body clearance at the raised datum, shared ISO/FPS queries and raised camera/ISO player display. Generic prop blocking, native dynamic occupancy, legacy 2D and water rules retained. No changes to assets or save data. No claim of general ramps, stacked floors, continuous vertical physics or actual doorway success.
+- Local targeted collision block passed under the project C++17 warning flags. Core test also ran; full scene test needed the absent original catalog and full world-probe compilation needed the absent upstream levels/dun_tile.hpp. JDK unavailable locally. No native package, signing, or physical acceptance performed; no new CI triggered. Recover clean verified upstream source + catalog before merging and pinning 0.8.
+- Next: use the ROADMAP 0.8 acceptance checks, address remaining ISO NPC clearance based on diagnostics, then execute the documented signed release workflow. Do not monitor old/new CI unless asked.
