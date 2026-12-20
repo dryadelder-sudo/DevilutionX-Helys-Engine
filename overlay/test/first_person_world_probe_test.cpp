@@ -71,6 +71,41 @@ int main()
         }
         assert(normal>0&&std::abs(deep-3*normal)<1e-8);
     }
+    { // General silhouette correspondence with abstract shapes, not game art.
+        constexpr double pi=3.14159265358979323846;
+        const auto seam=ActorNearestDirectionPair(-pi/16);
+        assert(seam.source==0&&seam.neighbor==7&&std::abs(seam.weight-.25)<1e-9);
+        const auto other=ActorNearestDirectionPair(pi/3);
+        assert(other.source==1&&other.neighbor==2&&std::abs(other.weight-1./3)<1e-9);
+        std::array<uint8_t,32*32> a{},b{};
+        for(int y=3;y<29;++y)for(int x=6;x<24;++x)a[y*32+x]=1;
+        for(int y=3;y<29;++y)for(int x=10;x<28;++x)b[y*32+x]=2;
+        const auto first=BuildActorWarpProfile(a.data(),32,32,a.size()),second=BuildActorWarpProfile(b.data(),32,32,b.size());
+        assert(first&&second);
+        const auto forward=BuildActorDirectionWarp(*first,*second,.5),reverse=BuildActorDirectionWarp(*second,*first,.5);
+        assert(forward&&reverse);
+        const auto middle=4*ActorReliefGrid::Side+4;
+        assert(std::abs(forward->shift[middle]-2./31)<1e-6);
+        assert(std::abs(forward->shift[middle]+reverse->shift[middle])<1e-6);
+        assert(!BuildActorDirectionWarp(*first,*second,0));
+        assert(!BuildActorDirectionWarp(*first,*second,.51));
+        auto bad=*second;bad.height=30;assert(!BuildActorDirectionWarp(*first,bad,.5));
+        bad=*second;bad.rows[4].center=.99;assert(!BuildActorDirectionWarp(*first,bad,.5));
+        bad=*second;bad.rows[4].coverage=0;assert(!BuildActorDirectionWarp(*first,bad,.5));
+        assert(!BuildActorWarpProfile(a.data(),32,32,a.size()-1));
+        const auto relief=BuildActorRelief(a.data(),32,32,a.size());assert(relief);
+        std::vector<MeshVertex> normal,warped;
+        EmitActorReliefTriangles(*relief,{2,3},.3,1,2,{1,0},{0,1},[&](const auto &v){normal.insert(normal.end(),v.begin(),v.end());});
+        EmitActorReliefTriangles(*relief,{2,3},.3,1,2,{1,0},{0,1},[&](const auto &v){warped.insert(warped.end(),v.begin(),v.end());},ActorReliefMode::Normal,&*forward);
+        assert(normal.size()==warped.size()&&normal.size()==ActorReliefGrid::Vertices);
+        bool changed=false;
+        for(size_t i=0;i<normal.size();++i) {
+            assert(normal[i].u==warped[i].u&&normal[i].v==warped[i].v&&normal[i].height==warped[i].height);
+            if(normal[i].v==1||normal[i].v==0)assert(normal[i].position.y==warped[i].position.y);
+            changed|=normal[i].position.y!=warped[i].position.y;
+        }
+        assert(changed);
+    }
     { // Render easing is independent of the authoritative support query.
         ArchitectureHeightPresentation smooth,fast,slow;
         smooth.Reset(0.);
@@ -1213,10 +1248,14 @@ int main()
         reliefScene.palette[43]={0,255,255};reliefScene.palette[44]={0,75,140};
         reliefScene.reliefEvidence.captured=true;reliefScene.reliefEvidence.mode=ActorReliefMode::Grid;
         reliefScene.reliefEvidence.eligible=1;reliefScene.reliefEvidence.accepted=1;
+        ActorWarpGrid warpWitness{};warpWitness.shift[4*ActorReliefGrid::Side+4]=.1f;
+        reliefScene.billboards.front().actorWarp=warpWitness;
+        reliefScene.reliefEvidence.warpEligible=1;reliefScene.reliefEvidence.warpAccepted=1;
         const auto grid=BuildWorldProbeGeometry(reliefScene,true,true,nullptr,nullptr,false,
             nullptr,nullptr,&reliefEntities,nullptr,&reliefSlots);
         assert(grid.reliefEvidence.submitted==1&&grid.reliefEvidence.triangles>0);
         assert(grid.reliefEvidence.eligible==1&&grid.reliefEvidence.accepted==1);
+        assert(grid.reliefEvidence.warpSubmitted==1);
         assert(grid.billboardOrder.size()==1);
         for(size_t i=grid.billboardFirstVertex;i<grid.vertices.size();++i)
             assert(grid.vertices[i].flags==(16|ModelSpaceTerrain|ActorReliefGridDebug|(43U<<16)|(44U<<24)));
