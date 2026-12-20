@@ -7,8 +7,9 @@ Last reviewed: 2026-12-20.
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
 - Current candidate: **0.4 / public Build #4 / Android versionCode 4**.
-  The candidate source is the commit containing this handoff. The exact CI
-  pin, run and artifact identities will be recorded after the build.
+  Candidate source pinned to commit `a7a7c9bf5879b0ff66e8ae6d6b9826629dd64172`.
+  Maintainer CI commit `b93ec36f9b09dda835a6c7163d6ec3b94679ef12`;
+  run `50604148230` queued/in progress. Artifact identities remain pending.
 - Android application ID: `org.helys.engine`. The permanent 0.1 public
   signing certificate and key identity are unchanged. See [AGENTS.md](AGENTS.md).
 - Previous verified source: 0.3 / Build #3 / versionCode 3, commit
