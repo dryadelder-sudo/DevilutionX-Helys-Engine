@@ -1549,12 +1549,15 @@ void GameLogic()
 		gGameLogicStep = GameLogicStep::ProcessPlayers;
 		ProcessPlayers();
 	}
+	const bool advanceActors = FirstPersonQaSandboxAllowActorTick();
 	if (leveltype != DTYPE_TOWN) {
 		gGameLogicStep = GameLogicStep::ProcessMonsters;
+		if (advanceActors) {
 #ifdef _DEBUG
-		if (!DebugInvisible)
+			if (!DebugInvisible)
 #endif
-			ProcessMonsters();
+				ProcessMonsters();
+		}
 		gGameLogicStep = GameLogicStep::ProcessObjects;
 		ProcessObjects();
 		gGameLogicStep = GameLogicStep::ProcessMissiles;
@@ -1565,7 +1568,8 @@ void GameLogic()
 		ProcessVisionList();
 	} else {
 		gGameLogicStep = GameLogicStep::ProcessTowners;
-		ProcessTowners();
+		if (advanceActors)
+			ProcessTowners();
 		gGameLogicStep = GameLogicStep::ProcessItemsTown;
 		ProcessItems();
 		gGameLogicStep = GameLogicStep::ProcessMissilesTown;
