@@ -33,6 +33,42 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Generic calibrated-input catalog and per-input recipe identity.
+        const auto seed=WorkshopTestSeed();
+        assert(seed.Valid()&&seed.id.size()==64);
+        std::string input="AWINPUT1\n";
+        for(auto b:seed.masks)input+=char('0'+b);
+        const auto parsed=DecodeWorkshopInput(input);
+        assert(parsed&&parsed->id==seed.id&&parsed->masks==seed.masks);
+        assert(!DecodeWorkshopInput(input+"1"));
+        assert(!DecodeWorkshopInput("AWINPUT1\n"+std::string(WorkshopMaskBytes,'0')));
+        assert(!DecodeWorkshopInput(input.substr(0,input.size()-1)));
+        auto different=seed;
+        different.masks[0]^=1; // changed input with stale identity is rejected
+        assert(!different.Valid()&&!ReplayWorkshop({},64,different));
+        different.id=picosha2::hash256_hex_string(different.masks);
+        assert(different.Valid());
+        WorkshopHistory history(64,seed);
+        const auto before=history.Volume().Cells();
+        const auto pick=WorkshopPick(history.Volume(),{-.5,.5,.5},{1,0,0});
+        assert(pick&&history.Edit({WorkshopOp::Carve,*pick,WorkshopRadius[2],100}));
+        const auto edited=history.Volume().Cells();
+        assert(edited!=before);
+        const auto encoded=EncodeWorkshopRecipe(history.Recipe(),history.Seed());
+        assert(encoded&&encoded->find("AW2 "+seed.id)==0);
+        const auto decoded=DecodeWorkshopRecipe(*encoded,seed);
+        assert(decoded&&!DecodeWorkshopRecipe(*encoded,different)&&!DecodeWorkshopRecipe(*encoded));
+        assert(history.Undo()&&history.Volume().Cells()==before);
+        assert(history.Redo()&&history.Volume().Cells()==edited);
+        for(int n:{32,64,128}){
+            const auto one=ReplayWorkshop(*decoded,n,seed),two=ReplayWorkshop(*decoded,n,seed);
+            assert(one&&two&&one->Cells()==two->Cells());
+            const auto mesh=WorkshopMesh(*one);
+            assert(mesh&&mesh->cells>0&&!mesh->faces.empty());
+            if(n==64)assert(one->Cells()==edited);
+        }
+        assert(history.Load(*decoded)&&history.Volume().Cells()==edited);
+    }
     { // Actor Workshop: original fixture, shared recipe at independent resolutions.
         WorkshopHistory history;
         const auto initial=history.Volume().Cells();
