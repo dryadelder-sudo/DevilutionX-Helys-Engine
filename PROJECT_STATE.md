@@ -6,10 +6,16 @@ Last reviewed: 2026-12-20.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
-- Current candidate: **0.4 / public Build #4 / Android versionCode 4**.
+- Current verified CI build: **0.4 / public Build #4 / Android versionCode 4**.
   Candidate source pinned to commit `a7a7c9bf5879b0ff66e8ae6d6b9826629dd64172`.
   Maintainer CI commit `b93ec36f9b09dda835a6c7163d6ec3b94679ef12`;
-  run `50604148230` queued/in progress. Artifact identities remain pending.
+  run `50604148230` succeeded (build and independent LGPL relink).
+  Signed artifact `17357242953`; redistribution artifact `17357506888`;
+  relink evidence `17358121538`. Downloaded archive digests and all three
+  release SHA-256 sums matched. Verified standalone APK SHA-256:
+  `2934323973eea30ca178b6d2e54c2df478f8900e5bd9d2cdbf266ee0bb15f1c7`.
+  APK made available to the maintainer; source, docs, APK and redistribution
+  and relink archives backed up privately. Handset testing remains pending.
 - Android application ID: `org.helys.engine`. The permanent 0.1 public
   signing certificate and key identity are unchanged. See [AGENTS.md](AGENTS.md).
 - Previous verified source: 0.3 / Build #3 / versionCode 3, commit
@@ -70,11 +76,12 @@ Last reviewed: 2026-12-20.
 - Host C++ tests 3/3 passed in the verified previous prepared snapshot with
   the 0.4 overlay changes. Local JDK compiler unavailable; existing Java
   export contract test runs in pinned CI.
-- Next: pass pinned Android CI, package/sign/relink gates, deliver to tester.
+- Pinned Android CI, package/sign/relink gates passed; downloaded APK
+  checksum and archive integrity matched the release manifest. Next: handset QA.
   Verify both camera directions, oblique movement, doorway clearance,
   native 2D/FPS/ISO switching and CPU fallback, editor information text
   in both landscape orientations, transforms, persistence and update install.
-  No 0.4 Android or handset success is claimed before measured evidence.
+  No 0.4 handset runtime success is claimed before measured evidence.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:
