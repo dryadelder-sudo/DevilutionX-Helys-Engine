@@ -5,7 +5,10 @@ Last reviewed: 2026-12-20.
 ## Active release line
 
 - **0.6 / Build #6 / Android versionCode 6 — source candidate**. Host C++ tests
-  3/3 pass. Public source/CI pin and signed package verification pending.
+  3/3 pass. Public source pinned to `9c5a8e6280c056b6727542da09f4afaed69eb790`; private CI commit
+  `5e76219f332d07512b91c8feead83c93ecceed7e`; run `50625083474` queued/in progress.
+  Prepared tree digest `fce3b438f513ff0f498d328486de87c849b3b966c13afc546a17cee8dfad000c` (1599 files).
+  Signed package and independent relink verification pending.
   0.5 remains the last verified signed build.
 
 - **0.5 / Build #5 / Android versionCode 5 — verified signed CI build**:
