@@ -569,7 +569,7 @@ inline bool ResidentMeshes::WorldProbeDegenerateForMesh(const std::array<MeshVer
 }
 
 // Camera-facing world-space quads use the native image's top-down UVs.
-inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard &b,WorldProbeGeometry &result,bool textured, Vec2 forward, Vec2 right, PackedImageCache *images)
+inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard &b,WorldProbeGeometry &result,bool textured, Vec2 forward, Vec2 right, PackedImageCache *images, bool modelSpaceRelief=false)
 {
     const auto &view=scene.view;
     if(!std::isfinite(b.position.x)||!std::isfinite(b.position.y)||
@@ -602,7 +602,16 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
                     p.kind=7;p.flags=16;p.light=b.light;
                 }
             }
-            if(!WorldProbeOutside(clip))result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());
+            if(WorldProbeOutside(clip))return;
+            if(modelSpaceRelief&&textured) {
+                for(size_t i=0;i<clip.size();++i) {
+                    const auto &v=triangle[i];
+                    auto &p=clip[i];
+                    p.x=float(v.position.x);p.y=float(v.position.y);p.z=float(v.height);p.w=1;
+                    p.flags|=ModelSpaceTerrain;
+                }
+            }
+            result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());
         });
         ++result.sprites;
         return;
@@ -757,7 +766,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 throw std::runtime_error("Invalid resident billboard");
             if (billboard.actorRelief) {
                 // Relief vertices coexist with regular persistent GPU slots.
-                EmitWorldProbeBillboard(scene,billboard,result,textured,forward,right,images);
+                EmitWorldProbeBillboard(scene,billboard,result,textured,forward,right,images,true);
                 continue;
             }
             if (billboard.translation != NoMaterial) {
