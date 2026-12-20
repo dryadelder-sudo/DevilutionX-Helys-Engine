@@ -157,6 +157,12 @@
 
 ## 0.9 — 3D actor / sprite presentation (first priority)
 
+### First source checkpoint
+
+- [x] A/B/C prototype and portable tests: generic bounded relief, selector, direction wrap helper, shared GPU and software FPS rendering, development toggle. See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md).
+- [ ] A/B/C complete: actual directional correspondence warp/blending, Android compilation and physical visual QA.
+- [ ] D/E: replacement pack implementation, full validation and release gates.
+
 ### Resumable implementation plan (0.9 A–E)
 
 - A: portable presentation contract: actor identity/state stays native, renderer selects validated custom animated mesh > generated volumetric sprite > legacy billboard. Use generic test fixtures; no game-specific asset creation or distribution.

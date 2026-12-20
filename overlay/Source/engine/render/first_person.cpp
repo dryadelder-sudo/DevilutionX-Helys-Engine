@@ -531,6 +531,8 @@ struct SpritePixels {
 	int height;
 	std::vector<uint8_t> pixels;
 	int bottomPadding = 0;
+    mutable bool reliefAnalyzed = false;
+    mutable std::shared_ptr<const ActorReliefGrid> actorRelief {};
 };
 struct StaticProp {
     Vec2 position;
@@ -592,6 +594,9 @@ bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
 Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
+// Experimental, opt-in; regular sprites and native simulation remain unchanged.
+bool ActorReliefEnabled=false;
+unsigned ActorReliefsThisFrame=0;
 #ifdef __ANDROID__
 bool CompactMenuOpen=false,CompactHud=false;
 #endif
@@ -3026,18 +3031,34 @@ void FinishSceneCapture()
     if(CapturingScene)LastScene=std::move(CapturingScene);
 }
 
+std::shared_ptr<const ActorReliefGrid> ResolveActorRelief(const Billboard &billboard,const SpritePixels &pixels)
+{
+    if(!ActorReliefEnabled || ActorReliefsThisFrame>=128
+        || (billboard.entity.kind!=SceneEntityKind::Towner && billboard.entity.kind!=SceneEntityKind::Monster))
+        return {};
+    if(!pixels.reliefAnalyzed) {
+        pixels.actorRelief=BuildActorRelief(pixels.pixels.data(),pixels.width,pixels.height,pixels.pixels.size());
+        pixels.reliefAnalyzed=true;
+    }
+    if(ChooseActorPresentation(false,ActorReliefEnabled,bool(pixels.actorRelief))!=ActorPresentation::Relief)
+        return {};
+    ++ActorReliefsThisFrame;
+    return pixels.actorRelief;
+}
+
 void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<float> &depths, double horizon, double focal)
 {
     if(IsoCapture) {
         if(!IsoCaptureNear(billboard.position,3))return;
         const auto &pixels=DecodeSprite(billboard.sprite);
         const double worldScale=billboard.scale/96.;
+        const auto relief=ResolveActorRelief(billboard,pixels);
         RecordScene("iso sprite",[&](SceneFrame &scene) {
             scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
                 billboard.floorContact?pixels.bottomPadding*worldScale:0.,
                 scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
                 billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-                billboard.light,0,0,pixels.width,pixels.height,billboard.entity});
+                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief});
         });
         return;
     }
@@ -3056,15 +3077,30 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 	const int top = bottom - height;
 	if (left >= out.w() || left + width <= 0 || top >= out.h() || bottom < 0)
 		return;
+    const auto relief=ResolveActorRelief(billboard,pixels);
     RecordScene("sprite", [&](SceneFrame &scene){
         const double worldScale=billboard.scale/96.0;
         scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
             billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
             scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
             billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-            billboard.light,left,top,width,height,billboard.entity});
+            billboard.light,left,top,width,height,billboard.entity,0,relief});
     });
     if(CollectOnly)return;
+    if(relief) {
+        const double worldScale=billboard.scale/96.;
+        const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,out.h()};
+        EmitActorReliefTriangles(*relief,billboard.position,
+            billboard.elevation-(billboard.floorContact?pixels.bottomPadding*worldScale:0.),
+            pixels.width*worldScale,pixels.height*worldScale,Forward(Yaw),Right(Yaw),
+            [&](const std::array<MeshVertex,3> &vertices) {
+                const WorldTriangle triangle{vertices,{pixels.pixels.data(),pixels.width,pixels.height,billboard.light}};
+                RasterizeWorldTriangle(out,depths,view,triangle,[&](uint8_t color,int light) {
+                    return Shade(billboard.translation?billboard.translation[color]:color,light);
+                });
+            });
+        return;
+    }
 	for (int x = std::max(0, left); x < std::min(out.w(), left + width); ++x) {
 		const int sx = std::clamp((x - left) * pixels.width / width, 0, pixels.width - 1);
 		for (int y = std::max(0, top); y < std::min(out.h(), bottom); ++y) {
@@ -5682,7 +5718,7 @@ Rectangle CompactDevRect(int width,int slot)
     const int w=std::min(480,width-16)/4;
     return {{8+(slot%4)*w,72+(slot/4)*30},{w,30}};
 }
-constexpr int CompactDevSlots=12;
+constexpr int CompactDevSlots=13;
 void CompactSwitchView(bool legacy)
 {
     if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
@@ -5745,6 +5781,7 @@ void CompactDevButton(int slot)
             GetOptions().Graphics.diagnosticsOverlay.SetValue(DiagnosticsOverlay::Minimal);
         break;
     case 11:CompactDevOpen=false;break;
+    case 12:ActorReliefEnabled=!ActorReliefEnabled;RedrawEverything();break;
     default:break;
     }
 }
@@ -5843,10 +5880,10 @@ void DrawCompactMenu(const Surface &out)
             "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK"};
+            "QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorReliefEnabled?"RELIEF ON":"RELIEF OFF"};
         for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
         if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
-            DrawString(out,ArchitectureEditorStatus,Rectangle{{8,164},{std::min(480,out.w()-16),18}},
+            DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
                 {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     } else if(QaSandboxMenuOpen)DrawSandboxMenu(out);
     else DrawArchitectureEditor(out);
@@ -7491,6 +7528,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 
 	static std::vector<Billboard> sprites;
 	sprites.clear();
+    ActorReliefsThisFrame=0;
 	if (leveltype == DTYPE_TOWN) {
 		for (const Towner &towner : Towners) {
 			if (towner.anim)
