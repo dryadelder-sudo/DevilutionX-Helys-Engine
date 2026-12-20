@@ -48,7 +48,7 @@
 - [ ] Remaining acceptance: both landscape orientations, other walls/doors,
   editor persistence, CPU fallback, in-place update with saves retained.
 
-## 0.5 — Build #5 candidate (implemented, acceptance pending)
+## 0.5 — Build #5 (verified Android CI, device acceptance pending)
 
 - [x] One shared horizontal facing direction between FPS, ISO 3D and ISO 2D.
   FPS yaw is continuous (360 degrees); both isometric modes use the native
@@ -82,10 +82,11 @@
   out of release APKs/public repo unless explicitly authorized and licensed.
 - [x] Portable C++ host tests: yaw quantization, GLB bounds and malformed input,
   narrow door, rear wall and existing geometry/material contracts.
-- [ ] Android CI/sign/relink and real device: heading transitions, real doorway
-  traversal, import/refresh/reload/deletion, malformed assets, and unchanged
-  built-in catalog. Maintain permanent Android signing and build/relink
-  gates; Windows runtime testing depends on the desktop build being available.
+- [x] Android CI, original signing certificate, package verification and independent LGPL relink.
+- [ ] Physical Android device: heading transitions, real doorway traversal,
+  import/refresh/reload/deletion, malformed assets, and unchanged built-in
+  catalog; in-place update with saves retained.
+- [ ] Windows build and runtime tests (source implementation only so far).
 
 ## Later
 
