@@ -611,6 +611,10 @@ WorkshopOp ActorWorkshopTool=WorkshopOp::Carve;
 unsigned ActorWorkshopSize=1,ActorWorkshopStrength=2;
 std::string ActorWorkshopStatus;
 bool ActorWorkshopDirty=false;
+bool ActorWorkshopCatalogOpen=false;
+size_t ActorWorkshopSelected=0;
+struct WorkshopCatalogEntry {std::string name;WorkshopSeed seed;};
+std::vector<WorkshopCatalogEntry> ActorWorkshopCatalog;
 #endif
 Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -4124,7 +4128,7 @@ void FirstPersonResetLevel()
 	TerrainProps.clear();
     ActorWorkshopMode=false;ActorWorkshopHull={};
 #ifdef __ANDROID__
-    ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;
+    ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();ActorWorkshopSelected=0;
 #endif
     ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -5852,12 +5856,12 @@ void CompactSwitchView(bool legacy)
 }
 // The editor operates on its own unit cube. Its local recipe is the only
 // editable persistent source; the OBJ is an optional derived preview.
-std::string ActorWorkshopPath(std::string_view suffix)
+std::string ActorWorkshopPath(const WorkshopSeed &seed,std::string_view suffix)
 {
     std::string root=paths::ConfigPath();
     if(root.empty())return {};
     if(root.back()!='/'&&root.back()!='\\')root+='/';
-    return root+"actor-workshop-calibration-v1"+std::string(suffix);
+    return root+(seed.masks.empty()?"actor-workshop-calibration-v1":"actor-workshop-"+seed.id)+std::string(suffix);
 }
 void WorkshopStatus(std::string message)
 {
@@ -5892,13 +5896,13 @@ void WorkshopApply()
 void WorkshopSave()
 {
     if(!ActorWorkshopHistory)return;
-    const auto recipe=EncodeWorkshopRecipe(ActorWorkshopHistory->Recipe());
-    const auto path=ActorWorkshopPath(".recipe");
+    const auto recipe=EncodeWorkshopRecipe(ActorWorkshopHistory->Recipe(),ActorWorkshopHistory->Seed());
+    const auto path=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".recipe");
     if(path.empty()||!recipe||!WriteDiagnosticReportAtomically(path,[&](std::ostream &out){out<<*recipe;})){
         WorkshopStatus("SAVE ERROR");return;
     }
     ActorWorkshopDirty=false;
-    const auto obj=ActorWorkshopPath(".obj");
+    const auto obj=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".obj");
     // Save derived mesh locally, not in the distributed recipe or native save.
     const bool saved=WriteDiagnosticReportAtomically(obj,[&](std::ostream &out){
         out.imbue(std::locale::classic());
@@ -5914,7 +5918,7 @@ void WorkshopSave()
 }
 void WorkshopLoad()
 {
-    const auto path=ActorWorkshopPath(".recipe");
+    const auto path=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".recipe");
     if(path.empty()){WorkshopStatus("LOAD ERROR");return;}
     std::ifstream in(path,std::ios::binary);
     if(!in){WorkshopStatus("NO RECIPE");return;}
@@ -5922,14 +5926,85 @@ void WorkshopLoad()
     in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));
     bytes.resize(static_cast<size_t>(in.gcount()));
     if(in.bad()||bytes.size()>WorkshopMaxRecipeBytes){WorkshopStatus("INVALID RECIPE");return;}
-    const auto recipe=DecodeWorkshopRecipe(bytes);
-    WorkshopHistory candidate;
+    const auto recipe=DecodeWorkshopRecipe(bytes,ActorWorkshopHistory->Seed());
+    WorkshopHistory candidate(64,ActorWorkshopHistory->Seed());
     if(!recipe||!candidate.Load(*recipe)){WorkshopStatus("INVALID RECIPE");return;}
     WorkshopCommit(std::move(candidate),"REPLAY OK",false);
+}
+void WorkshopRefreshCatalog()
+{
+    std::string selected;
+    if(ActorWorkshopSelected<ActorWorkshopCatalog.size())selected=ActorWorkshopCatalog[ActorWorkshopSelected].seed.id;
+    ActorWorkshopCatalog={{"Calibration",WorkshopSeed{}},{"Original Capsule",WorkshopTestSeed()}};
+    const auto folder=CustomModelSourceDirectory();
+    std::error_code ec;
+    std::vector<fs::path> paths;
+    size_t visited=0;
+    if(!folder.empty())for(fs::directory_iterator it(folder,ec),end;!ec&&it!=end&&visited++<256;it.increment(ec))
+        if(it->path().extension()==".awactor"&&it->is_regular_file(ec)&&!it->is_symlink(ec))paths.push_back(it->path());
+    std::sort(paths.begin(),paths.end());
+    unsigned rejected=0;
+    for(const auto &path:paths){
+        if(ActorWorkshopCatalog.size()>=34)break;
+        std::ifstream in(path,std::ios::binary);
+        if(!in){++rejected;continue;}
+        std::string bytes(WorkshopInputMaxBytes+1,'\0');
+        in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));bytes.resize(size_t(in.gcount()));
+        auto seed=in.bad()?std::optional<WorkshopSeed>{}:DecodeWorkshopInput(bytes);
+        if(!seed){++rejected;continue;}
+        if(std::any_of(ActorWorkshopCatalog.begin(),ActorWorkshopCatalog.end(),[&](const auto &entry){return entry.seed.id==seed->id;}))continue;
+        ActorWorkshopCatalog.push_back({ModelDisplayName(path).substr(0,24),std::move(*seed)});
+    }
+    ActorWorkshopSelected=0;
+    for(size_t i=0;i<ActorWorkshopCatalog.size();++i)if(ActorWorkshopCatalog[i].seed.id==selected)ActorWorkshopSelected=i;
+    WorkshopStatus("CATALOG "+std::to_string(ActorWorkshopCatalog.size())+" BAD "+std::to_string(rejected));
+}
+void WorkshopGenerate(bool fresh)
+{
+    if(ActorWorkshopSelected>=ActorWorkshopCatalog.size())return;
+    if(ActorWorkshopDirty&&ActorWorkshopStatus!=(fresh?"NEW AGAIN":"GENERATE AGAIN")){
+        WorkshopStatus(fresh?"NEW AGAIN":"GENERATE AGAIN");return;
+    }
+    const auto &seed=ActorWorkshopCatalog[ActorWorkshopSelected].seed;
+    WorkshopHistory candidate(64,seed);
+    if(std::none_of(candidate.Volume().Cells().begin(),candidate.Volume().Cells().end(),[](uint8_t v){return v>=128;})){WorkshopStatus("EMPTY INPUT");return;}
+    if(!fresh){
+        const auto path=ActorWorkshopPath(seed,".recipe");
+        if(path.empty()){WorkshopStatus("CONFIG ERROR");return;}
+        std::ifstream in(path,std::ios::binary);
+        if(in){
+            std::string bytes(WorkshopMaxRecipeBytes+1,'\0');
+            in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));bytes.resize(size_t(in.gcount()));
+            const auto recipe=in.bad()?std::optional<WorkshopRecipe>{}:DecodeWorkshopRecipe(bytes,seed);
+            if(!recipe||!candidate.Load(*recipe)){WorkshopStatus("INVALID RECIPE");return;}
+        }else if(FileExists(path)){WorkshopStatus("LOAD ERROR");return;}
+    }
+    if(!WorkshopCommit(std::move(candidate),fresh?"NEW BASE":"GENERATE OK",fresh))return;
+    ActorWorkshopCatalogOpen=false;
+}
+void WorkshopCatalogButton(int slot)
+{
+    if(ActorWorkshopCatalog.empty())WorkshopRefreshCatalog();
+    switch(slot){
+    case 0:ActorWorkshopSelected=(ActorWorkshopSelected+ActorWorkshopCatalog.size()-1)%ActorWorkshopCatalog.size();WorkshopStatus("SELECTED");break;
+    case 1:ActorWorkshopSelected=(ActorWorkshopSelected+1)%ActorWorkshopCatalog.size();WorkshopStatus("SELECTED");break;
+    case 2:GeometryLabActivity("actorWorkshopImportInputs","()V",[](JNIEnv *env,jobject activity,jmethodID method){env->CallVoidMethod(activity,method);});break;
+    case 3:WorkshopRefreshCatalog();break;
+    case 4:WorkshopGenerate(false);break;
+    case 5:WorkshopGenerate(true);break;
+    case 6:
+        if(ActorWorkshopHistory&&ActorWorkshopCatalog[ActorWorkshopSelected].seed.id==ActorWorkshopHistory->Seed().id)WorkshopSave();
+        else WorkshopStatus("GENERATE FIRST");
+        break;
+    case 7:ActorWorkshopCatalogOpen=false;break;
+    default:break;
+    }
+    RedrawEverything();
 }
 void WorkshopButton(int slot)
 {
     if(!ActorWorkshopHistory)return;
+    if(ActorWorkshopCatalogOpen){WorkshopCatalogButton(slot);return;}
     switch(slot){
     case 0:
         ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
@@ -5961,11 +6036,13 @@ void WorkshopButton(int slot)
     case 11:CompactDevOpen=false;break;
     case 12:
         if(ActorWorkshopDirty&&ActorWorkshopStatus!="RESET AGAIN")WorkshopStatus("RESET AGAIN");
-        else WorkshopCommit(WorkshopHistory{},"RESET OK",true);
+        else WorkshopCommit(WorkshopHistory(64,ActorWorkshopHistory->Seed()),"RESET OK",true);
         break;
+    case 13:
+        ActorWorkshopCatalogOpen=true;WorkshopRefreshCatalog();break;
     case 14:
         if(ActorWorkshopDirty&&ActorWorkshopStatus!="EXIT AGAIN"){WorkshopStatus("EXIT AGAIN");break;}
-        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopHistory.reset();
+        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopHistory.reset();ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();
         ArchitectureBlankCameraReady=false;Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
         CompactDevOpen=false;QaSandboxMenuOpen=false;ActorWorkshopDirty=false;
         LastScene.reset();InvalidateVulkanDirectScene();WorkshopStatus("EXIT");break;
@@ -6041,7 +6118,7 @@ void CompactDevButton(int slot)
     case 14:
         if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||
             GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen)break;
-        ActorWorkshopHistory.emplace();
+        ActorWorkshopHistory.emplace();ActorWorkshopCatalogOpen=false;ActorWorkshopSelected=0;ActorWorkshopCatalog.clear();
         if(!WorkshopCommit(*ActorWorkshopHistory,"ENTER 64",false)){ActorWorkshopHistory.reset();break;}
         ActorWorkshopMode=true;ActorWorkshopGrid=false;
         ActorWorkshopTool=WorkshopOp::Carve;ActorWorkshopSize=1;ActorWorkshopStrength=2;
@@ -6091,7 +6168,7 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
     }
     if(CompactDevOpen) {
         for(int i=0;i<CompactDevSlots;++i)if(CompactDevRect(width,i).contains(point)) {
-            if(ActorWorkshopMode&&i==13)continue;
+            if(ActorWorkshopMode&&ActorWorkshopCatalogOpen&&i>=8)continue;
             CompactDevButton(i);return hit();
         }
     }
@@ -6146,12 +6223,18 @@ void DrawCompactMenu(const Surface &out)
         draw(CompactTopRect(out.w(),3),LiveGpuRequested()?"GPU":"CPU");
         draw(CompactTopRect(out.w(),4),CompactDevOpen?"DEV CLOSE":"DEV");
     }
-    if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopHistory) {
+    if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopCatalogOpen&&!ActorWorkshopCatalog.empty()) {
+        const std::array<std::string,8> buttons{"PREV","NEXT","IMPORT","REFRESH","GENERATE","NEW","SAVE RECIPE","BACK"};
+        for(int i=0;i<8;++i)draw(CompactDevRect(out.w(),i),buttons[i]);
+        draw(Rectangle{{8,135},{std::min(480,out.w()-16),24}},
+            std::to_string(ActorWorkshopSelected+1)+"/"+std::to_string(ActorWorkshopCatalog.size())+" "+ActorWorkshopCatalog[ActorWorkshopSelected].name);
+        draw(Rectangle{{8,162},{std::min(480,out.w()-16),24}},ActorWorkshopStatus);
+    } else if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopHistory) {
         const std::array<std::string,CompactDevSlots> tools{
             "FOCUS",std::array<const char *,3>{"CARVE","ADD","SMOOTH"}[unsigned(ActorWorkshopTool)],
             std::array<const char *,3>{"FINE","MEDIUM","LARGE"}[ActorWorkshopSize],
             std::to_string(WorkshopStrength[ActorWorkshopStrength])+"%",
-            "REPORT","SHOT","APPLY","UNDO","REDO","SAVE","LOAD","BACK","RESET","","EXIT ACTOR",
+            "REPORT","SHOT","APPLY","UNDO","REDO","SAVE RECIPE","LOAD","BACK","RESET","CATALOG","EXIT ACTOR",
             ActorWorkshopGrid?"GRID ON":"GRID OFF"};
         for(int i=0;i<CompactDevSlots;++i)if(!tools[i].empty())draw(CompactDevRect(out.w(),i),tools[i]);
         draw(Rectangle{{8,194},{std::min(480,out.w()-16),22}},ActorWorkshopStatus+" "+std::to_string(ActorWorkshopHistory->Count())+
