@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.7 (Build #7 candidate)
+# DevX - Helys Engine 0.8 (Build #8 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.7`,
-and versionCode is `7`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.8`,
+and versionCode is `8`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Every public release **must reuse the exact same permanent signing key from
 0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
@@ -211,3 +211,7 @@ do not include these later notice changes.
 0.7 portable host tests passed under the CI C++ warning flags. Android package,
 Java contract, notice archive verification, independent LGPL relink and physical
 Android acceptance are separate gates; 0.6 remains the previous verified build.
+
+0.8 host C++ contracts (including height easing) and Java export identity (local
+JDK 21) passed. Signed Android CI uses the pinned JDK 17 workflow and permanent
+signing key; independent relink remains required before public promotion.

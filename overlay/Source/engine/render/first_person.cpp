@@ -417,7 +417,18 @@ double Yaw = Pi / 4;
 double Pitch = 0;
 Vec2 Camera { 0, 0 };
 double CameraFeetHeight = 0.;
+ArchitectureHeightPresentation PlayerHeightPresentation;
+bool PlayerHeightReady=false,PlayerHeightAnimating=false;
+uint32_t PlayerHeightTick=0;
+Vec2 PlayerHeightPosition{};
 double ArchitectureFootHeight(Vec2 p);
+void ResetPresentedFootHeight()
+{
+    PlayerHeightPresentation.Reset();
+    PlayerHeightReady=false;PlayerHeightAnimating=false;
+    CameraFeetHeight=0.;
+}
+void UpdatePresentedFootHeight(Vec2 p);
 double ViewEyeHeight() { return EyeHeight+(IsoCapture?0.:CameraFeetHeight); }
 bool FreeValid = false;
 Vec2 FreePosition { 0, 0 };
@@ -1033,7 +1044,6 @@ void UpdateCamera()
         }
         Camera=ArchitectureBlankCamera;
     }
-	CameraFeetHeight=ArchitectureFootHeight(Camera);
 	if (!CameraReady) {
 		const Displacement dir(MyPlayer->_pdir);
 		Yaw = std::atan2(static_cast<double>(dir.deltaY), static_cast<double>(dir.deltaX));
@@ -1904,6 +1914,28 @@ const std::array<uint8_t,4096> &SurfaceMaterial(SurfaceType kind)
 double ArchitectureFootHeight(Vec2 p)
 {
     return FirstPersonArchitectureMovementActive()?ArchitectureNavigation.FootHeight(p):0.;
+}
+
+void UpdatePresentedFootHeight(Vec2 p)
+{
+    if(!FirstPersonArchitectureMovementActive()||MyPlayer==nullptr) {
+        ResetPresentedFootHeight();
+        return;
+    }
+    const auto now=uint32_t(SDL_GetTicks());
+    const uint32_t elapsed=now-PlayerHeightTick;
+    const auto delta=p-PlayerHeightPosition;
+    const double target=ArchitectureFootHeight(p);
+    // Initial draw, resumed view or teleport: snap rather than replaying
+    // obsolete interpolation. Keep state across FPS/ISO camera switches.
+    if(!PlayerHeightReady||elapsed>250||std::hypot(delta.x,delta.y)>2.) {
+        PlayerHeightPresentation.Reset(target);
+        CameraFeetHeight=target;
+    } else {
+        CameraFeetHeight=PlayerHeightPresentation.Advance(target,double(elapsed));
+    }
+    PlayerHeightTick=now;PlayerHeightPosition=p;PlayerHeightReady=true;
+    PlayerHeightAnimating=std::abs(CameraFeetHeight-target)>1e-8;
 }
 
 bool AuthoredFreeFits(Vec2 p)
@@ -3923,6 +3955,7 @@ void FirstPersonReleaseMouse()
 void FirstPersonResetLevel()
 {
     FreeValid = false;
+    ResetPresentedFootHeight();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     VkWorldPending=false;VkWorldPreview={};VkWorldLabel="VK WORLD";
     PassiveLevelChangeStart = LiveGpuRequested() ? LiveProfileClock::now() : LiveProfileClock::time_point {};
@@ -4029,6 +4062,7 @@ void FirstPersonResetDeviceInput()
 
 void FirstPersonUpdateInput()
 {
+    if(PlayerHeightAnimating&&FirstPersonArchitectureMovementActive())RedrawViewport();
     if(!Enabled)ApplyPendingIsoFacing();
 	if (MyPlayer == nullptr || !FirstPersonEnabled() || Modal() || CursorReleased) {
 		FirstPersonReleaseMouse();
@@ -6743,6 +6777,7 @@ void SwitchViewControl(bool legacy)
     if(next.fps==Enabled&&next.iso==IsoWorldRequested){RedrawEverything();return;}
     SyncFacingTransition(Enabled,next.fps);
     Enabled=next.fps;IsoWorldRequested=next.iso;
+    if(!Enabled&&!IsoWorldRequested)ResetPresentedFootHeight();
     ReleaseDirectInput();
     LastScene.reset();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,Enabled?"VIEW FPS3D":IsoWorldRequested?"VIEW ISO3D":"VIEW LEGACY2D");
@@ -6757,6 +6792,7 @@ void FirstPersonToggleView()
 #else
     SyncFacingTransition(Enabled,!Enabled);
     Enabled=!Enabled;
+    if(!Enabled)ResetPresentedFootHeight();
     CursorReleased=false;FirstPersonReleaseMouse();RedrawEverything();
 #endif
 }
@@ -7509,7 +7545,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
             if(IsoCapture) {
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
                 sprites.push_back({position,player.currentSprite(),nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),
-                    1.8,ArchitectureFootHeight(position),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
+                    1.8,(&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position)),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
             } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
         }
@@ -7795,6 +7831,10 @@ bool DrawFirstPersonIsoWorld(const Surface &output)
     if(!FirstPersonIsoWorldEnabled())return false;
     const auto out=output.subregionY(0,std::min(output.h(),static_cast<int>(GetViewportHeight())));
     FindTerrainDefaults();
+    if(ArchitectureDeletionScope()&&!TerrainPropsReady)BuildTerrainProps();
+    if(MyPlayer!=nullptr)
+        UpdatePresentedFootHeight(ActorLocation(MyPlayer->position.tile,MyPlayer->AnimInfo,MyPlayer->_pdir,MyPlayer->isWalking()));
+    else ResetPresentedFootHeight();
     const auto v=CurrentIsoAnchor(out.w(),out.h());
     // Reuse FPS scene capture and resident geometry. Do not change aim, input,
     // simulation or the persistent FPS camera position.
@@ -7853,6 +7893,8 @@ void DrawFirstPerson(const Surface &output)
 			Yaw = DiagnosticEntryYaw;
 		}
 	}
+    if(ArchitectureDeletionScope()&&!TerrainPropsReady)BuildTerrainProps();
+    UpdatePresentedFootHeight(Camera);
 	const Surface out = output.subregionY(0, std::min(output.h(), static_cast<int>(GetViewportHeight())));
 	const int width = out.w();
 	const int viewHeight = WorldHeight();

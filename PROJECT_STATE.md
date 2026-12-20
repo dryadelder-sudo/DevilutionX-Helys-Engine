@@ -315,3 +315,21 @@ artifacts; include them in the next versioned build and verify with
 - Candidate adds a bounded 0.30-tile flat authored support height, runtime body clearance at the raised datum, shared ISO/FPS queries and raised camera/ISO player display. Generic prop blocking, native dynamic occupancy, legacy 2D and water rules retained. No changes to assets or save data. No claim of general ramps, stacked floors, continuous vertical physics or actual doorway success.
 - Recovered the exact 0.7 prepared source ZIP from its known redistribution artifact; verified SHA-256 `e9917221e4c5202ff596a6a597b222cacb2feda621da3079fcd1b0210d6ba43d` and matched all three changed baseline blobs. Applied the candidate byte-identical to source commit. All three full C++17 tests passed with `-O2 -Wall -Wextra -Werror`, Helys attribution checks passed, and Java ExportIdentityTest passed using the local JDK 21 compiler module (CI JDK 17 toolchain still pending). No native package, signing or physical acceptance performed; no CI triggered. Next prepare the exact 0.8 release pin, version bump and restricted manifest/workflow after reviewing integration.
 - Next: use the ROADMAP 0.8 acceptance checks, address remaining ISO NPC clearance based on diagnostics, then execute the documented signed release workflow. Do not monitor old/new CI unless asked.
+
+## 0.8 release candidate — smooth height presentation
+
+- Implemented shared local-player render height easing (130 ms cubic smoothstep;
+  elapsed-time based, no per-frame rate dependency) across FPS and ISO 3D.
+  The physical support and body collision remain exact and immediate; rendered
+  eye and local actor follow the easing. Reset on level change, legacy view,
+  stale frame gaps and teleports; preserve state on direct FPS/ISO switch.
+  Prepare scene props before evaluating the first ground sample and request
+  redraws while easing. No new save fields, assets, or altered NPC occupancy.
+- C++ warning-as-error contract tests 3/3 plus Java ExportIdentityTest (local
+  JDK 21) and source Helys notice verifier passed. New easing tests cover rise,
+  fall, frame partitioning, target reversal and reset. Actual native compilation,
+  Samsung/Xiaomi or other Android runtime and ISO NPC clearance remain pending.
+- VersionName 0.8, versionCode 8; prepared tree 1602 files, digest
+  `c4f069ae00c781d7e88c6112cd476d00a3f4644c499711335440a745d5266988`.
+  Signed Android CI will be pinned to the merged source, not a local candidate.
+  0.7 remains last signed internal test APK until new build succeeds.

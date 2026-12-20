@@ -31,6 +31,25 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Render easing is independent of the authoritative support query.
+        ArchitectureHeightPresentation smooth,fast,slow;
+        smooth.Reset(0.);
+        assert(smooth.Advance(.30,0.)==0.);
+        const auto middle=smooth.Advance(.30,65.);
+        assert(std::abs(middle-.15)<1e-9);
+        assert(std::abs(smooth.Advance(.30,65.)-.30)<1e-9);
+        assert(std::abs(smooth.Advance(0.,65.)-.15)<1e-9);
+        assert(std::abs(smooth.Advance(0.,65.))<1e-9);
+        fast.Reset();slow.Reset();
+        for(int i=0;i<13;++i)fast.Advance(.24,5.);
+        assert(std::abs(fast.Advance(.24,0.)-slow.Advance(.24,65.))<1e-9);
+        const auto partial=fast.Advance(.24,20.);
+        assert(std::abs(fast.Advance(0.,0.)-partial)<1e-9);
+        assert(fast.Advance(0.,20.)<partial);
+        assert(std::abs(fast.Advance(0.,130.))<1e-9);
+        smooth.Reset(.24);
+        assert(std::abs(smooth.Advance(.24,0.)-.24)<1e-9);
+    }
     { // An original, generic 5x3 water-crossing fixture.
         SurfaceGrid grid; grid.Reset(5,3);
         for(int y=0;y<3;++y)assert(grid.Set(2,y,SurfaceType::Water));

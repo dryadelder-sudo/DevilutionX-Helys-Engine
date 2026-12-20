@@ -83,6 +83,31 @@ inline bool FootprintOwnsTile(const SceneFootprint &f,int x,int y)
 // First vertical-navigation contract: only authored flat thresholds up to
 // 0.30 world tiles above base terrain; no stacked floors or arbitrary climbs.
 inline constexpr double ArchitectureMaxStepHeight = .30;
+// Render-only easing. The authoritative foot support and body collision
+// always use the exact geometry query, never this interpolated value.
+inline constexpr double ArchitectureStepEaseMs = 130.;
+class ArchitectureHeightPresentation {
+public:
+    void Reset(double height=0.) {
+        value_=start_=target_=std::clamp(height,0.,ArchitectureMaxStepHeight);
+        elapsed_=ArchitectureStepEaseMs;
+    }
+    double Advance(double height,double deltaMs) {
+        height=std::clamp(height,0.,ArchitectureMaxStepHeight);
+        if(std::abs(height-target_)>1e-8) {
+            start_=value_;
+            target_=height;
+            elapsed_=0.;
+        }
+        elapsed_=std::min(ArchitectureStepEaseMs,elapsed_+std::max(0.,deltaMs));
+        const double t=elapsed_/ArchitectureStepEaseMs;
+        const double u=t*t*(3.-2.*t);
+        value_=start_+(target_-start_)*u;
+        return value_;
+    }
+private:
+    double value_=0.,start_=0.,target_=0.,elapsed_=ArchitectureStepEaseMs;
+};
 enum class ArchitectureCollision : int8_t { Native = -1, Open = 0, Blocked = 1 };
 class ArchitectureCollisionGrid {
 public:
