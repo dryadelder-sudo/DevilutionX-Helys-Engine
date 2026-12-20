@@ -41,6 +41,8 @@ bool FirstPersonAutoQaSession();
 // Interactive isolated QA lab only; never true in multiplayer or normal saves.
 bool FirstPersonQaSandboxUnlimited();
 bool FirstPersonQaSandboxAllowTick();
+bool FirstPersonQaSandboxAllowActorTick();
+bool FirstPersonQaSandboxActorsFrozen();
 int FirstPersonMeleeTarget();
 bool FirstPersonHandleEvent(const SDL_Event &event);
 struct GameAction;
