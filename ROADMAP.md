@@ -15,8 +15,10 @@
 - [x] ISO 3D uses native tile-based navigation; FPS 3D retains continuous free movement.
 - [x] Portable catalog, projection, collision and rendering contract tests.
 - [x] Android ARM64 compilation, permanent signing identity, package checks and matching source.
-- [ ] Independent LGPL recipient-kit relink.
+- [x] Independent LGPL recipient-kit relink.
 - [ ] Device validation of camera alignment, movement, editing, reload and interactions.
+- [ ] Correct residual native static collision and overlapping generated prop ownership in authored/generated views.
+- [ ] Verify runtime catalog selection (device reports 13 models; packaged ARC1 has 14) and separate built-in catalog from external overrides.
 
 ## 0.3 and later
 

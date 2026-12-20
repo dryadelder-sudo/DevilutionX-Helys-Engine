@@ -42,27 +42,54 @@ Last reviewed: 2026-12-20.
 | Java export identity / CI source materialization | Passed in the pinned 0.2 CI run. |
 | Android ARM64 compilation, signing and package checks | Passed in CI. Downloaded APK SHA-256, ABI, catalog, notices and v2/v3 signing-block certificate digests verified against Build #1 certificate. |
 | Matching source and redistribution kit | Both produced; downloaded archive and file digests verified, dependency report pins the exact source SHA. |
-| Independent LGPL recipient-kit relink | In progress at last review; public distribution remains pending. |
+| Independent LGPL recipient-kit relink | Passed: independent recipient-kit rebuild/relink and both modified-library markers verified. |
 | Exact source overlay and signed/redistribution artifacts | Created and checksum verified in restricted maintainer storage. |
 | Android update without uninstall | Pending 0.2 handset validation. |
-| Device rendering, movement, editing, export, persistence | 0.2 pending device validation; no claim of complete visual or input parity. |
+| Device rendering, movement, editing, export, persistence | 0.2 device report received: 74,009 total frames, 20,621 ISO 3D Vulkan-direct frames and 42,825 FPS Vulkan-direct frames, 96.8 average FPS across the mixed session, zero Vulkan retry errors. Tester reports residual native collision and screenshots show generated rock proxies overlapping an architecture model. Runtime acceptance remains open. |
 
 Release run identifier: `50592116957` (maintainer CI).
 Signed artifact: `17352841699`; matching redistribution artifact:
-`17353075677`. Verified APK SHA-256:
+`17353075677`; relink evidence artifact: `17352194275`. Verified APK SHA-256:
 `2fd872d68164f09877193b2316f67c337156786c746eeef7aa458bca5f76bb2c`.
 0.2 signed APK is available to the maintainer for private device testing;
-public release is not authorized by these checks alone. Device installation
-and runtime acceptance are not yet confirmed.
+public release is not authorized by these checks alone. Device operation in
+0.2 is confirmed by diagnostics; in-place upgrade without uninstall and full
+runtime acceptance are not yet confirmed.
 
-## Next action
+## Current device findings and next action
 
-Finish the independent relink, inspect the actual CI result and archive its
-report. Keep the public distribution gate closed until it passes. Test installing
-the exact verified signed 0.2 APK over 0.1 without uninstall, then validate the
-well, ISO tile movement, FPS free movement, model collision, view/editor
-alignment, save/reload, export and GPU/CPU fallback. Report evidence here.
-Proceed with [ROADMAP.md](ROADMAP.md) after those gates.
+- The uploaded 0.2 report records `PROP GENERATORS rock=502`;
+  `PROP IDENTITY rock=501`; `clay_rocks_imported_peak=0`. These counts are
+  scene-level generated prop counts, not a location-specific diagnosis.
+  The screenshot shows rock-like proxies overlapping an architecture model.
+  The likely source is the native-input procedural rock pass, not Clay.
+- The current model collision grid opens only recorded architecture-owner
+  and deleted-origin cells, then rasterizes placed/transformed model surfaces.
+  Unclaimed cells still use native solidity; generic generated rocks have
+  no architecture owner, and manual placements do not release native source
+  cells automatically. Do not equate adding model occupancy with replacing
+  every original static collision. Preserve protected native interaction
+  and actor checks. The exact blocked tiles and exact two prop identities
+  are not recorded in the supplied report.
+- Device catalog load reports `models=13` with parse success, but the
+  downloaded signed APK contains ARC1 with 14 models including the well.
+  Runtime asset lookup tries override paths/archives ahead of bundled assets,
+  so stale external asset precedence is a plausible explanation; the report
+  does not record the actual winning path. Verify the selected bytes and
+  source on load. Do not delete user saves or authored placements.
+- Planned correction: unify scene ownership and static collision replacement
+  for generated/authoring modes, with explicit visible owner and shared
+  occupancy for FPS and ISO. Suppress conflicting procedural props inside
+  occupied architecture footprints rather than concealing a second owner.
+  Keep native reference/fallback and protected gameplay checks. Make the
+  packaged catalog version authoritative for the built-in catalog and give
+  custom imports an explicit separate route. Add per-source and collision
+  diagnostics and test in-place upgrades.
+- Next acceptance: verify the well in the live catalog, collision against
+  placed/moved/deleted models, removal of stale source collisions and props,
+  ISO tile movement versus FPS free movement, view/editor alignment,
+  save/reload, export, and GPU/CPU fallback. Continue only after a scoped
+  correction and device retest. See [ROADMAP.md](ROADMAP.md).
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:

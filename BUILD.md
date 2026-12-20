@@ -69,8 +69,8 @@ Independent LGPL recipient-kit rebuild/relink verification passed.
 
 Build #2 (0.2): Android ARM64 build, permanent signing identity and matched
 source/package verification passed for source commit
-`5fbe017644a1d7d0d9ae48fccfde49f42a0eadee`. Independent LGPL relink and
-handset validation are pending. See [PROJECT_STATE.md](PROJECT_STATE.md)
+`5fbe017644a1d7d0d9ae48fccfde49f42a0eadee`. Independent LGPL relink passed. Initial handset diagnostics received;
+collision/prop ownership, catalog consistency and full device acceptance remain open. See [PROJECT_STATE.md](PROJECT_STATE.md)
 for exact run/artifact identifiers and acceptance status.
 
 ## Development and export locations
