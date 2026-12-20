@@ -4,7 +4,7 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
-- **0.7 / Build #7 / Android versionCode 7 — source candidate**. Reference art
+- **0.7 / Build #7 / Android versionCode 7 — signed internal test APK; relink pending**. Reference art
   no longer has legacy static collision in prepared single-player 3D town.
   Generated procedural props and authored models retain mesh-derived blockers;
   legacy 2D and dungeons retain their original navigation. Actual actor/object
@@ -12,9 +12,20 @@ Last reviewed: 2026-12-20.
   guards remain authoritative. FPS and ISO share scene base-circle clearance;
   ISO still tests the centered destination and swept edge, FPS free motion.
   Three C++ tests passed with `-Wall -Wextra -Werror`; source attribution verifier
-  passed. Java/Android compilation, independent relink and device QA pending.
-  Candidate source pinned to `927b4a26ec5b191a8c062db1551b8f7eef095ae5`; restricted CI commit `3cd53e43b4f8405a957179eec2a8f941ceec60d3` pushed to `release/devx-helys-public`; run ID not yet listed at the single handoff lookup. Do not monitor until explicitly requested.
-  Prepared tree: 1602 files, `efc8189e27af5939bf57f31a5fbf91350016d372336abaff296e3f621cdb59d6`. Last verified APK: 0.6.
+  passed. Java/Android compilation, signed package and packaged Helys notices passed.
+  Independent relink and device QA pending.
+  Candidate source pinned to `927b4a26ec5b191a8c062db1551b8f7eef095ae5`; restricted CI commit `3cd53e43b4f8405a957179eec2a8f941ceec60d3` run `50630558957` (build job `156228145571` succeeded; relink job `156231927409` in progress on explicit check).
+  Signed artifact `17367603737`, redistribution artifact `17368640359`.
+  APK SHA-256: `8e60f6d6159ee9526e2d1779f0e73638fb35d96fc5a9771384c7b0a55a86bae9`.
+  Source ZIP SHA-256: `e9917221e4c5202ff596a6a597b222cacb2feda621da3079fcd1b0210d6ba43d`.
+  Redistribution kit SHA-256: `dc781fba32a73529002f88017b4d36f7bc23b4f1ab908ae8c96600a50f28879f`.
+  All downloaded archive digests, exact prepared source, package integrity,
+  public certificate and Helys attribution in APK/source/kit matched.
+  Standalone APK delivered privately to maintainer for internal testing.
+  Exact APK, source, kit, checksums and certificate backed up privately (sizes verified).
+  Maintainer explicitly allows private testing before relink completion; public
+  promotion requires successful independent relink. No monitoring until requested.
+  Prepared tree: 1602 files, `efc8189e27af5939bf57f31a5fbf91350016d372336abaff296e3f621cdb59d6`. Last fully verified release: 0.6; latest signed test APK: 0.7.
 
 - **0.6 / Build #6 / Android versionCode 6 — verified signed CI build**.
   Host C++ tests 3/3 pass. Public source pinned to `9c5a8e6280c056b6727542da09f4afaed69eb790`; private CI commit
@@ -295,5 +306,4 @@ Windows packaging includes the matching LICENSE resource. The existing
 Show Credits screen prepends Helys attribution and retains all upstream lines.
 These changes do not retroactively alter the already pinned 0.6 release
 artifacts; include them in the next versioned build and verify with
-`tools/verify_helys_notice.py`. Android compilation and Windows packaging for
-these attribution changes remain unverified until the next build.
+`tools/verify_helys_notice.py`. Android compilation and packaged notice verification passed in 0.7; Windows packaging remains unverified.
