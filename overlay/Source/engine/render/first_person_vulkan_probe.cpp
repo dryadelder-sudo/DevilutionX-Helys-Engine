@@ -1654,6 +1654,7 @@ VulkanWorldResult RunVulkanDirectFrame(const SceneFrame &scene,const VulkanDirec
             " S="+std::to_string(world.sprites)+" UI="+std::to_string(packet.words*4)+
             " UIC="+std::to_string(input.nativeUi->commands.size())+" LBL="+std::to_string(input.nativeUi->labels.size())+
             " UIQ="+std::to_string(input.uiQuads.size())+" WQ="+std::to_string(input.weapons.size())+" WT="+std::to_string(input.weaponTriangles.size());
+        result.timing.reliefEvidence=world.reliefEvidence;
         result.passed=true;
     } catch(const std::exception &e) {
         ResetVulkanDirectFrame();result={false,e.what(),0,0,{}};
