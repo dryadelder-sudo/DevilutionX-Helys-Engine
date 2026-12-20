@@ -81,6 +81,7 @@
 #include "engine/render/first_person_scene.hpp"
 #include "engine/render/first_person_vulkan_probe.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
+#include "engine/render/first_person_visual_hull.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/indexed_video_frame.hpp"
 #include "engine/render/first_person_geometry_lab.hpp"
@@ -593,6 +594,15 @@ size_t ArchitectureNextModel=0;
 unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
+bool ActorWorkshopMode=false,ActorWorkshopGrid=false;
+Vec2 ActorWorkshopRoot{};
+double ActorWorkshopOriginalYaw=0,ActorWorkshopOriginalPitch=0;
+const std::array<uint8_t,64*64> ActorWorkshopFloor=[] {
+    std::array<uint8_t,64*64> pixels{};
+    for(int y=0;y<64;++y)for(int x=0;x<64;++x)pixels[y*64+x]=uint8_t(PAL16_GRAY+(x==0||y==0?8:3));
+    return pixels;
+}();
+VisualHull ActorWorkshopHull;
 Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
@@ -732,7 +742,7 @@ bool ArchitectureDeletionScope()
 }
 bool ArchitectureBlankActive()
 {
-    return ArchitectureBlankMode&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
+    return (ArchitectureBlankMode||ActorWorkshopMode)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
 }
 
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -2589,6 +2599,29 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
             SubmitSceneTriangle(out,depths,view,triangle);
         }
     };
+    if(ActorWorkshopMode&&ArchitectureBlankActive()) {
+        // Original calibration mesh; its object-space position never follows the camera.
+        const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
+        static const auto materials=[] {
+            std::array<std::array<uint8_t,256>,12> result{};
+            for(int d=0;d<6;++d)for(int style=0;style<2;++style)
+                for(int y=0;y<16;++y)for(int x=0;x<16;++x)
+                    result[d+6*style][y*16+x]=style&&(x==0||y==0||x==15||y==15||x==y)
+                        ?uint8_t(PAL16_GRAY+14):uint8_t(PAL16_BLUE+3+d);
+            return result;
+        }();
+        constexpr std::array<std::array<int,2>,4> uv{{{0,0},{1,0},{1,1},{0,1}}};
+        for(const auto &f:ActorWorkshopHull.faces) {
+            std::array<MeshVertex,4> v{};
+            for(int i=0;i<4;++i)v[i]={ActorWorkshopRoot+Vec2{2.*f.vertices[i][0],2.*f.vertices[i][1]},
+                2.5*f.vertices[i][2],.01+.98*uv[i][0],.01+.98*uv[i][1]};
+            const auto &material=materials[f.direction+(ActorWorkshopGrid?6:0)];
+            EmitWorldQuad(WorldQuad{v,{material.data(),16,16,0}},[&](const WorldTriangle &t){
+                SubmitSceneTriangle(out,depths,view,t);
+            });
+        }
+        return;
+    }
     if(!ArchitectureBlankActive())for (const StaticProp &prop : TerrainProps) {
         if(prop.suppressed)continue;
         if(prop.procedural.kind!=PropPrimitive::Native) {
@@ -2942,6 +2975,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
 
 uint64_t TerrainCaptureStamp(int x, int y)
 {
+    if(ActorWorkshopMode&&ArchitectureBlankActive())return uint64_t(1)<<62;
     if(ArchitectureBlankActive())return (uint64_t(1)<<63)|uint64_t(uint16_t(ResolveFloorArt(x,y)));
     if (!InDungeonBounds({ x, y }))
         return 0;
@@ -2974,7 +3008,7 @@ void FinishSceneCapture()
                 bool lightChanged = false;
                 for (auto &cell : scene.cells) {
                     if (!InDungeonBounds({ cell.x, cell.y })) continue;
-                    const int light = dLight[cell.x][cell.y];
+                    const int light = ActorWorkshopMode?0:dLight[cell.x][cell.y];
                     lightChanged |= cell.nativeLight != light;
                     cell.nativeLight = light;
                 }
@@ -3009,6 +3043,10 @@ void FinishSceneCapture()
             SceneCell c{x,y,scene.floorFallback,{scene.wallFallback,scene.wallFallback},native,
                 !scene.town&&(!inside||invalid),false};
 
+            if(ActorWorkshopMode&&blank){
+                c.floor=scene.materials.Intern(ActorWorkshopFloor.data(),64,64,true);
+                c.nativeLight=0;c.solidWall=false;c.floorHole=false;scene.cells.push_back(c);continue;
+            }
             if(invalid) {
                 ++scene.invalidTiles;
                 scene.cells.push_back(c);
@@ -4075,6 +4113,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
+    ActorWorkshopMode=false;ActorWorkshopHull={};
     ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     CompactDevOpen=false;ArchitectureMapReady=ArchitecturePinValid=false;
@@ -4806,7 +4845,7 @@ Rectangle ArchitectureEditorRect(int width,int slot)
 }
 bool ArchitectureEditorAvailable()
 {
-    if(leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||Modal())return false;
+    if(ActorWorkshopMode||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||Modal())return false;
     const int width=GetScreenWidth();
     const auto safe=ArchitectureEditorSafeArea(width);
     return width-safe.left-safe.right>=380&&WorldHeight()>=ArchitectureEditorY+ArchitectureEditorRows*17+31;
@@ -5784,10 +5823,10 @@ Rectangle CompactDevRect(int width,int slot)
     const int w=std::min(480,width-16)/4;
     return {{8+(slot%4)*w,72+(slot/4)*30},{w,30}};
 }
-constexpr int CompactDevSlots=14;
+constexpr int CompactDevSlots=16;
 void CompactSwitchView(bool legacy)
 {
-    if(GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
+    if(ActorWorkshopMode||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
     if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
     QaSandboxMenuOpen=false;GeometryLabMenu=false;QaMode=false;CursorReleased=false;
     ArchitectureMapFingerActive=false;CompactDevOpen=false;
@@ -5802,8 +5841,14 @@ void CompactSwitchView(bool legacy)
 void CompactDevButton(int slot)
 {
     const bool threeD=FirstPersonEnabled();
+    if(ActorWorkshopMode&&slot!=0&&slot!=4&&slot!=5&&slot!=11&&slot!=14&&slot!=15)return;
     switch(slot) {
-    case 0:OpenArchitectureEditor();break;
+    case 0:
+        if(ActorWorkshopMode){
+            ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
+            ArchitectureBlankCameraReady=true;Pitch=0;CompactDevOpen=false;RedrawEverything();
+        }else OpenArchitectureEditor();
+        break;
     case 1:
         if(leveltype==DTYPE_TOWN&&!gbIsMultiplayer) {
             ToggleArchitectureCanvas();
@@ -5856,6 +5901,27 @@ void CompactDevButton(int slot)
         ActorWarpEnabled=!ActorWarpEnabled;
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
+    case 14:
+        if(ActorWorkshopMode) {
+            ActorWorkshopMode=false;ActorWorkshopHull={};
+            ArchitectureBlankCameraReady=false;Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
+        } else {
+            if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||
+                GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen)break;
+            ActorWorkshopHull=BuildVisualHull(MakeHullSampleViews(24),24);
+            if(ActorWorkshopHull.faces.empty())break;
+            ActorWorkshopMode=true;ActorWorkshopGrid=false;
+            ActorWorkshopOriginalYaw=Yaw;ActorWorkshopOriginalPitch=Pitch;
+            ActorWorkshopRoot={MAXDUNX*.5,MAXDUNY*.5};
+            ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
+            ArchitectureBlankCameraReady=true;
+            Pitch=0;
+        }
+        CompactDevOpen=false;QaSandboxMenuOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
+        RedrawEverything();break;
+    case 15:
+        if(ActorWorkshopMode){ActorWorkshopGrid=!ActorWorkshopGrid;LastScene.reset();InvalidateVulkanDirectScene();RedrawEverything();}
+        break;
     default:break;
     }
 }
@@ -5939,7 +6005,7 @@ void DrawCompactMenu(const Surface &out)
         DrawHalfTransparentRectTo(out,rect.position.x,rect.position.y,rect.size.width,rect.size.height);
         DrawString(out,text,rect,{.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
     };
-    draw(CompactTopRect(out.w(),0),ArchitectureBlankActive()?"BLANK MENU":"MENU");
+    draw(CompactTopRect(out.w(),0),ActorWorkshopMode?"ACTOR LAB":ArchitectureBlankActive()?"BLANK MENU":"MENU");
     if(CompactMenuOpen) {
         const bool isoAllowed=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,GeometryLabRunning||GeometryLabPending);
         const bool active3D=Enabled||IsoWorldRequested;
@@ -5951,12 +6017,15 @@ void DrawCompactMenu(const Surface &out)
     }
     if(CompactDevOpen) {
         const std::array<std::string,CompactDevSlots> names{
-            "WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
+            ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF"};
-        for(int i=0;i<CompactDevSlots;++i)draw(CompactDevRect(out.w(),i),names[i]);
-        if(!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
+            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF",
+            ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):""};
+        for(int i=0;i<CompactDevSlots;++i)
+            if(!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+                draw(CompactDevRect(out.w(),i),names[i]);
+        if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
                 {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     } else if(QaSandboxMenuOpen)DrawSandboxMenu(out);
@@ -6883,7 +6952,7 @@ void SyncFacingTransition(bool fromFps,bool toFps)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 void SwitchViewControl(bool legacy)
 {
-    if(GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
+    if(ActorWorkshopMode||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
     const bool allowIso=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,false);
     const ViewSelection current{Enabled,IsoWorldRequested,PreferredIso3D};
     const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
@@ -8084,14 +8153,14 @@ void DrawFirstPerson(const Surface &output)
 			}
 			const int u = std::clamp(static_cast<int>((point.x - tx) * 64), 0, 63);
 			const int v = std::clamp(static_cast<int>((point.y - ty) * 64), 0, 63);
-			uint8_t color = floor ? cellTexture->floor[v * 64 + u] : CeilingMaterial[v * 64 + u];
-            if(cellSurface==SurfaceType::Water||cellSurface==SurfaceType::Bridge)
+			uint8_t color = floor ? (ActorWorkshopMode?ActorWorkshopFloor[v*64+u]:cellTexture->floor[v * 64 + u]) : CeilingMaterial[v * 64 + u];
+            if(!ActorWorkshopMode&&(cellSurface==SurfaceType::Water||cellSurface==SurfaceType::Bridge))
                 color=SurfaceMaterial(cellSurface)[v*64+u];
 			if (color == 0) {
 				if (fallback == nullptr) fallback = &GetTexture(FloorPiece);
 				color = fallback->floor[v * 64 + u];
 			}
-			out[{ x, y }] = Shade(color, cellLight);
+			out[{ x, y }] = Shade(color, ActorWorkshopMode?0:cellLight);
 		}
 	}
 	if(!blank)for (int x = 0; x < width; ++x) {
