@@ -17,6 +17,7 @@
 #include "engine/render/first_person_readback.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_visual_hull.hpp"
+#include "engine/render/first_person_actor_workshop.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/first_person_indexed_ui_reference.hpp"
 #include "engine/render/indexed_video_frame.hpp"
@@ -32,6 +33,76 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Actor Workshop: original fixture, shared recipe at independent resolutions.
+        WorkshopHistory history;
+        const auto initial=history.Volume().Cells();
+        const auto hit=WorkshopPick(history.Volume(),{-.5,.5,.5},{1,0,0});
+        assert(hit && (*hit)[0]<WorkshopUnit/2);
+        assert(!WorkshopPick(history.Volume(),{-.5,.0,.95},{1,0,0}));
+        assert(!WorkshopPick(history.Volume(),{.5,.5,.5},{0,0,0}));
+        assert(!WorkshopPick(history.Volume(),{NAN,.5,.5},{1,0,0}));
+        WorkshopStroke carve{WorkshopOp::Carve,*hit,WorkshopRadius[2],100};
+        assert(history.Edit(carve)&&history.Volume().Cells()!=initial);
+        const auto carved=history.Volume().Cells();
+        WorkshopStroke add{WorkshopOp::Add,*hit,WorkshopRadius[1],50};
+        assert(history.Edit(add)&&history.Volume().Cells()!=carved);
+        const auto added=history.Volume().Cells();
+        assert(history.Edit({WorkshopOp::Smooth,*hit,WorkshopRadius[2],100}));
+        const auto smoothed=history.Volume().Cells();
+        assert(smoothed!=added&&history.Count()==3);
+        assert(history.Undo()&&history.Volume().Cells()==added);
+        assert(history.Undo()&&history.Volume().Cells()==carved);
+        assert(history.Redo()&&history.Volume().Cells()==added);
+        assert(history.Redo()&&history.Volume().Cells()==smoothed);
+        const auto text=EncodeWorkshopRecipe(history.Recipe());
+        assert(text);
+        const auto decoded=DecodeWorkshopRecipe(*text);
+        assert(decoded&&EncodeWorkshopRecipe(*decoded)==text);
+        for(int n:{32,64,128}){
+            const auto one=ReplayWorkshop(*decoded,n),two=ReplayWorkshop(*decoded,n);
+            assert(one&&two&&one->Cells()==two->Cells());
+            const auto mesh=WorkshopMesh(*one);
+            assert(mesh&&mesh->resolution==n&&mesh->cells>0&&!mesh->faces.empty());
+            size_t exposed=0;
+            constexpr int neighbors[6][3]={{-1,0,0},{1,0,0},{0,-1,0},{0,1,0},{0,0,-1},{0,0,1}};
+            for(int z=0;z<n;++z)for(int y=0;y<n;++y)for(int x=0;x<n;++x)
+                if(one->Solid(x,y,z))for(const auto &d:neighbors)exposed+=!one->Solid(x+d[0],y+d[1],z+d[2]);
+            double mergedArea=0;
+            for(const auto &f:mesh->faces){
+                std::array<double,3> a{},b{};
+                for(int j=0;j<3;++j){
+                    a[j]=(f.vertices[1][j]-f.vertices[0][j])*n;
+                    b[j]=(f.vertices[3][j]-f.vertices[0][j])*n;
+                }
+                std::array<double,3> normal{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};
+                const int axis=f.direction/2;
+                assert(normal[axis]*(f.direction%2?1:-1)>0);
+                mergedArea+=std::abs(normal[axis]);
+            }
+            assert(mergedArea==exposed); // no missing/duplicate exposed unit faces
+            if(n==64)assert(one->Cells()==smoothed);
+        }
+        assert(history.Undo()&&history.Edit(carve)&&history.RedoCount()==0);
+        const auto before=history.Volume().Cells();
+        auto invalid=carve;invalid.radius=WorkshopUnit;
+        assert(!history.Edit(invalid)&&history.Volume().Cells()==before);
+        assert(!history.Load({invalid})&&history.Volume().Cells()==before);
+        assert(!EncodeWorkshopRecipe({invalid}));
+        assert(!DecodeWorkshopRecipe("AW2 abstract-calibration-v1 0"));
+        assert(!DecodeWorkshopRecipe("AW1 other 0"));
+        assert(!DecodeWorkshopRecipe("AW1 abstract-calibration-v1 513"));
+        assert(!DecodeWorkshopRecipe("AW1 abstract-calibration-v1 1 0 0 0 0 1024 33"));
+        assert(!DecodeWorkshopRecipe("AW1 abstract-calibration-v1 0 EXTRA"));
+        assert(!DecodeWorkshopRecipe(std::string(WorkshopMaxRecipeBytes+1,' ')));
+        assert(!ReplayWorkshop(*decoded,256)); // deferred memory/performance gate
+        assert(history.Load(*decoded)&&history.Volume().Cells()==smoothed);
+        // 25% edits retain partial density for later accumulation.
+        WorkshopVolume v(64);
+        const int x=32,y=32,z=32,center=(2*x+1)*WorkshopUnit/128;
+        WorkshopStroke fine{WorkshopOp::Carve,{center,center,center},WorkshopRadius[0],25};
+        assert(v.Value(x,y,z)==255&&v.Apply(fine)&&v.Value(x,y,z)==191);
+        assert(v.Solid(x,y,z)&&v.Apply(fine)&&!v.Solid(x,y,z));
+    }
     { // Eight abstract calibrated masks yield a stationary closed volume.
         auto views=MakeHullSampleViews(24);
         const auto hull=BuildVisualHull(views,24);
