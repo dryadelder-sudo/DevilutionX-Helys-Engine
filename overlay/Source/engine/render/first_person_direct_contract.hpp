@@ -7,6 +7,28 @@
 #include <vector>
 
 namespace devilution::first_person {
+// Manual QA controls are process-local. Ordinary and multiplayer sessions
+// always run normally regardless of any stale diagnostic state.
+enum class QaPauseMode : uint8_t { Running, Actors, All };
+struct QaPauseState {
+    QaPauseMode mode=QaPauseMode::Running;
+    bool step=false;
+    void Reset(){mode=QaPauseMode::Running;step=false;}
+    void ToggleActors(){mode=mode==QaPauseMode::Actors?QaPauseMode::Running:QaPauseMode::Actors;step=false;}
+    void ToggleAll(){mode=mode==QaPauseMode::All?QaPauseMode::Running:QaPauseMode::All;step=false;}
+    void StepActors(){mode=QaPauseMode::Actors;step=true;}
+    bool WorldPaused(bool isolated,bool multiplayer) const {return isolated&&!multiplayer&&mode==QaPauseMode::All;}
+    bool ActorsFrozen(bool isolated,bool multiplayer) const {return isolated&&!multiplayer&&mode!=QaPauseMode::Running;}
+    bool AllowActorTick(bool isolated,bool multiplayer) {
+        if(!isolated||multiplayer||mode==QaPauseMode::Running)return true;
+        if(mode==QaPauseMode::All||!step)return false;
+        step=false;return true;
+    }
+};
+inline bool QaIsoAllowed(bool gpu,bool multiplayer,bool automaticQa,bool geometryBusy)
+{
+    return gpu&&!multiplayer&&!automaticQa&&!geometryBusy;
+}
 // A producer advertises whether its complete frame can be rendered by Vulkan.
 // Surface readiness only selects the presentation route for a capable producer.
 enum class RenderRequest { Cpu, Vulkan };
