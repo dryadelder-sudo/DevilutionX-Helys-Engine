@@ -124,6 +124,7 @@ struct SceneBillboard {
     uint32_t visualKey=0;
     std::shared_ptr<const ActorReliefGrid> actorRelief {};
     ActorReliefMode reliefMode=ActorReliefMode::Normal;
+    std::optional<ActorWarpGrid> actorWarp {};
 };
 enum class SceneDrawKind:uint8_t { Triangle,Billboard };
 struct SceneDraw { SceneDrawKind kind; size_t index; };
