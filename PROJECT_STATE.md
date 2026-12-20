@@ -368,3 +368,10 @@ artifacts; include them in the next versioned build and verify with
   `c4f069ae00c781d7e88c6112cd476d00a3f4644c499711335440a745d5266988`.
   Signed Android CI will be pinned to the merged source, not a local candidate.
   0.7 remains last signed internal test APK until new build succeeds.
+
+## 0.9.3 — manual isolated QA camera and actor pause (2026-12-20)
+
+- Based on exact 0.9.2 signed internal source `0883a96c8b134e1a3958e3a5ccd5cfb27b38e23b`. Tester reported QA Lab disappearing on ISO and FREEZE stopping the player. Preserve the isolated sandbox, god mode, spawned actors and pause state across FPS/ISO 3D switches; reopen LAB MENU via DEV after switching. Automatic QA, active geometry stress, CPU and multiplayer restrictions remain.
+- FREEZE ACTORS holds native monster/towner processing and their 3D rendering interpolation; player movement and other world ticks continue. External combat/missiles can still alter actors; this is not invulnerability. STEP ACTORS schedules one actor tick, then holds; repeated presses before a tick coalesce. PAUSE ALL stops world simulation separately. All controls are single-player sandbox-only; level change and lab exit reset pause. Geometry Lab remains FPS-only; VK capture remains in DEV.
+- Host contract checks: three standalone C++17 tests with warning-as-error, Java ExportIdentityTest and Helys notice verifier passed. Device testing and full native Android compile remain pending. Test FPS→ISO→FPS with frozen actors, walking around NPCs/enemies, one STEP, PAUSE ALL/resume, lab exit, ordinary save isolation, relief/warp modes and performance. No new assets, no save fields. Keep 0.8 public stable until acceptance.
+- Version 0.9.3 / code 12; 1603 prepared files; tree SHA256 `752b3baedcdff1229db809401baec2a6f848d500643c3339ca2084604674986f`; exact public overlay pin `c937ef7c052085468dbd8b0b1dd7bf2ec18445e9`; restricted CI commit `956a9e959df3c3f272b8f58f67e270f7a2c5dc72`. Signed ARM64 and independent relink workflow is prepared. Do not monitor Actions until explicitly requested; send Action link on trigger, direct APK when successful and explicitly checked.
