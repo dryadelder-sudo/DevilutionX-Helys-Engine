@@ -3,10 +3,11 @@
 Last reviewed: 2026-12-20.
 
 
-## Next candidate — 0.8 (unmerged)
+## 0.8 / Build #8 — candidate, CI queued
 
-- Continue in [draft PR #1: bounded step-up/down and shared character elevation](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/pull/1), branch `helys-0.8-height-navigation`. Candidate code/test commit `605d1875ebb93f2e35b1ff84c94edd5ec81e81d7`; documentation head `ab91f9e06f7fed88e1346245da8fcdbe95b8f6e6`. Read the branch PROJECT_STATE.md, ROADMAP.md and DEVELOPMENT.md before continuing.
-- 0.7 handset feedback: low threshold appears to block FPS entry; ISO 3D cannot route behind nearby NPC. Candidate implements bounded authored flat support up to .30 world tiles, raised body collision and camera/ISO player grounding. Exact 0.7 source archive recovered and verified; candidate bytes matched GitHub. All three full C++17 contract tests, source attribution and Java export identity (local JDK 21) passed. Android compile/signing, pinned CI and physical acceptance remain pending. No new APK or CI launched; latest signed test version remains 0.7. Next review the integration, bump release identity version to 0.8/8 and prepare the restricted manifest and workflow from the exact code. Retain permanent 0.1 signing identity and no CI polling.
+- Merged PR #1; immutable code pin `9e91026f4dad1f9818f5b0d631d8b4064ed09313`; private CI commit `3ae92ef47de5d971be7f1d4d238d9cd95a223af5`; run [50635838371](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50635838371) queued at launch. No polling unless requested.
+- Prepared tree: 1602 files, `c4f069ae00c781d7e88c6112cd476d00a3f4644c499711335440a745d5266988`. Android version 0.8 / code 8; permanent signing identity retained in CI configuration.
+- Bounded step-up/down and shared FPS/ISO visual height presentation, 130 ms elapsed-time easing; physics remains on exact support height. Original 2D, generated collision and NPC occupancy unchanged. Host C++ tests 3/3, source notice and Java identity passed. Android compile/signature/relink and handset threshold/NPC routing acceptance not yet verified. Latest signed APK remains 0.7; public promotion still gated by independent relink.
 
 ## Active release line
 
