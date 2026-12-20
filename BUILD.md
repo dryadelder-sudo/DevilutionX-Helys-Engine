@@ -56,4 +56,28 @@ including static LGPL library relink materials. See REDISTRIBUTION.md in the pre
 Build #1 (0.1) has passed Android ARM64 compilation and signed-package checks.
 The exact built source is pinned at [`build-1`](../../tree/build-1), commit
 `7443054e826a749215983b3ccfc94641b211d40a`.
-On-device validation is pending; a public binary is not yet published.
+Initial Android device diagnostics received; a public binary is not yet published.
+Independent LGPL recipient-kit rebuild/relink verification passed.
+
+## Development and export locations
+
+The public release line is the primary development target. Personal experiments
+remain in a separate private project and must not enter the public distribution.
+
+For the next public release (0.2), Android 10+ diagnostic TXT/ZIP and world-editor
+exports will use `Download/DevX-Helys-Engine/`; screenshots will use
+`Pictures/DevX-Helys-Engine/`. Debug builds use a separate
+`DevX-Helys-Engine-Dev` folder. On older Android, exports use the system file
+picker or app-specific storage as appropriate. Existing exports remain where
+they were saved. The production package ID, save/config storage and signing
+identity are unchanged. The shipped 0.1 APK still uses the old export folder.
+
+Host-side export identity check (from the public repository root, JDK 17+):
+
+```sh
+test_out="$(mktemp -d)"
+javac -d "$test_out" \
+  overlay/android-project/app/src/main/java/org/diasurgical/devilutionx/ExportIdentity.java \
+  tests/ExportIdentityTest.java
+java -cp "$test_out" org.diasurgical.devilutionx.ExportIdentityTest
+```

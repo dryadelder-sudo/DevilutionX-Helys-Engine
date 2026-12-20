@@ -3,10 +3,14 @@
 ## 0.1 — Build #1
 
 - Signed ARM64 build compiled and package checks passed.
-- Validate on target Android devices before public binary publication.
+- Initial Android device diagnostics received; complete device validation before public binary publication.
+- Independent LGPL recipient-kit rebuild/relink verification passed.
 - Preserve the exact build source, signing identity, notices and corresponding source/relink materials.
 
-## 0.2 — Planned after 0.1 device validation
+## 0.2 — Next public release
+
+- Separate Android export destinations and file names from private builds (source change; pending APK validation).
+- Develop the public release line first; keep personal experiments in a separate private project.
 
 - Extend the attributed clay catalog with the well only; keep existing catalog IDs and attribution.
 - Derive placement collision geometry from each model and its transform rather than

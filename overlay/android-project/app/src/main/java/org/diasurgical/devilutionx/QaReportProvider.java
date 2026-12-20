@@ -23,7 +23,7 @@ public final class QaReportProvider extends ContentProvider {
                 || uri.getPathSegments().size() != 1)
             throw new FileNotFoundException("Invalid report URI");
         String name = uri.getLastPathSegment();
-        if (name == null || !name.matches("diablo-qa-[0-9a-f-]{36}\\.txt"))
+        if (!ExportIdentity.isReportSnapshotName(getContext().getPackageName(), name))
             throw new FileNotFoundException("Invalid report name");
         try {
             File dir = new File(getContext().getCacheDir(), "qa-report-share").getCanonicalFile();

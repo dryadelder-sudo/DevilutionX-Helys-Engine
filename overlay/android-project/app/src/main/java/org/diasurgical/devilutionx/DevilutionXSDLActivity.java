@@ -487,11 +487,23 @@ public class DevilutionXSDLActivity extends SDLActivity {
         return source;
     }
 
+    private String exportFolderName() {
+        return ExportIdentity.folderName(getPackageName());
+    }
+
+    private String exportFilePrefix() {
+        return ExportIdentity.filePrefix(getPackageName());
+    }
+
+    private String exportPath(String directory) {
+        return directory + "/" + exportFolderName();
+    }
+
     private String qaReportName(File source) {
         if (source.getName().equals("auto-diagnostics-report.txt"))
-            return "helys-autodiagnostics-" + System.currentTimeMillis() + ".txt";
+            return exportFilePrefix() + "-autodiagnostics-" + System.currentTimeMillis() + ".txt";
         String session = source.getParentFile().getName();
-        return "diablo-qa-" + session.substring("fps-auto-qa-".length()) + ".txt";
+        return exportFilePrefix() + "-qa-" + session.substring("fps-auto-qa-".length()) + ".txt";
     }
 
     private void copyQaReport(File source, OutputStream out) throws IOException {
@@ -526,14 +538,14 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 Bitmap bitmap = null;
                 try {
                     bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888);
-                    String name = "diablo-shot-" + System.currentTimeMillis() + "-" + UUID.randomUUID() + ".png";
+                    String name = exportFilePrefix() + "-shot-" + System.currentTimeMillis() + "-" + UUID.randomUUID() + ".png";
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         saveScreenshotToPictures(bitmap, name);
-                        qaExportToast("SHOT saved in Pictures/DiabloFPS");
+                        qaExportToast("SHOT saved in " + exportPath(Environment.DIRECTORY_PICTURES));
                     } else {
                         File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
                         if (dir == null) throw new IOException("Pictures storage unavailable");
-                        File shots = new File(dir, "DiabloFPS");
+                        File shots = new File(dir, exportFolderName());
                         if (!shots.isDirectory() && !shots.mkdirs())
                             throw new IOException("Cannot create screenshot directory");
                         File destination = new File(shots, name);
@@ -547,7 +559,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
                         } finally {
                             if (!written) destination.delete();
                         }
-                        qaExportToast("SHOT saved in app Pictures/DiabloFPS");
+                        qaExportToast("SHOT saved in app " + exportPath(Environment.DIRECTORY_PICTURES));
                     }
                 } catch (IOException | RuntimeException | OutOfMemoryError error) {
                     android.util.Log.e("DiabloSHOT", "Screenshot save failed", error);
@@ -569,7 +581,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, "image/png");
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/DiabloFPS");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, exportPath(Environment.DIRECTORY_PICTURES));
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri destination = getContentResolver().insert(
                 MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
@@ -595,7 +607,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, qaReportName(source));
         values.put(MediaStore.MediaColumns.MIME_TYPE, "text/plain");
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DiabloFPS");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, exportPath(Environment.DIRECTORY_DOWNLOADS));
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri destination = getContentResolver().insert(
                 MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
@@ -613,7 +625,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
         } finally {
             if (!published) getContentResolver().delete(destination, null, null);
         }
-        qaExportToast("QA TXT saved in Downloads/DiabloFPS");
+        qaExportToast("QA TXT saved in " + exportPath(Environment.DIRECTORY_DOWNLOADS));
     }
 
     // Older Android, or a device whose Downloads provider rejected the write:
@@ -729,7 +741,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, "application/zip");
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/DiabloFPS");
+        values.put(MediaStore.MediaColumns.RELATIVE_PATH, exportPath(Environment.DIRECTORY_DOWNLOADS));
         values.put(MediaStore.MediaColumns.IS_PENDING, 1);
         Uri destination = getContentResolver().insert(
                 MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
@@ -761,11 +773,11 @@ public class DevilutionXSDLActivity extends SDLActivity {
                     String name = qaReportName(report).replace(".txt", ".zip");
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         publishQaBundle(report, name);
-                        qaExportToast("QA ZIP saved in Downloads/DiabloFPS");
+                        qaExportToast("QA ZIP saved in " + exportPath(Environment.DIRECTORY_DOWNLOADS));
                     } else {
                         File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                         if (dir == null) throw new IOException("Downloads unavailable");
-                        File target = new File(dir, "DiabloFPS");
+                        File target = new File(dir, exportFolderName());
                         if (!target.isDirectory() && !target.mkdirs()) throw new IOException("Cannot create ZIP directory");
                         File zip = new File(target, name);
                         if (zip.exists()) zip = new File(target, UUID.randomUUID() + "-" + name);
@@ -776,7 +788,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
                         } finally {
                             if (!saved) zip.delete();
                         }
-                        qaExportToast("QA ZIP saved in app Downloads/DiabloFPS");
+                        qaExportToast("QA ZIP saved in app " + exportPath(Environment.DIRECTORY_DOWNLOADS));
                     }
                 } catch (IOException | RuntimeException | OutOfMemoryError error) {
                     android.util.Log.e("AutoVK", "Bundle export failed", error);
@@ -807,7 +819,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
                     Toast.makeText(this, "Clipboard unavailable", Toast.LENGTH_SHORT).show();
                     return;
                 }
-                clipboard.setPrimaryClip(ClipData.newPlainText("Diablo FPS QA", summary));
+                clipboard.setPrimaryClip(ClipData.newPlainText("DevX - Helys Engine QA", summary));
                 Toast.makeText(this, "QA summary copied", Toast.LENGTH_SHORT).show();
             });
             return;
@@ -844,7 +856,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 File dir = new File(getCacheDir(), "qa-report-share");
                 if (!dir.isDirectory() && !dir.mkdirs())
                     throw new IOException("Cannot create report cache");
-                snapshot = new File(dir, "diablo-qa-" + UUID.randomUUID() + ".txt");
+                snapshot = new File(dir, exportFilePrefix() + "-qa-" + UUID.randomUUID() + ".txt");
                 try (FileInputStream in = new FileInputStream(source);
                      FileOutputStream out = new FileOutputStream(snapshot)) {
                     byte[] buffer = new byte[32768];
@@ -860,9 +872,9 @@ public class DevilutionXSDLActivity extends SDLActivity {
                         send.setType("text/plain");
                         send.putExtra(Intent.EXTRA_STREAM, uri);
                         send.putExtra(Intent.EXTRA_TEXT, summary);
-                        send.setClipData(ClipData.newRawUri("Diablo FPS QA report", uri));
+                        send.setClipData(ClipData.newRawUri("DevX - Helys Engine QA report", uri));
                         send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                        Intent chooser = Intent.createChooser(send, "Share Diablo FPS QA report");
+                        Intent chooser = Intent.createChooser(send, "Share DevX - Helys Engine QA report");
                         chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         startActivity(chooser);
                     } catch (RuntimeException error) {

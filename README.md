@@ -35,4 +35,8 @@ source-available, not OSI-approved open source. Third-party terms are independen
 Build #1 (0.1) has passed Android ARM64 compilation and signed-package checks.
 The exact built source is pinned at [`build-1`](../../tree/build-1), commit
 `7443054e826a749215983b3ccfc94641b211d40a`.
-On-device validation is pending; a public binary is not yet published.
+Initial Android device diagnostics received; a public binary is not yet published.
+Independent LGPL recipient-kit rebuild/relink verification passed.
+
+The public release line is the primary development target. Personal experiments
+remain separate. Version 0.2 will use its own Android export folders; see [Build instructions](BUILD.md).

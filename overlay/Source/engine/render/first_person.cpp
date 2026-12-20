@@ -4400,7 +4400,17 @@ void ArchitectureEditorButton(int slot)
     if(slot==14){ArchitectureScaleAxis=(ArchitectureScaleAxis+1)%4;return;}
     if(slot==15){ArchitecturePrecision=(ArchitecturePrecision+1)%ArchitectureRotationSteps.size();return;}
     if(slot==17){SaveArchitectureEdits();return;}
-    if(slot==18){if(SaveArchitectureEdits()){ExportPassiveReport();ArchitectureEditorStatus="Export: Download/DiabloFPS";}return;}
+    if(slot==18){
+        if(SaveArchitectureEdits()){
+            ExportPassiveReport();
+#ifdef __ANDROID__
+            ArchitectureEditorStatus="Export queued; see notification";
+#else
+            ArchitectureEditorStatus="Export queued; see log";
+#endif
+        }
+        return;
+    }
     if(slot==23){if(!ArchitectureDirty||SaveArchitectureEdits())ArchitectureEditorOpen=false;return;}
     if(!current){ArchitectureEditorStatus="PICK, NEXT or NEW first";return;}
     if(slot==16){DeleteArchitectureInstance(*current);return;}
