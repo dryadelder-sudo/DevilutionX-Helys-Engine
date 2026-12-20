@@ -224,3 +224,18 @@ python3 tools/verify_helys_notice.py --apk /path/to/signed.apk \
 For a Windows ZIP distribution also pass `--windows-zip /path/to/package.zip`.
 These checks compare the actual notice bytes to the prepared original. Do not
 distribute if any checks fail. Preserve exact prior source and binary pins.
+
+## 0.7 3D navigation ownership
+
+Separate rendered reference imagery from actual generated geometry. In the
+prepared single-player 3D town, the surface resolver does not fall back to
+legacy static solidity merely for a visible reference contributor. Retain
+mesh-derived blockers for generated procedural objects and authored models;
+only actual transition guards can retain native static flags. Actors and
+solid objects are checked independently and are not cached as static geometry.
+ISO sweeps the same radius against scene base cells and authored geometry
+between tile centers; continuous FPS checks its actual fractional trajectory.
+Native corner vetoes are bypassed only in the active supported 3D scene.
+Floor material selection is independent of movement policy. Native 2D and
+unsupported levels remain untouched. Host tests establish generic behavior,
+not the reported exact handset doorway or full native compilation.

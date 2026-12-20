@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.6 (Build #6 verified Android CI)
+# DevX - Helys Engine 0.7 (Build #7 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.6`,
-and versionCode is `6`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.7`,
+and versionCode is `7`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Every public release **must reuse the exact same permanent signing key from
 0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
@@ -195,7 +195,7 @@ water height and bank geometry, cache invalidation and bounded metadata IO.
 The permanent Android signing identity, application ID and existing saves are
 unchanged. 0.6 Android CI, package verification and independent LGPL relink passed. Exact source and release SHA-256 sums are recorded in PROJECT_STATE.md. Physical Android testing and Windows build/runtime remain pending.
 
-## Helys attribution (next versioned build)
+## Helys attribution (0.7 candidate)
 
 The source tree contains `HELYS-NOTICE.txt` and its matching Windows
 `Packaging/resources/LICENSE.HELYS-NOTICE.txt`. Android packages the full
@@ -207,3 +207,7 @@ Run `python3 tools/verify_helys_notice.py` in the prepared tree before building.
 Verify packaged APK, exact source archive, recipient kit and any Windows ZIP
 with the documented options before delivery. The prior pinned 0.6 artifacts
 do not include these later notice changes.
+
+0.7 portable host tests passed under the CI C++ warning flags. Android package,
+Java contract, notice archive verification, independent LGPL relink and physical
+Android acceptance are separate gates; 0.6 remains the previous verified build.

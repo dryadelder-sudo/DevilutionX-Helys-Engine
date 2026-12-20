@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.6 · Build #6 verified Android CI · source-available engine extension**
+**DevX - Helys Engine 0.7 · Build #7 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -102,3 +102,11 @@ height-aware surface and bank geometry. Legacy CPU FPS displays the new
 material on its existing flat plane; legacy native ISO 2D is unaffected.
 Current scope is tile-aligned ground-level decks, not ramps, stacked floors,
 swimming, or fluid simulation. Physical Android and Windows tests are pending.
+
+## 0.7 navigation
+
+In the supported 3D town views, retained reference art is visual only. Actual
+generated props and authored geometry remain solid according to their scene
+collision representations. ISO remains tile-based; FPS remains continuous.
+Both check shared base surface, live actor/object occupancy and mesh clearance.
+Native 2D is unchanged. Android CI and physical acceptance remain pending.

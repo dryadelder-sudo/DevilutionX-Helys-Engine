@@ -16,6 +16,19 @@ bool FreeCircleFits(Vec2 p, Solid solid)
         }
     return true;
 }
+// Shared swept actor clearance for an ISO tile edge or a continuous segment.
+// Check the start as well: reversing a blocked edge must not create a route.
+template<class Solid, class MeshFits>
+bool SceneSweepFits(Vec2 a, Vec2 b, Solid solid, MeshFits meshFits)
+{
+    const Vec2 delta=b-a;
+    const int steps=std::max(1,int(std::ceil(std::hypot(delta.x,delta.y)/0.04)));
+    for(int i=0;i<=steps;++i) {
+        const Vec2 p=a+delta*(double(i)/steps);
+        if(!FreeCircleFits(p,solid)||!meshFits(p))return false;
+    }
+    return true;
+}
 template<class Solid>
 Vec2 FreeSlide(Vec2 p, Vec2 delta, Solid solid)
 {

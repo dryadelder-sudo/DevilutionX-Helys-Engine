@@ -422,9 +422,11 @@ Vec2 FreePrevious { 0, 0 };
 uint32_t FreeTickTime = 0;
 
 bool AuthoredFreeFits(Vec2 p);
+bool ArchitectureSceneTileBlocked(Point position);
 bool FreeBlocked(int x, int y)
 {
     const Point tile { x, y };
+    if(FirstPersonArchitectureMovementActive())return ArchitectureSceneTileBlocked(tile);
     return !InDungeonBounds(tile) || dPiece[x][y] == 0
         || !IsTileWalkable(tile)
         || (leveltype == DTYPE_TOWN && !PosOkPlayer(*MyPlayer, tile));
@@ -1773,11 +1775,17 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
 // Keep visual masking and collision arbitration on the same protected cells.
 // Vegetation specials consumed by an accepted generated tree are not unknown
 // interactive specials; all other original special/actor/trigger rules remain.
+bool ArchitectureTransitionCell(Point position)
+{
+    if(!InDungeonBounds(position))return false;
+    if(StairTiles[position.x][position.y]!=0)return true;
+    for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return true;
+    return false;
+}
 bool ArchitectureGameplayProtectedCell(Point position)
 {
     if(!InDungeonBounds(position)||dPiece[position.x][position.y]==0)return true;
-    if(dObject[position.x][position.y]!=0||StairTiles[position.x][position.y]!=0)return true;
-    for(int i=0;i<numtrigs;++i)if(trigs[i].position==position)return true;
+    if(dObject[position.x][position.y]!=0||ArchitectureTransitionCell(position))return true;
     for(const auto &t:Towners)if(t.anim&&t.position==position)return true;
     return false;
 }
@@ -1828,25 +1836,34 @@ void RecomposeNativeProp(StaticProp &prop,const std::vector<size_t> &active)
 SurfaceType TownSurfaceAt(int x,int y)
 {
     if(!ArchitectureDeletionScope()||ArchitectureBlankActive()||!TownSurfacesLoaded)return SurfaceType::Native;
-    const auto kind=TownSurfaces.At(x,y);
-    // Dynamic/native special cells retain their original semantics. Explicit
-    // authored cells are never permitted to hide protected/static triggers.
-    return kind!=SurfaceType::Native&&ArchitectureGameplayProtectedCell({x,y})?SurfaceType::Native:kind;
+    // Painting validates protected cells. Dynamic actors never change a
+    // persisted surface or its visual appearance when entering that tile.
+    return TownSurfaces.At(x,y);
 }
-SurfaceDecision ArchitectureSurfaceDecision(Point position)
+SurfaceDecision ArchitectureSurfaceDecision(Point position,bool freeMotion)
 {
     if(!ArchitectureDeletionScope()||ArchitectureBlankActive())return {-1,SurfaceBlockReason::Clear};
     const bool valid=InDungeonBounds(position)&&dPiece[position.x][position.y]!=0;
     if(!valid)return {1,SurfaceBlockReason::Invalid};
-    const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,Enabled);
+    const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,freeMotion);
     const auto kind=TownSurfaceAt(position.x,position.y);
-    return ResolveSurfaceCollision(kind,valid,
-        ArchitectureGameplayProtectedCell(position),
-        int(state),TileHasAny(position,TileProperties::Solid));
+    const bool transition=ArchitectureTransitionCell(position);
+    return ResolveSurfaceCollision(kind,valid,transition,
+        int(state),transition&&TileHasAny(position,TileProperties::Solid));
+}
+bool ArchitectureSceneTileBlocked(Point position)
+{
+    // Geometry base (not ISO center occupancy) plus actual gameplay actors.
+    if(ArchitectureSurfaceDecision(position,true).collision!=0)return true;
+    const Object *object=FindObjectAtPosition(position);
+    if(object!=nullptr&&object->_oSolidFlag)return true;
+    const Player *other=PlayerAtPosition(position);
+    if(other!=nullptr&&other!=MyPlayer&&!other->hasNoLife())return true;
+    return dMonster[position.x][position.y]!=0;
 }
 int ArchitectureGeneratedCollision(Point position)
 {
-    return ArchitectureSurfaceDecision(position).collision;
+    return ArchitectureSurfaceDecision(position,Enabled).collision;
 }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 void ReportCollisionReason(Point p,const char *reason)
@@ -2461,9 +2478,9 @@ void RebuildArchitectureNavigation()
         if(prop.suppressed||ArchitectureOverrideIndex(prop.architectureOwner))continue;
         ArchitectureNavigation.Add(prop.procedural,prop.architectureOwner!=0);++generated;
     }
-    // Every cell has an explicit scene owner or a native fallback. Art-only
-    // specials may preserve visual masking but must not inject invisible
-    // static solidity. Real actor/object/trigger/stair/bounds guards remain.
+    // This ownership map still controls visual masking/diagnostics.
+    // Native ownership is reference art, not a static blocker in 3D.
+    // Scene surface resolution independently handles real gameplay guards.
     for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
         const size_t idx=size_t(x)*MAXDUNY+y;
         if((occupied[idx]||!nativeVisible[idx]||TownSurfaceAt(x,y)!=SurfaceType::Native)
@@ -2619,8 +2636,11 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
 int ResolveFloorArt(int x,int y)
 {
     int piece=FloorPiece;
+    // Select reference floor art from the source tiles, not 3D movement
+    // policy. Changing reference collision must not change its material.
     if(InDungeonBounds({x,y}) && dPiece[x][y]!=0 && !TileHasAny({x,y},TileProperties::BlockMissile)
-        && (!IsTileSolid({x,y}) || (leveltype!=DTYPE_TOWN && !TileHasAny({x,y},TileProperties::BlockLight))))
+        && (!(leveltype==DTYPE_TOWN?TileHasAny({x,y},TileProperties::Solid):IsTileSolid({x,y}))
+            || (leveltype!=DTYPE_TOWN && !TileHasAny({x,y},TileProperties::BlockLight))))
         piece=dPiece[x][y];
     return piece;
 }
@@ -3743,12 +3763,16 @@ bool PresentIndexedMenuFrame(const Surface &surface, void (*draw)(void *), void 
 
 #endif
 
+bool FirstPersonArchitectureMovementActive()
+{
+    return (Enabled||FirstPersonIsoWorldEnabled())&&ArchitectureDeletionScope()
+        &&!ArchitectureBlankActive()&&TerrainPropsReady;
+}
 int FirstPersonArchitectureCollision(Point position)
 {
-    // Native 2D remains the unmodified reference. Both generated views use
-    // the same authored-world occupancy query through native pathfinding.
-    if(!Enabled&&!FirstPersonIsoWorldEnabled())return -1;
-    const auto d=ArchitectureSurfaceDecision(position);
+    // Native 2D and unsupported/unprepared scenes retain native policy.
+    if(!FirstPersonArchitectureMovementActive())return -1;
+    const auto d=ArchitectureSurfaceDecision(position,Enabled);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     if(d.collision>0||(d.collision<0&&InDungeonBounds(position)&&TileHasAny(position,TileProperties::Solid)))
         ReportCollisionReason(position,SurfaceBlockName(d.reason));
@@ -3758,11 +3782,18 @@ int FirstPersonArchitectureCollision(Point position)
 
 bool FirstPersonArchitectureStep(Point a,Point b)
 {
-    if((!Enabled&&!FirstPersonIsoWorldEnabled())||!ArchitectureDeletionScope()||ArchitectureBlankActive())return true;
-    if(a.WalkingDistance(b)>1)return false;
-    const bool fits=ArchitectureNavigation.TileStepFits(a.x,a.y,b.x,b.y);
+    if(!FirstPersonArchitectureMovementActive())return true;
+    if(!InDungeonBounds(a)||!InDungeonBounds(b)||a.WalkingDistance(b)>1)return false;
+    if(a==b)return true;
+    // Use the same base squares and mesh-circle tests as FPS. Dynamic actors
+    // and objects are live queries, never cached in the static edge cache.
+    const Vec2 start{a.x+.5,a.y+.5},end{b.x+.5,b.y+.5};
+    const bool mesh=ArchitectureNavigation.TileStepFits(a.x,a.y,b.x,b.y);
+    const bool fits=mesh&&SceneSweepFits(start,end,
+        [](int x,int y){return ArchitectureSceneTileBlocked({x,y});},
+        [](Vec2){return true;});
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    if(!fits)ReportCollisionReason(b,"mesh-edge");
+    if(!fits)ReportCollisionReason(b,mesh?"scene-edge":"mesh-edge");
 #endif
     return fits;
 }

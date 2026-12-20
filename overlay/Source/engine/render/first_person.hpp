@@ -30,6 +30,7 @@ void FirstPersonToggleLegacyView();
 bool FirstPersonControllerLookWanted();
 void FirstPersonResetDeviceInput();
 bool FirstPersonEnabled();
+bool FirstPersonArchitectureMovementActive();
 int FirstPersonArchitectureCollision(Point position);
 bool FirstPersonArchitectureStep(Point a,Point b);
 bool FirstPersonIsoWorldEnabled();

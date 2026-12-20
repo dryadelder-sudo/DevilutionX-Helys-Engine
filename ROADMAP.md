@@ -119,19 +119,23 @@
 - [ ] Handset QA and separate Windows gate.
 - [ ] Next version: include Helys notices and credits already staged after the pinned 0.6 source.
 
-## 0.7 — planned: shared 3D collision authority
+## 0.7 — source candidate: shared 3D collision authority
 
-- [ ] Decouple retained reference art from legacy static collision in both
+- [x] Decouple retained reference art from legacy static collision in both
   3D views; reference rendering and collision are independent.
-- [ ] Audit ISO 3D pathfinding, destination and movement-edge vetoes against
+- [x] Audit and update ISO 3D pathfinding, destination and movement-edge vetoes against
   the FPS scene queries; preserve real NPC/actor collision, dynamic doors,
   triggers, bounds and surface rules. Keep native ISO 2D untouched.
-- [ ] Test equivalent valid routes around NPCs, open doorways, rear walls,
+- [ ] Physically test equivalent valid routes around NPCs, open doorways, rear walls,
   removal/placement of original models, water and bridge traversal. Preserve
   tile-based ISO movement and continuous FPS movement; distinguish genuine
   clearance limitations from stale legacy blockers.
-- [ ] Include staged Helys notices/credits; signed CI and independent LGPL
-  relink, then device acceptance.
+- [x] Keep collision of real generated 3D props and authored models; existing
+  generic mesh occupancy approximation remains, precise authored mesh edges
+  stay enabled. Regression tests cover reference-only cells, actual geometry,
+  live actor clearance, transition guards, water and bridge traversal.
+- [x] Include staged Helys notices/credits; host C++ tests and notice source check.
+- [ ] Signed CI and independent LGPL relink, then device acceptance.
 
 ## Later
 

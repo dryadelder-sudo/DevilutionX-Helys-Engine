@@ -34,21 +34,21 @@ struct SurfaceDecision {
     SurfaceBlockReason reason;
 };
 inline SurfaceDecision ResolveSurfaceCollision(SurfaceType type, bool valid,
-    bool protectedCell, int geometry, bool nativeSolid)
+    bool protectedTransition, int geometry, bool nativeSolid)
 {
     if (!valid) return {1, SurfaceBlockReason::Invalid};
-    if (protectedCell) return {-1, SurfaceBlockReason::Protected};
     if (geometry > 0) return {1, SurfaceBlockReason::Mesh};
     if (type == SurfaceType::Water) return {1, SurfaceBlockReason::Water};
-    if (type == SurfaceType::Ground || type == SurfaceType::Bridge || geometry == 0)
-        return {0, SurfaceBlockReason::Clear};
-    return {-1, nativeSolid ? SurfaceBlockReason::NativeFallback : SurfaceBlockReason::Clear};
+    // Only a real transition may retain its original static guard.
+    // Reference imagery, NPCs and ordinary objects never inherit art solidity.
+    if (protectedTransition && nativeSolid) return {1, SurfaceBlockReason::Protected};
+    return {0, SurfaceBlockReason::Clear};
 }
 inline const char *SurfaceBlockName(SurfaceBlockReason reason)
 {
     switch (reason) {
     case SurfaceBlockReason::NativeFallback: return "native-static-fallback";
-    case SurfaceBlockReason::Protected: return "protected-native";
+    case SurfaceBlockReason::Protected: return "protected-transition";
     case SurfaceBlockReason::Mesh: return "mesh";
     case SurfaceBlockReason::Water: return "water";
     case SurfaceBlockReason::Invalid: return "void-or-bounds";

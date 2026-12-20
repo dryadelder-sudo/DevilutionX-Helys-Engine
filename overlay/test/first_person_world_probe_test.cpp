@@ -44,10 +44,22 @@ int main()
         assert(FreeSlide({1.5,1.5},{2.,0.},blocked).x>3.4);
         assert(FreeSlide({1.5,.5},{2.,0.},blocked).x<2.);
         assert(ResolveSurfaceCollision(SurfaceType::Bridge,true,false,1,true).reason==SurfaceBlockReason::Mesh);
-        assert(ResolveSurfaceCollision(SurfaceType::Bridge,true,true,0,true).collision==-1);
+        assert(ResolveSurfaceCollision(SurfaceType::Bridge,true,true,0,true).reason==SurfaceBlockReason::Protected);
         assert(ResolveSurfaceCollision(SurfaceType::Bridge,false,false,0,false).collision==1);
         assert(ResolveSurfaceCollision(SurfaceType::Ground,true,false,-1,true).collision==0);
-        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,-1,true).reason==SurfaceBlockReason::NativeFallback);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,-1,true).collision==0); // reference art only
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,1,false).collision==1); // generated model
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,true,0,true).collision==1); // transition
+        assert(ResolveSurfaceCollision(SurfaceType::Water,true,true,0,true).reason==SurfaceBlockReason::Water);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,true,1,true).reason==SurfaceBlockReason::Mesh);
+        // Same actor radius and continuous base-cell clearance in both views.
+        const auto clearMesh=[](Vec2){return true;};
+        const auto liveActor=[](int x,int y){return x==2&&y==1;};
+        assert(!SceneSweepFits({1.5,1.5},{2.5,1.5},liveActor,clearMesh));
+        assert(SceneSweepFits({1.5,.5},{2.5,.5},liveActor,clearMesh));
+        assert(!SceneSweepFits({1.5,.5},{2.5,1.5},liveActor,clearMesh));
+        assert(SceneSweepFits({1.5,1.5},{3.5,1.5},blocked,clearMesh));
+        assert(!SceneSweepFits({1.5,.5},{3.5,.5},blocked,clearMesh));
         std::stringstream save;grid.Write(save);SurfaceGrid copy;copy.Reset(5,3);
         assert(copy.Read(save)&&copy.At(2,1)==SurfaceType::Bridge);
         assert(copy.Set(2,1,SurfaceType::Water));
@@ -134,6 +146,9 @@ int main()
         assert(grid.At(4,4)==ArchitectureCollision::Blocked&&grid.At(6,6)==ArchitectureCollision::Open);
         auto leafy=vertical(9.5,9,0);leafy.faces.front().foliage=true;grid.Add(leafy);
         assert(grid.At(9,9)==ArchitectureCollision::Native);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,int(grid.GameplayAt(4,4,true)),false).collision==1);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,int(grid.GameplayAt(4,4,false)),false).collision==1);
+        assert(ResolveSurfaceCollision(SurfaceType::Native,true,false,int(grid.GameplayAt(6,6,true)),true).collision==0);
         assert(grid.Count(ArchitectureCollision::Open)>0);
         // The old radius misses any thin wall running between the centers of
         // adjacent tiles. A shifted box with a door must block all four faces,

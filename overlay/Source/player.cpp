@@ -111,6 +111,7 @@ bool PlrDirOK(const Player &player, Direction dir)
 		return false;
 	}
 
+    if(FirstPersonArchitectureMovementActive())return true;
 	if (dir == Direction::East) {
 		return !IsTileSolid(position + Direction::SouthEast);
 	}

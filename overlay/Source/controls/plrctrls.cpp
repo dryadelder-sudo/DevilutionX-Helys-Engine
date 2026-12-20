@@ -1730,6 +1730,8 @@ void SpellBookMove(AxisDirection dir)
  */
 bool IsPathBlocked(Point position, Direction dir)
 {
+    if(FirstPersonArchitectureMovementActive())
+        return !FirstPersonArchitectureStep(position,position+dir);
 	if (IsNoneOf(dir, Direction::North, Direction::East, Direction::South, Direction::West))
 		return false; // Steps along a major axis don't need to check corners
 

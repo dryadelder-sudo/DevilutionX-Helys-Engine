@@ -4,6 +4,17 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
+- **0.7 / Build #7 / Android versionCode 7 — source candidate**. Reference art
+  no longer has legacy static collision in prepared single-player 3D town.
+  Generated procedural props and authored models retain mesh-derived blockers;
+  legacy 2D and dungeons retain their original navigation. Actual actor/object
+  occupancy, bounds, void, explicit water/bridge properties and real transition
+  guards remain authoritative. FPS and ISO share scene base-circle clearance;
+  ISO still tests the centered destination and swept edge, FPS free motion.
+  Three C++ tests passed with `-Wall -Wextra -Werror`; source attribution verifier
+  passed. Java/Android compilation, independent relink and device QA pending.
+  Prepared tree: 1602 files, `efc8189e27af5939bf57f31a5fbf91350016d372336abaff296e3f621cdb59d6`. Last verified APK: 0.6.
+
 - **0.6 / Build #6 / Android versionCode 6 — verified signed CI build**.
   Host C++ tests 3/3 pass. Public source pinned to `9c5a8e6280c056b6727542da09f4afaed69eb790`; private CI commit
   `5e76219f332d07512b91c8feead83c93ecceed7e`; run `50625083474` succeeded (build and independent LGPL relink).
@@ -274,7 +285,7 @@ relevant source files byte-identical). Confirmed three distinct issues:
   still requires coordinate-specific device collision evidence. No code change
   or CI triggered during this audit.
 
-## Attribution packaging — after the pinned 0.6 source
+## Attribution packaging — staged in 0.7, after the pinned 0.6 source
 
 The development branch contains the version-independent Helys attribution,
 contribution ledger and updated modification notices in both repository and

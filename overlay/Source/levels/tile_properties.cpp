@@ -68,6 +68,11 @@ bool IsTileOccupied(Point position)
 
 bool CanStepNative(Point startPosition, Point destinationPosition)
 {
+    // In the authored 3D scene, actual swept clearance replaces native
+    // corner vetoes. FPS commits an already collision-checked fractional step.
+    if(FirstPersonArchitectureMovementActive())
+        return InDungeonBounds(startPosition)&&InDungeonBounds(destinationPosition)
+            &&startPosition.WalkingDistance(destinationPosition)<=1;
 	// These checks are written as if working backwards from the destination to the source, given
 	// both tiles are expected to be adjacent this doesn't matter beyond being a bit confusing
 	bool rv = true;
