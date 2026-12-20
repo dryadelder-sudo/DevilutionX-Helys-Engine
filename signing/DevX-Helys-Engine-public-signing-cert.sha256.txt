@@ -1,0 +1,2 @@
+Android applicationId: org.helys.engine
+Certificate SHA-256 (DER): ecd95d68197c0eb9c115ca8316971f2543225e0dd5de5adc15cf53f46669939a

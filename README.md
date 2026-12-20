@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**Build #1 · source-available engine extension**
+**DevX - Helys Engine 0.1 · Build #1 · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the

@@ -1,6 +1,6 @@
 THIS IS MODIFIED SOFTWARE.
 
-DevilutionX Helys Engine — Build 1
+DevX - Helys Engine 0.1 — Build 1
 Based on DevilutionX (diasurgical and contributors), and Plops / plopsDOTio
 first-person 0.3.2. https://github.com/diasurgical/devilutionX
 https://forge.plops.io/t/diablo-first-person-devilutionx-mod-for-windows

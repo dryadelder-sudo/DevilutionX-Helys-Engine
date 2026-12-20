@@ -1,8 +1,8 @@
 <resources>
-	<string name="app_name" translatable="false">Diablo First Person (Preview)</string>
+	<string name="app_name" translatable="false">DevX - Helys Engine</string>
 	<!-- Strings used for fragments for navigation -->
 
-	<string name="guide_full_installation">Aby zagrać w pełną wersję, musisz umieścić DIABDAT.MPQ z oryginalnej gry w Android/data/local.diablofirstperson.preview/files.<br/>\n<br/>\nJeśli nie masz oryginalnej gry, możesz kupić Diablo na <a href="https://www.gog.com/game/diablo">GOG.com.</a></string>
+	<string name="guide_full_installation">Aby zagrać w pełną wersję, musisz umieścić DIABDAT.MPQ z oryginalnej gry w Android/data/org.helys.engine/files.<br/>\n<br/>\nJeśli nie masz oryginalnej gry, możesz kupić Diablo na <a href="https://www.gog.com/game/diablo">GOG.com.</a></string>
 	<string name="guide_shareware">Alternatywnie możesz pobrać wersję spawn, aby zagrać w część demo gry.</string>
 	<string name="faq_link">Zobacz <a href="https://github.com/diasurgical/devilutionX/blob/master/docs/installing.md#installing">Instrukcje instalacji</a>, aby uzyskać więcej informacji.</string>
 	<string name="game_data_retry">Sprawdź ponownie</string>

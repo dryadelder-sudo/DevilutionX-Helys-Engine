@@ -1,4 +1,4 @@
-# Build #1
+# DevX - Helys Engine 0.1 (Build #1)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,10 +22,13 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public overlay uses a separate application ID and its own version code.
-The default Gradle release configuration uses a local debug signing key for testing.
-Use your own signing credentials for any separately authorized release.
-The public source snapshot has not yet been compiled as an Android APK.
+The public application ID is `org.helys.engine`, versionName is `0.1`,
+and versionCode is `1`. Production builds use the permanent release certificate
+in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
+Subsequent public releases must retain the application ID and signing identity
+and increment versionCode. The first public installation is separate from
+private preview installations. Local Gradle builds use a debug key unless
+separately signed; they cannot update a production-signed installation.
 
 ## Local tests
 
