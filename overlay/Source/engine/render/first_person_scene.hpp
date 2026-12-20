@@ -123,6 +123,7 @@ struct SceneBillboard {
     SceneEntityId entity {};
     uint32_t visualKey=0;
     std::shared_ptr<const ActorReliefGrid> actorRelief {};
+    ActorReliefMode reliefMode=ActorReliefMode::Normal;
 };
 enum class SceneDrawKind:uint8_t { Triangle,Billboard };
 struct SceneDraw { SceneDrawKind kind; size_t index; };
@@ -137,6 +138,7 @@ struct GeometryLabScene {
 };
 struct SceneFrame {
     GeometryLabScene lab;
+    ActorReliefEvidence reliefEvidence {};
     SceneView view {};
     uint64_t sequence=0, materialGeneration=0, terrainRevision=0, lightRevision=0;
     bool liveCapture=false, terrainRetained=false;
@@ -144,6 +146,7 @@ struct SceneFrame {
     void BeginLiveFrame()
     {
         lab = {};
+        reliefEvidence = {};
         materials.BeginLiveFrame();
         triangles.clear();
         billboards.clear();
