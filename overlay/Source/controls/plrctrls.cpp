@@ -2312,6 +2312,8 @@ void plrctrls_every_frame()
 
 void plrctrls_after_game_logic()
 {
+	if (!FirstPersonQaSandboxAllowTick())
+		return;
 	if (FirstPersonMouseLook()) {
 		FirstPersonGameTick();
 		return;
