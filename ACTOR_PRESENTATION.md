@@ -22,4 +22,4 @@ Status: prototype, not a released build. 0.8 remains the latest signed APK.
 
 Portable C++17 world core, scene and probe tests passed with warnings as errors, including abstract alpha mask, presentation selector, directional wrapping, anchored relief and coexistence with ordinary GPU sprite slots. Java export identity and Helys source notice verifier passed. These tests are not a full native Android compile.
 
-Code checkpoint: `f818f1f4f5d939d225a8db5cc84b119e33a20b11`. Resume on `helys-0.9-actor-relief`. No 0.9 build or relink has been launched.
+Code checkpoint: `f818f1f4f5d939d225a8db5cc84b119e33a20b11`. Resume on `helys-0.9-actor-relief`. Internal 0.9 candidate uses code pin `162570b93fcee282fa017cee76aab6aabdc77e14`, CI staged commit `f1be629bf326679c80edbffebe17fff45a07002c`. Candidate Android compile/relink and device acceptance are pending; see PROJECT_STATE.md for current run status.
