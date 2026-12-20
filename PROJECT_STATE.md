@@ -13,6 +13,7 @@ Last reviewed: 2026-12-20.
   ISO still tests the centered destination and swept edge, FPS free motion.
   Three C++ tests passed with `-Wall -Wextra -Werror`; source attribution verifier
   passed. Java/Android compilation, independent relink and device QA pending.
+  Candidate source pinned to `927b4a26ec5b191a8c062db1551b8f7eef095ae5`; restricted CI commit `3cd53e43b4f8405a957179eec2a8f941ceec60d3` prepared for launch.
   Prepared tree: 1602 files, `efc8189e27af5939bf57f31a5fbf91350016d372336abaff296e3f621cdb59d6`. Last verified APK: 0.6.
 
 - **0.6 / Build #6 / Android versionCode 6 — verified signed CI build**.
