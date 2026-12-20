@@ -2,7 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
-## 0.9.2 — directional correspondence internal candidate pushed
+## 0.9.2 signed internal APK — relink pending
+
+- CI run [50665938608](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50665938608), build job 156338991074 succeeded; relink job 156341829827 in progress at explicit check. No further polling. Source pin `0883a96c8b134e1a3958e3a5ccd5cfb27b38e23b`; CI commit `b09349b689a461024dd37bc387a016de31f45b33`.
+- APK artifact 17381849611; redistribution artifact 17382372960. Both artifact ZIP hashes, APK/source/kit checksum list, exact prepared source digest (1603 files), kit source commit/source SHA, APK ZIP integrity/ABI/catalog/notices and embedded permanent signing certificate matched. CI verified signature and Android package/version. APK SHA-256 `4a3e5c7e64dab52bf8b2ed309cca961f81fffcf3f86114bcdab7601f795cf3f6`; source ZIP `603678316f46e4b8f4765925ee8ec6eb2a5e9f48a5a6c4eba913a8e09f4235c9`; kit `e082bc2900d869cb818c74194cc96568c0082c98df119aa202d349044d00b315`.
+- Exact APK, source, redistribution kit, checksum list and certificate backed up to restricted Drive. APK saved in maintainer Library and offered privately for device testing. Test DEV RELIEF ON and WARP ON near multi-direction enemies in FPS3D, rotate/move, compare OFF and report warp_eligible/accepted/rejected/submitted. Actual device compatibility and visual warp still pending. No public promotion; 0.8 remains published. Actual texture blending/full volume and custom animated GLB actor packs pending.
+
+## 0.9.2 — prior staging record
 
 - Exact source pin `0883a96c8b134e1a3958e3a5ccd5cfb27b38e23b`, staged restricted CI pin `b09349b689a461024dd37bc387a016de31f45b33`; 1603 prepared files, canonical tree SHA-256 `74f910f4011b8ae7729fad8dd8979afed4aa4d7e35dc985f6f07459b093754f4`. Seven files changed versus the exact 0.9.1 source archive; all seven uploaded Git blob hashes verified. Android 0.9.2/versionCode 11, same package/signing identity.
 - DEV WARP OFF/ON button, default OFF, effective only in FPS3D when RELIEF ON/DEEP/GRID is active and eligible enemy has a valid eight-direction sheet. Nearest frame stays selected, neighboring same action/phase frame contributes a bounded row silhouette correspondence; UV and palette unchanged, no generated or persisted texture, no crossfade. Reject different frame dimensions/counts, missing/single direction, incompatible or sparse silhouette, near-zero displacement and excessive offsets. Feet and top remain fixed. Cache only bounded profiles, copy neighbor profile before source decode to avoid dangling cache refs. This does not reconstruct full 3D anatomy. ISO3D retains native discrete facing, NPC single-frame path and native 2D unchanged. No simulation or collision changes.
