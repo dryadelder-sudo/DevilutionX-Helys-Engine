@@ -2,6 +2,11 @@
 
 Last reviewed: 2026-12-20.
 
+## 0.9.2 handset request — actor-only QA Freeze/Step
+
+- Maintainer reports FREEZE freezes player too. Source audit: GameLogic returns before ProcessPlayers/ProcessMonsters/ProcessTowners when FirstPersonQaSandboxAllowTick rejects; FPS movement input also explicitly checks QaSandboxFrozen. This is global simulation pause, not actor-only freeze.
+- Next with QA view-switch fix: split manual freeze into actor-only simulation gating (skip enemy AI/animation and town NPC process while preserving player input/movement/camera and world updates). STEP grants precisely one actor tick while player remains controllable. Audit movement/interpolation and pending action interactions; preserve isolated sandbox safety and native collision. Keep full-world pause a separate clearly labeled option if needed for existing FREEZE+VK capture or specialized QA. Test ordinary gameplay, FPS/ISO actor freeze and step, view switches, save isolation and multiplayer exclusion. No new build launched from this feedback.
+
 ## 0.9.2 handset feedback — manual QA Lab view switching
 
 - Maintainer reports presentation looks good, but switching from FPS to ISO disables QA Lab. Source audit confirms explicit `!QaSandboxSession` guards in FirstPersonIsoWorldEnabled, SwitchViewControl and compact view labels; CompactSwitchView also closes QA menu and clears freeze/step flags. The QA sandbox session itself may remain active; no evidence it was destroyed. Warp compatibility counters not yet supplied.
