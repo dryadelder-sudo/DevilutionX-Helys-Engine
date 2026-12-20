@@ -2,7 +2,13 @@
 
 Last reviewed: 2026-12-20.
 
-## 0.9 internal Android candidate — CI pushed
+## 0.9 internal Android candidate — signed APK ready, relink pending
+
+- CI run [50659389320](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50659389320), build job 156318532250 succeeded; relink job 156321813662 in progress at maintainer's explicit check. No further polling. Source pin `162570b93fcee282fa017cee76aab6aabdc77e14`; CI commit `f1be629bf326679c80edbffebe17fff45a07002c`.
+- APK artifact 17379763291; matching redistribution artifact 17379813109. Both artifact ZIP hashes, APK/source/kit checksum list, exact prepared source digest (1603 files), kit source commit/source SHA, APK ZIP integrity/ABI/catalog/notices and embedded permanent signing certificate matched. CI verified signature and Android package/version. APK SHA-256 `bb3b69017e04f173a46d306db76952e84be1e6714b9fb4531144888770da49d8`; source ZIP `bd55015ddc4c30d8f7a36a11346202416824d8e733c20ec5f14685409f628e19`; kit `cd6906f0e8bf0b668fd578f5870281c9bb1a735be4212aef5d7cb0a0095d90f7`.
+- Exact APK, source, redistribution kit, checksum list and public certificate uploaded to restricted backup. APK saved in maintainer Library and offered privately for device testing. Not yet installed/verified on handset. 0.8 remains the public WIP release; 0.9 is internal only until relink and acceptance. Test DEV RELIEF ON/OFF in FPS/ISO 3D; actual directional warp and custom animated GLB actor support remain pending.
+
+## 0.9 internal Android candidate — prior staging record
 
 - Source pin `162570b93fcee282fa017cee76aab6aabdc77e14` (prototype plus versionName 0.9/versionCode 9; same package/signing identity). Prepared tree: 1603 files, SHA-256 `c97de48ea233184049e9f6a864887cde356c981ef839986517d87093543e3ec5`; six files changed from exact 0.8 source. All six Git blob hashes verified against the pin.
 - Re-ran C++ portable tests 3/3 with warnings as errors, Java export identity and Helys notice checks passed. CI candidate commit `f1be629bf326679c80edbffebe17fff45a07002c` staged in restricted repo. Release CI branch fast-forward to the staged commit succeeded; initial run-ID lookup returned no run yet. Do not poll; [workflow](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/workflows/android-public.yml) and [CI pin](https://github.com/dryadelder-sudo/Diablo-fps-android/commit/f1be629bf326679c80edbffebe17fff45a07002c). This is a private test candidate, not promotion: no directional warp or animated GLB actor import yet; default relief OFF. Handset acceptance, Android compile and independent relink pending. Public 0.8 stays latest release.
