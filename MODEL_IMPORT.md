@@ -1,6 +1,6 @@
 # World Editor — custom GLB models
 
-0.5 is the first local importer. It uses the same scene, material, transform
+The local importer introduced in 0.5 remains available in 0.8 WIP. It uses the same scene, material, transform
 and collision pipeline as the supplied architecture meshes. Custom models
 are not added to the release APK or uploaded by the engine.
 
@@ -98,3 +98,15 @@ materiály s PNG texturou → File > Export > glTF 2.0 → GLB. Bez animací a
 komprese. Na Androidu dej soubor do Download/Models, ve hře otevři World
 Editor → IMPORT → vyber soubor → REFRESH → CUSTOM + → NEW → SAVE.
 Ve Windows je složka v Dokumentech/DevX-Helys-Engine/Models; editor F12.
+
+## Design guide for world objects (0.8 WIP)
+
+- **Trees / bushes:** make an original low-poly trunk and opaque canopy. Use solid geometry rather than alpha-cutout leaf cards; keep the base near ground level. Test that the trunk blocks passage while the higher crown leaves headroom. Multiple materials are limited to five per model.
+- **Buildings / doors:** use separate wall sections, a real opening and a roof above actor height. Keep thresholds low; 0.8 supports authored flat surfaces with step-up/down of at most 0.30 world tiles. Test both approaches in FPS and ISO 3D; tile-centered paths can still reject narrow openings.
+- **Rocks, props, bridges:** use simple triangulated meshes with stable bases. Test bridge support and water boundaries in the actual level; custom GLB import alone does not define water, world terrain, navigation triggers or entire levels.
+- **World assembly:** import reusable modular objects individually, place them with NEW, adjust transforms, save and reload. Blank Canvas is useful for alignment, but collision is disabled there; validate navigation in the real scene. Leave the legacy art as a reference only where the editor provides it.
+- Start with a low triangle budget; check frame rate, visibility and collision with multiple copies. Export self-contained original or correctly licensed assets and retain their attribution. Character animation and full terrain authoring are not part of this importer.
+
+### Česky: stromy, budovy a objekty světa
+
+Strom: jednoduchý kmen a neprůhledná low-poly koruna. Budova: skutečný otvor dveří, nízký práh, střecha nad postavou. Most: zkoušej podpůrnou plochu a hranice vody v reálné scéně. Importuj moduly jednotlivě, umisťuj je ve World Editoru, ulož a znovu načti. V Blank Canvas kolize neplatí; závěrečný test udělej ve FPS i ISO 3D. Vlastní GLB sám o sobě nezavádí terén, vodu, triggery ani animované postavy. Používej vlastní nebo řádně licencované modely.
