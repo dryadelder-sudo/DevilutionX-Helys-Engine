@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.5 · Build #5 candidate · source-available engine extension**
+**DevX - Helys Engine 0.5 · Build #5 (verified Android CI) · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -78,4 +78,4 @@ The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-s
 
 0.4 signed ARM64 and independent LGPL relink passed. Handset diagnostics confirmed all three routes; the tester reported rear walls closed but Pepin's doorway blocked.
 
-0.5 candidate implements facing transfer, actor-height geometry-aware doorway navigation and custom GLB import. Host contract tests passed; ARM64 CI and device/Windows acceptance must be verified separately. Refer to [current project state](PROJECT_STATE.md) for exact status.
+0.5 implements facing transfer, actor-height geometry-aware doorway navigation and custom GLB import. Host tests, signed ARM64 CI, package verification and independent LGPL relink passed. Physical Android acceptance and Windows build/runtime verification are pending. Refer to [current project state](PROJECT_STATE.md) for exact status.
