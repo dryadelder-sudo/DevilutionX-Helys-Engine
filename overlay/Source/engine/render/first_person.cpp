@@ -416,6 +416,9 @@ bool PickingInteraction = false;
 double Yaw = Pi / 4;
 double Pitch = 0;
 Vec2 Camera { 0, 0 };
+double CameraFeetHeight = 0.;
+double ArchitectureFootHeight(Vec2 p);
+double ViewEyeHeight() { return EyeHeight+(IsoCapture?0.:CameraFeetHeight); }
 bool FreeValid = false;
 Vec2 FreePosition { 0, 0 };
 Vec2 FreePrevious { 0, 0 };
@@ -1030,6 +1033,7 @@ void UpdateCamera()
         }
         Camera=ArchitectureBlankCamera;
     }
+	CameraFeetHeight=ArchitectureFootHeight(Camera);
 	if (!CameraReady) {
 		const Displacement dir(MyPlayer->_pdir);
 		Yaw = std::atan2(static_cast<double>(dir.deltaY), static_cast<double>(dir.deltaX));
@@ -1384,7 +1388,7 @@ void SubmitSceneTriangle(const Surface &out,std::vector<float> &depths,const Sof
 void DrawMeshQuad(const Surface &out, std::vector<float> &depths, const std::array<MeshVertex, 4> &vertices, const uint8_t *texture, int textureWidth, int textureHeight, double horizon, double focal, int height, int light)
 {
     const WorldQuad quad{vertices,{texture,textureWidth,textureHeight,light}};
-    const SoftwareMeshView view{Camera,Yaw,EyeHeight,horizon,focal,height};
+    const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
     EmitWorldQuad(quad,[&](const WorldTriangle &triangle){
         SubmitSceneTriangle(out,depths,view,triangle);
     });
@@ -1897,6 +1901,11 @@ const std::array<uint8_t,4096> &SurfaceMaterial(SurfaceType kind)
     }();
     return kind==SurfaceType::Water?water:bridge;
 }
+double ArchitectureFootHeight(Vec2 p)
+{
+    return FirstPersonArchitectureMovementActive()?ArchitectureNavigation.FootHeight(p):0.;
+}
+
 bool AuthoredFreeFits(Vec2 p)
 {
     const bool fits=!ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
@@ -2512,7 +2521,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
     const auto drawMesh=[&](const PropVolume &mesh) {
         const auto p=Project(Camera,Yaw,mesh.center,out.w());
         if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):!mesh.Visible(p,PlaneScale,FarPlane))return;
-        const SoftwareMeshView view{Camera,Yaw,EyeHeight,horizon,focal,height};
+        const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
         const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
             const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,light)};
@@ -2533,7 +2542,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
 		const int w = std::max(1, static_cast<int>(prop.art.width * scale));
 		const int h = std::max(1, static_cast<int>(prop.art.height * scale));
 		const int left = IsoCapture?0:static_cast<int>(projection.screenX) - w / 2;
-		const int bottom = IsoCapture?0:static_cast<int>(horizon + focal * (EyeHeight - prop.elevation) / projection.depth);
+		const int bottom = IsoCapture?0:static_cast<int>(horizon + focal * (ViewEyeHeight() - prop.elevation) / projection.depth);
 		const int top = bottom - h;
 		const int light = LightAt(Tile(prop.position.x), Tile(prop.position.y), projection.depth);
         RecordScene("prop", [&](SceneFrame &scene){
@@ -2810,10 +2819,10 @@ void DrawArchitectureColumn(const Surface &out, std::vector<float> &depths, int 
 			continue;
 		const double upper = RoomHeight * (1.0 - bounds.y0 / 128.0);
 		const double lower = RoomHeight * (1.0 - bounds.y1 / 128.0);
-		const double topNear = horizon + (EyeHeight - upper) * focal / span.nearDepth;
-		const double topFar = horizon + (EyeHeight - upper) * focal / span.farDepth;
-		const double bottomNear = horizon + (EyeHeight - lower) * focal / span.nearDepth;
-		const double bottomFar = horizon + (EyeHeight - lower) * focal / span.farDepth;
+		const double topNear = horizon + (ViewEyeHeight() - upper) * focal / span.nearDepth;
+		const double topFar = horizon + (ViewEyeHeight() - upper) * focal / span.farDepth;
+		const double bottomNear = horizon + (ViewEyeHeight() - lower) * focal / span.nearDepth;
+		const double bottomFar = horizon + (ViewEyeHeight() - lower) * focal / span.farDepth;
 		const int top = std::max(0, static_cast<int>(std::floor(std::min(topNear, topFar))));
 		const int bottom = std::min(height, static_cast<int>(std::ceil(std::max(bottomNear, bottomFar))));
 		const int light = LightAt(tile.x, tile.y, span.nearDepth, face != 0);
@@ -2823,7 +2832,7 @@ void DrawArchitectureColumn(const Surface &out, std::vector<float> &depths, int 
 			PanelInterval visible = span;
 			visible.farDepth = std::min(visible.farDepth, static_cast<double>(depth));
 			const auto sample = TracePanel(texture.wall[face], texture.panelBounds[face], visible, along, alongRay, face == 0,
-			    EyeHeight, (horizon - (y + 0.5)) / focal, RoomHeight);
+			    ViewEyeHeight(), (horizon - (y + 0.5)) / focal, RoomHeight);
 			if (sample.color == 0) continue;
 			out[{ column, y }] = Shade(sample.color, light);
 			depth = static_cast<float>(sample.depth);
@@ -2853,7 +2862,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
         scene.liveCapture = LiveGpuCapture;
 #endif
-        scene.view={Camera,Yaw,Pitch,EyeHeight,RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX};
+        scene.view={Camera,Yaw,Pitch,ViewEyeHeight(),RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX};
         scene.town=leveltype==DTYPE_TOWN;
         scene.skyColor=scene.town?PAL16_BLUE+15:0;
         for(size_t n=0;n<scene.palette.size();++n) {
@@ -3011,7 +3020,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 	// Native object/item frames can retain empty rows below the artwork.
 	// Ground props by their visible base, rather than floating the art above
 	// the floor. Actors, hanging scenery and airborne effects keep their anchors.
-	const int bottom = static_cast<int>(horizon + focal * (EyeHeight - billboard.elevation) / p.depth + (billboard.floorContact ? pixels.bottomPadding * scale : 0));
+	const int bottom = static_cast<int>(horizon + focal * (ViewEyeHeight() - billboard.elevation) / p.depth + (billboard.floorContact ? pixels.bottomPadding * scale : 0));
 	const int top = bottom - height;
 	if (left >= out.w() || left + width <= 0 || top >= out.h() || bottom < 0)
 		return;
@@ -7500,7 +7509,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
             if(IsoCapture) {
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
                 sprites.push_back({position,player.currentSprite(),nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),
-                    1.8,0,false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
+                    1.8,ArchitectureFootHeight(position),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
             } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
         }
@@ -7879,7 +7888,7 @@ void DrawFirstPerson(const Surface &output)
 	// Floor and ceiling casting: square textures recovered directly from every active Diablo tileset.
 	for (int y = 0; y < out.h(); ++y) {
 		const bool floor = y > horizon;
-		const double distance = (floor ? EyeHeight : RoomHeight - EyeHeight) * focal / std::max(1.0, std::abs(y - horizon));
+		const double distance = (floor ? ViewEyeHeight() : RoomHeight - ViewEyeHeight()) * focal / std::max(1.0, std::abs(y - horizon));
 		const Vec2 leftRay = forward - right;
 		Vec2 point = Camera + leftRay * distance;
 		const Vec2 step = right * (2 * distance / width);
@@ -7936,8 +7945,8 @@ void DrawFirstPerson(const Surface &output)
 			continue;
 		depths[x] = hit.distance;
 		const double distance = std::max(0.08, hit.distance);
-		const int top = static_cast<int>(horizon - (RoomHeight - EyeHeight) * focal / distance);
-		const int bottom = static_cast<int>(horizon + EyeHeight * focal / distance);
+		const int top = static_cast<int>(horizon - (RoomHeight - ViewEyeHeight()) * focal / distance);
+		const int bottom = static_cast<int>(horizon + ViewEyeHeight() * focal / distance);
 		const int face = hit.side ? 1 : 0;
 		const Texture &wallTexture = GetTexture(ResolveWallPiece(hit.x,hit.y));
 		const bool useNativeWall = UseNativeWall(wallTexture,face);
@@ -7975,7 +7984,7 @@ void DrawFirstPerson(const Surface &output)
 			const int x = static_cast<int>(p.screenX);
 			if (p.depth < 0.25 || p.depth > 10 || x < 0 || x >= width || (!gpuWorld&&p.depth > depths[x] + 0.1))
 				continue;
-			const int y = std::clamp(static_cast<int>(horizon + focal * EyeHeight / p.depth) - 18, 0, viewHeight - 16);
+			const int y = std::clamp(static_cast<int>(horizon + focal * ViewEyeHeight() / p.depth) - 18, 0, viewHeight - 16);
 			if(!gpuWorld&&p.depth > pixelDepths[y * width + x] + 0.2) continue;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
             if(gpuWorld&&DirectPrepared) {
