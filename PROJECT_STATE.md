@@ -5,7 +5,7 @@ Last reviewed: 2026-12-20.
 ## 0.9.5 Actor Workshop — work started
 
 - Approved normalized deterministic recipe workflow recorded in DEVELOPMENT.md and ROADMAP.md. Start from verified 0.9.4 source `8dbbd5b4916824e71030ebb62cffd0b8433d824e` (versionCode 13); preserve prior APK and release. 0.9.4 Actor Lab free roam accepted by maintainer; relink not rechecked.
-- Immediate resume: implement portable bounded sculpt field and recipe replay/undo/redo on a synthetic fixture; test, commit phase A, then wire in-world tools and local persistence for phase B. No new build until host tests and exact pin verification. Runtime queue/cache and adaptive quality are subsequent stages; no game-specific assets or recipes.
+- Phase A committed on actor branch at `386ac9b4a4822c3dcf0b942baef68f3068fb8072`: fixed-point sculpt core, versioned bounded recipe parser/replay, undo/redo, ray picking and greedy surface mesh; synthetic fixture only. Three portable C++17 contracts passed (`-Wall -Wextra -Werror`); attribution source verification passed. Exact two overlay blob hashes verified. Immediate resume: complete phase B in-world controls and local persistence from this checkpoint; then validate, bump version once and stage CI. No new build until host tests and exact pin verification. Runtime queue/cache and adaptive quality are subsequent stages; no game-specific assets or recipes.
 
 
 ## 0.9.4 — signed internal APK and first handset report
