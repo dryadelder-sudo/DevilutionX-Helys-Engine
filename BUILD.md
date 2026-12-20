@@ -50,3 +50,10 @@ Fallback geometry remains available when no valid catalog is supplied.
 
 Before binary redistribution, collect and verify notices and matching source,
 including static LGPL library relink materials. See REDISTRIBUTION.md in the prepared tree.
+
+## Build status
+
+Build #1 (0.1) has passed Android ARM64 compilation and signed-package checks.
+The exact built source is pinned at [`build-1`](../../tree/build-1), commit
+`7443054e826a749215983b3ccfc94641b211d40a`.
+On-device validation is pending; a public binary is not yet published.
