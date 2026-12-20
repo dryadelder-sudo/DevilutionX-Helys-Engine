@@ -4,16 +4,27 @@ Last reviewed: 2026-12-20.
 
 ## Active release line
 
-- **0.5 / Build #5 / Android versionCode 5 candidate**: shared facing,
-  doorway geometry-aware navigation, GLB import and user documentation.
-  0.4 is the last verified signed CI build below. Source pinned to
-  `f0bddba3f75236645196a3c48a330a7dcb231001`; CI commit `53e1cc876810ec7e98c78304ad13daed1a51c08b`;
-  run `50612301705` queued/in progress. Artifact identities remain pending.
-  Handset and Windows tests pending.
+- **0.5 / Build #5 / Android versionCode 5 — verified signed CI build**:
+  shared facing, doorway geometry-aware navigation, GLB import and user documentation.
+  Source pinned to `f0bddba3f75236645196a3c48a330a7dcb231001`; CI commit
+  `53e1cc876810ec7e98c78304ad13daed1a51c08b`. Run `50612301705` succeeded
+  (build and independent LGPL recipient-kit rebuild/relink).
+  Signed APK artifact `17360543794`; redistribution artifact `17361121492`;
+  relink evidence `17361915425`. Downloaded archive digests and all three
+  release SHA-256 sums matched. APK SHA-256:
+  `71ac76e03d496368541e0eb16154df530cfed114ccf69a525d98834e7e3dd826`.
+  Exact source ZIP SHA-256:
+  `8a169c35d5837c0e0cdc1fcb5064e028e9e02238400018f887f0656dbff0c0d7`.
+  Redistribution kit SHA-256:
+  `5291e8c2c10455dabca045f0179d94615fa373507c6e650be97623019e80282c`.
+  Host C++ tests (3/3), CI Java contract, ARM64 build, package identity,
+  permanent certificate, catalog/notices and independent relink passed.
+  Standalone APK made available to the maintainer. Real handset and Windows
+  tests remain pending; not a public binary release.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
-- Current verified CI build: **0.4 / public Build #4 / Android versionCode 4**.
+- Previous verified CI build: **0.4 / public Build #4 / Android versionCode 4**.
   Candidate source pinned to commit `a7a7c9bf5879b0ff66e8ae6d6b9826629dd64172`.
   Maintainer CI commit `b93ec36f9b09dda835a6c7163d6ec3b94679ef12`;
   run `50604148230` succeeded (build and independent LGPL relink).
@@ -86,7 +97,7 @@ Last reviewed: 2026-12-20.
 - Pinned Android CI, package/sign/relink gates passed; downloaded APK
   checksum and archive integrity matched the release manifest.
 
-## 0.4 handset evidence and next action
+## 0.4 handset evidence
 
 - Current report: `HELYS AUTODIAGNOSTICS schema=9 version=4`.
   61,453 Vulkan Direct frames, including 37,117 FPS, 18,985 ISO 3D and 5,351
@@ -104,16 +115,16 @@ Last reviewed: 2026-12-20.
   and report confirm the three separate views run. Remaining acceptance:
   doorway and oblique collision, CPU fallback, cutout in both orientations,
   persistence and in-place update with saves retained.
-- **Next planned release: 0.5 / Build #5.** See ROADMAP.md for common facing
+- **Follow-up implemented in 0.5 / Build #5.** See ROADMAP.md for common facing
   across the three views (continuous FPS, eight-direction ISO 2D and ISO 3D),
   doorway clearance, and external World Editor model import from Android
-  Download/Models and Windows Documents/DevX-Helys-Engine/Models. The 0.5 implementation is now a source candidate; see below.
+  Download/Models and Windows Documents/DevX-Helys-Engine/Models. See the verified build and pending acceptance below.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:
 [AGENTS.md](AGENTS.md).
 
-## 0.5 source candidate
+## 0.5 implementation and acceptance
 
 - Shared native-facing conversion: continuous yaw in FPS; nearest of eight
   world directions on entry to either ISO variant. ISO to FPS uses current
@@ -130,5 +141,9 @@ Keep this file current at every meaningful handoff. Repeatable process:
   assets; original GLBs remain external. Full instructions in README and
   MODEL_IMPORT.md. Other formats, transparent materials and animations
   remain unsupported.
-- Portable C++ regression tests pass. Local Java compiler / Android SDK
-  unavailable; Android compile/sign/relink and physical testing pending.
+- Portable C++ regression tests pass (3/3); Android CI Java contract,
+  native/package compilation, permanent signing identity and independent LGPL
+  relink passed. Next: test actual device update without uninstall, facing
+  across views, real doorway traversal, rear walls, custom GLB import and
+  persistence, both landscape cutout orientations and CPU fallback. Windows
+  build and runtime testing are separate and have not yet been performed.
