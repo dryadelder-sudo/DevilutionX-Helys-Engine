@@ -2,6 +2,10 @@
 
 Status: prototype, not a released build. 0.8 remains the latest signed APK.
 
+## 0.9.1 QA follow-up
+
+Initial 0.9 handset report: no discernible visual difference. The relief DEV button now cycles OFF / ON / DEEP / GRID. DEEP triples the shallow displacement but leaves feet/UVs/native gameplay unchanged; GRID uses the same depth and a palette-indexed cyan/blue UV triangle witness after native alpha masking in direct Vulkan. CPU/probe/bridge retain native colors. The GRID witness is not true wireframe outside the sprite silhouette. Export REPORT and compare ACTOR_RELIEF per view/mode counters; only successful direct presented frames count, vertices submitted do not prove visible fragments. See PROJECT_STATE.md for exact candidate and tests.
+
 ## Implemented
 
 - A presentation-only selector: validated replacement mesh > optional relief > ordinary billboard. No actor simulation, occupancy, collision, inventory, animation timing or identity change.
