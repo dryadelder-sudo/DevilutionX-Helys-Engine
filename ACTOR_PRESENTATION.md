@@ -2,6 +2,10 @@
 
 Status: prototype, not a released build. 0.8 remains the latest signed APK.
 
+## 0.9.2 directional geometry prototype
+
+The DEV WARP button defaults OFF. Enable RELIEF ON/DEEP/GRID and WARP ON in FPS3D near a multi-direction enemy. For compatible adjacent same-action/phase source frames, nearest image stays unchanged while bounded row center/span correspondence adjusts the existing relief geometry. It does not blend textures, generate character assets or add real backs. Missing, single-direction, different-size/count or incompatible/sparse frames fall back. Fixed ISO3D and native 2D unchanged. Report warp_eligible/accepted/rejected/submitted for physical testing; sums over frames, not distinct actors or visible fragments. See PROJECT_STATE.md for code/CI pins and QA.
+
 ## 0.9.1 QA follow-up
 
 Initial 0.9 handset report: no discernible visual difference. The relief DEV button now cycles OFF / ON / DEEP / GRID. DEEP triples the shallow displacement but leaves feet/UVs/native gameplay unchanged; GRID uses the same depth and a palette-indexed cyan/blue UV triangle witness after native alpha masking in direct Vulkan. CPU/probe/bridge retain native colors. The GRID witness is not true wireframe outside the sprite silhouette. Export REPORT and compare ACTOR_RELIEF per view/mode counters; only successful direct presented frames count, vertices submitted do not prove visible fragments. See PROJECT_STATE.md for exact candidate and tests.
