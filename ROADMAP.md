@@ -83,10 +83,36 @@
 - [x] Portable C++ host tests: yaw quantization, GLB bounds and malformed input,
   narrow door, rear wall and existing geometry/material contracts.
 - [x] Android CI, original signing certificate, package verification and independent LGPL relink.
+- [x] Initial physical Android report: all three views run, 28,246 Vulkan Direct frames, no drops/retries/fallback. Remaining legacy-collision suspicion and water/bridge requirements recorded.
 - [ ] Physical Android device: heading transitions, real doorway traversal,
   import/refresh/reload/deletion, malformed assets, and unchanged built-in
   catalog; in-place update with saves retained.
 - [ ] Windows build and runtime tests (source implementation only so far).
+
+## 0.6 — planned: 3D surface and collision authority
+
+- [ ] Separate legacy 2D static art collision from 3D scene collision; do not
+  unconditionally disable native gameplay guards. Explicitly classify
+  rendered fallback geometry, authored/generated mesh blockers, ground,
+  void, actors, interactive objects and triggers. Keep legacy 2D reference
+  behavior unchanged. Preserve free FPS movement and tile-based ISO 3D.
+- [ ] Add targeted collision-reason diagnostics for rejected moves (native
+  static fallback, protected interaction, solid mesh, terrain/water or
+  invalid/bounds); identify residual invisible blockers before removing
+  their ownership. Test entry, exit, rear/oblique walls and moving/removing
+  editor objects with original generic test fixtures.
+- [ ] Add shared height-aware terrain/surface representation and visibly
+  recessed water with banks; water impassable by default, based on a terrain
+  property rather than its texture. Both 3D views use the same scene.
+- [ ] Bridges supply a walkable elevated deck and connected endpoints over
+  non-walkable water. Retain bank/water collision outside deck width;
+  side/underside geometry remains solid where appropriate. Handle bridge
+  movement, removal/reload and height transitions without hardcoded map
+  coordinates; test generic original water/bridge fixtures in both views.
+- [ ] Verify backward-compatible world editor persistence, legacy 2D fallback,
+  facing, model import, and navigation; no change to package/save identity.
+- [ ] Host tests, signed ARM64 CI and independent LGPL relink; handset QA
+  and separate Windows gate.
 
 ## Later
 
