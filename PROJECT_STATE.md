@@ -2,6 +2,11 @@
 
 Last reviewed: 2026-12-21.
 
+## 0.9.6 — Actor Catalog plan / resume
+
+- Base: verified 0.9.5 source `dffc964385e40b182663714e1256c6498c67aa84`, handset edit/save/load visually accepted. Implement selectable original abstract seeds plus user-authored/authorized calibrated eight-view binary silhouette input; do not generate or distribute specific existing game assets. Add catalog screen with GENERATE (initial volume or matching saved recipe replay) and SAVE RECIPE, stable per-input identity, original AW1 compatibility and per-input AW2 recipes. Android file picker should stage bounded inputs in private inbox, refresh explicitly; validate independently native-side. Match content hash, never overwrite another actor recipe. Test mismatches, replay and missing/corrupt input; then 0.9.6/versionCode 15 if build staged. Adaptive quality, textures, animation, background runtime generation remain later. Keep 0.8 public and do not monitor CI.
+
+
 ## 0.9.5 — signed internal APK, handset QA pending
 
 - CI run [50690800944](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/runs/50690800944), build job 156417407330 successfully compiled ARM64, permanent signing and package identity/ABI/catalog/notices checks. Relink job 156421946586 was in progress at maintainer-requested check; no further monitoring. Source pin `dffc964385e40b182663714e1256c6498c67aa84`, CI pin `0a7e1ea534833fe5c6eda94dee65739a4d54572a`. Android 0.9.5/versionCode 14, permanent signing certificate matched locally.
