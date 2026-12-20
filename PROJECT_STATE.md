@@ -247,6 +247,33 @@ Keep this file current at every meaningful handoff. Repeatable process:
 - Water/bridge acceptance, editor persistence and Windows tests remain
   pending. No new build requested by this report.
 
+### 0.6 source audit following handset feedback
+
+Audited local copies against the exact verified 0.6 CI source ZIP (all six
+relevant source files byte-identical). Confirmed three distinct issues:
+
+- `RebuildArchitectureNavigation` preserves Native ownership where reference
+  art remains visible, and `ResolveSurfaceCollision` returns -1 there,
+  permitting `IsTileNotSolid` / `IsTileSolid` to read original static flags.
+  Protected cells also return -1 before mesh/water tests. Distinguish dynamic
+  actor/object occupancy and real protected surfaces from legacy static art.
+- `ArchitectureCollisionGrid::GameplayAt(x,y,Enabled)` blocks authored
+  geometry touching tile centers in ISO, while FPS uses the base cell and
+  fractional circle tests. A compiled generic shifted-wall probe confirmed
+  ISO cell=blocked, FPS cell=open, center does not fit, offset fits.
+  This is a genuine distinction between discrete and continuous movement.
+- ISO uses `CanStepNative` neighbor-corner veto plus `FirstPersonArchitectureStep`
+  swept mesh clearance, `PlrDirOK` side-cell veto, and controller
+  `IsPathBlocked`. FPS free-tile commit still checks native corner policy
+  but with the FPS-specific cell query. Both modes use `PosOkPlayer`,
+  including town NPC occupancy. Do not remove actor guards; replace redundant
+  legacy static corner rules in 3D with scene-aware swept clearance including
+  terrain and dynamic objects. Native ISO 2D remains unchanged.
+- Probe confirms legacy fallback returns -1 for retained native-solid
+  references and protected cells; exact cause at the reported NPC position
+  still requires coordinate-specific device collision evidence. No code change
+  or CI triggered during this audit.
+
 ## Attribution packaging — after the pinned 0.6 source
 
 The development branch contains the version-independent Helys attribution,
