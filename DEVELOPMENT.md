@@ -240,3 +240,24 @@ Native corner vetoes are bypassed only in the active supported 3D scene.
 Floor material selection is independent of movement policy. Native 2D and
 unsupported levels remain untouched. Host tests establish generic behavior,
 not the reported exact handset doorway or full native compilation.
+
+## 0.8 bounded height-navigation contract (candidate)
+
+`ArchitectureCollisionGrid` retains authored full faces in spatial buckets alongside the existing projected occupancy. Flat faces with positive support elevation no higher than `ArchitectureMaxStepHeight = .30` are considered for foot support within the actor circle. Body clearance uses the support-relative .06..1.1 interval; ceiling faces above the original interval can therefore block a raised actor. Generic non-authored props retain their original base occupancy. No arbitrary solid-face removal, location-specific exceptions, or stacking. Ground height returns to zero after leaving the low support. The same `Fits` query drives ISO centered destinations/edge sweeps and continuous FPS movement; native 2D, water and real actor occupancy are unchanged. The perspective eye is relative to the foot datum and the ISO actor billboard uses that datum. The current implementation is a bounded contact/snap approximation, not gravity, ramp interpolation, general stairs or full capsule physics. Validate render/collision parity and roof/actor clearance on real device. Full validation and source pin are required before the 0.8 release workflow.
+
+Full prepared-source host evidence: all three C++17 contracts and Helys source attribution passed using verified 0.7 source and exact candidate blobs. Java export contract passed with local JDK 21; pinned CI JDK 17 and Android native compilation still pending.
+
+### 0.8 visual step easing
+
+The shared local-player presentation state uses a 130 ms cubic smoothstep from
+its displayed value to the current authored support height, with elapsed SDL
+milliseconds, retargeting from the displayed value and no overshoot. Collision
+always uses the exact support/body interval; presentation is not an input to
+movement or native occupancy. FPS uses the eased eye in CPU and GPU view data;
+ISO uses the same eased local-player billboard elevation. First sample after
+scene preparation, level change, legacy mode, stale gap (>250 ms), or teleport
+(>2 tiles) resets immediately. Continuous 3D switch preserves the state.
+This is not ramp physics or stacked floors; near ledges the visual feet can
+briefly differ from the physical foot datum during the easing. Physical runtime
+acceptance and route around the NPC remain pending. Host tests are not a native
+Android build or handset test.

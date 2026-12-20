@@ -31,6 +31,25 @@
 using namespace devilution::first_person;
 int main()
 {
+    { // Render easing is independent of the authoritative support query.
+        ArchitectureHeightPresentation smooth,fast,slow;
+        smooth.Reset(0.);
+        assert(smooth.Advance(.30,0.)==0.);
+        const auto middle=smooth.Advance(.30,65.);
+        assert(std::abs(middle-.15)<1e-9);
+        assert(std::abs(smooth.Advance(.30,65.)-.30)<1e-9);
+        assert(std::abs(smooth.Advance(0.,65.)-.15)<1e-9);
+        assert(std::abs(smooth.Advance(0.,65.))<1e-9);
+        fast.Reset();slow.Reset();
+        for(int i=0;i<13;++i)fast.Advance(.24,5.);
+        assert(std::abs(fast.Advance(.24,0.)-slow.Advance(.24,65.))<1e-9);
+        const auto partial=fast.Advance(.24,20.);
+        assert(std::abs(fast.Advance(0.,0.)-partial)<1e-9);
+        assert(fast.Advance(0.,20.)<partial);
+        assert(std::abs(fast.Advance(0.,130.))<1e-9);
+        smooth.Reset(.24);
+        assert(std::abs(smooth.Advance(.24,0.)-.24)<1e-9);
+    }
     { // An original, generic 5x3 water-crossing fixture.
         SurfaceGrid grid; grid.Reset(5,3);
         for(int y=0;y<3;++y)assert(grid.Set(2,y,SurfaceType::Water));
@@ -193,6 +212,37 @@ int main()
         assert(door.StepFits({6.5,8.5},{6.5,9.5}));
         assert(door.Fits({6.5,8.95}));
         assert(!door.Fits({6.18,8.95}));
+        // A low authored threshold is climbable in both directions. Its
+        // actual riser remains geometry, not an unconditional ignored face.
+        ArchitectureCollisionGrid stepGrid;
+        PropVolume threshold=quad(5.,5.,.24,1.,1.);
+        auto riser=quad(5.,5.,.24,1.,1.);
+        for(auto &face:riser.faces)for(auto &v:face.vertices) {
+            v.height=(v.position.x-5.)*.24;
+            v.position.x=5.;
+        }
+        threshold.faces.insert(threshold.faces.end(),riser.faces.begin(),riser.faces.end());
+        stepGrid.Reset(20,20);stepGrid.Add(threshold,true);
+        assert(stepGrid.FootHeight({4.5,5.5})==0.);
+        assert(std::abs(stepGrid.FootHeight({5.5,5.5})-.24)<1e-8);
+        assert(stepGrid.Fits({5.,5.5}));
+        assert(stepGrid.TileStepFits(4,5,5,5)&&stepGrid.TileStepFits(5,5,4,5));
+        assert(stepGrid.GameplayAt(5,5,false)!=ArchitectureCollision::Blocked);
+        assert(stepGrid.StepFits({5.5,5.5},{6.5,5.5}));
+        // Raising the feet must not bypass a newly intersected ceiling.
+        stepGrid.Add(quad(5.,5.,1.24,1.,1.),true);
+        assert(!stepGrid.Fits({5.5,5.5})&&!stepGrid.TileStepFits(4,5,5,5));
+        // A high platform is not a climbable threshold; a bare solid wall
+        // of the same low height remains blocking without a support top.
+        stepGrid.Reset(20,20);stepGrid.Add(quad(5.,5.,.55,1.,1.),true);
+        assert(stepGrid.FootHeight({5.5,5.5})==0.&&!stepGrid.Fits({5.5,5.5}));
+        stepGrid.Reset(20,20);stepGrid.Add(riser,true);
+        assert(!stepGrid.Fits({5.,5.5}));
+        // Non-authored generated props still use their original occupancy.
+        stepGrid.Reset(20,20);stepGrid.Add(threshold,false);
+        assert(stepGrid.GameplayAt(5,5,true)==ArchitectureCollision::Blocked);
+        assert(stepGrid.FootHeight({5.5,5.5})==0.);
+        stepGrid.Reset(20,20);assert(stepGrid.FootHeight({5.5,5.5})==0.);
         PropVolume reversed;
         addWall(reversed,{4.05,4.05},{8.95,4.05},true);
         addWall(reversed,{8.95,4.05},{8.95,8.95},true);

@@ -80,6 +80,34 @@ inline bool FootprintOwnsTile(const SceneFootprint &f,int x,int y)
 // Ordinary props use their existing center-radius approximation. Authored
 // walls also supercover every tile touched by the clipped projected surface,
 // so thin or shifted walls between tile centers cannot disappear.
+// First vertical-navigation contract: only authored flat thresholds up to
+// 0.30 world tiles above base terrain; no stacked floors or arbitrary climbs.
+inline constexpr double ArchitectureMaxStepHeight = .30;
+// Render-only easing. The authoritative foot support and body collision
+// always use the exact geometry query, never this interpolated value.
+inline constexpr double ArchitectureStepEaseMs = 130.;
+class ArchitectureHeightPresentation {
+public:
+    void Reset(double height=0.) {
+        value_=start_=target_=std::clamp(height,0.,ArchitectureMaxStepHeight);
+        elapsed_=ArchitectureStepEaseMs;
+    }
+    double Advance(double height,double deltaMs) {
+        height=std::clamp(height,0.,ArchitectureMaxStepHeight);
+        if(std::abs(height-target_)>1e-8) {
+            start_=value_;
+            target_=height;
+            elapsed_=0.;
+        }
+        elapsed_=std::min(ArchitectureStepEaseMs,elapsed_+std::max(0.,deltaMs));
+        const double t=elapsed_/ArchitectureStepEaseMs;
+        const double u=t*t*(3.-2.*t);
+        value_=start_+(target_-start_)*u;
+        return value_;
+    }
+private:
+    double value_=0.,start_=0.,target_=0.,elapsed_=ArchitectureStepEaseMs;
+};
 enum class ArchitectureCollision : int8_t { Native = -1, Open = 0, Blocked = 1 };
 class ArchitectureCollisionGrid {
 public:
@@ -87,6 +115,7 @@ public:
         width_ = width; height_ = height; extraWallCells_=0;
         data_.assign(size_t(width) * height, ArchitectureCollision::Native);
         base_=data_;center_.assign(data_.size(),false);buckets_.assign(data_.size(),{});polygons_.clear();edgeCache_.assign(data_.size(),{});edgeCacheUsed_=false;
+        heightBuckets_.assign(data_.size(),{});heightFaces_.clear();
     }
     void Open(size_t cell) {
         if (cell < data_.size() && data_[cell] == ArchitectureCollision::Native)
@@ -101,12 +130,35 @@ public:
     ArchitectureCollision GameplayAt(int x,int y,bool freeMotion) const {
         if(x<0||y<0||x>=width_||y>=height_||base_.empty())return ArchitectureCollision::Native;
         const auto i=size_t(x)*height_+y;
-        return !freeMotion&&center_[i]?ArchitectureCollision::Blocked:base_[i];
+        return !freeMotion&&!Fits({x+.5,y+.5})?ArchitectureCollision::Blocked:base_[i];
+    }
+    double FootHeight(Vec2 p) const {
+        const int x=Tile(p.x),y=Tile(p.y);
+        if(x<0||y<0||x>=width_||y>=height_||heightBuckets_.empty())return 0.;
+        double z=0.;
+        for(auto id:heightBuckets_[size_t(x)*height_+y]) {
+            const auto &face=heightFaces_[id];
+            if(face.support>z&&Touches(face.points,p))z=face.support;
+        }
+        return z;
     }
     bool Fits(Vec2 p) const {
         const int x=Tile(p.x),y=Tile(p.y);
         if(x<0||y<0||x>=width_||y>=height_||buckets_.empty())return true;
-        for(auto id:buckets_[size_t(x)*height_+y])if(Touches(polygons_[id],p))return false;
+        const auto i=size_t(x)*height_+y;
+        const double feet=FootHeight(p);
+        if(feet==0.) {
+            for(auto id:buckets_[i])if(Touches(polygons_[id],p))return false;
+        } else {
+            // Re-test the full authored body interval at raised foot height.
+            // A low riser is below the feet; walls and low ceilings remain solid.
+            for(auto id:heightBuckets_[i]) {
+                const auto &face=heightFaces_[id];
+                if(face.maxZ<feet+.06||face.minZ>feet+1.1)continue;
+                const auto clipped=ClipBody(face.points,feet+.06,feet+1.1);
+                if(clipped.size()>=2&&Touches(clipped,p))return false;
+            }
+        }
         return true;
     }
     bool StepFits(Vec2 a,Vec2 b) const {
@@ -140,25 +192,12 @@ public:
             polygon.reserve(5);
             for (const auto &v : face.vertices)
                 polygon.push_back({v.position.x, v.position.y, v.height});
-            for (const auto &plane : {std::pair<double,bool>{bottom,true}, {top,false}}) {
-                if (polygon.empty()) break;
-                std::vector<TownVolumePoint> next;
-                const auto inside = [&](const TownVolumePoint &p) { return plane.second ? p.z >= plane.first : p.z <= plane.first; };
-                for (size_t i = 0; i < polygon.size(); ++i) {
-                    const auto a = polygon[i], b = polygon[(i + 1) % polygon.size()];
-                    const bool ai = inside(a), bi = inside(b);
-                    if (ai) next.push_back(a);
-                    if (ai != bi) {
-                        const double t = (plane.first - a.z) / (b.z - a.z);
-                        next.push_back({a.x + t*(b.x-a.x), a.y + t*(b.y-a.y), plane.first});
-                    }
-                }
-                polygon = std::move(next);
-            }
+            if(coverWalls)AddHeightFace(polygon);
+            polygon=ClipBody(std::move(polygon),bottom,top);
             if (polygon.size() < 2) continue;
             double x0=polygon[0].x,x1=x0,y0=polygon[0].y,y1=y0;
             for (auto v:polygon) { x0=std::min(x0,v.x);x1=std::max(x1,v.x);y0=std::min(y0,v.y);y1=std::max(y1,v.y); }
-            const auto touches = [&](Vec2 p) { return Touches(polygon,p); };
+            const auto touches = [&](Vec2 p) { return Touches(polygon,p); }; 
             size_t polygonId=0;
             if(coverWalls) { polygonId=polygons_.size();polygons_.push_back(polygon); }
             // Segment / tile intersection is independent of face winding and
@@ -202,6 +241,45 @@ public:
         }
     }
 private:
+    struct HeightFace {
+        std::vector<TownVolumePoint> points;
+        double minZ,maxZ,support;
+    };
+    void AddHeightFace(const std::vector<TownVolumePoint> &p) {
+        double x0=p[0].x,x1=x0,y0=p[0].y,y1=y0,z0=p[0].z,z1=z0;
+        for(auto v:p) {
+            x0=std::min(x0,v.x);x1=std::max(x1,v.x);y0=std::min(y0,v.y);y1=std::max(y1,v.y);
+            z0=std::min(z0,v.z);z1=std::max(z1,v.z);
+        }
+        if(z1<=0.||z0>1.1+ArchitectureMaxStepHeight)return;
+        // Flat non-degenerate triangles only. Winding is deliberately not
+        // trusted; open/underside models still undergo full body clearance.
+        const double area=(p[1].x-p[0].x)*(p[2].y-p[0].y)-(p[1].y-p[0].y)*(p[2].x-p[0].x);
+        const double support=z1<=ArchitectureMaxStepHeight+1e-9&&z0>0.&&z1-z0<1e-6&&std::abs(area)>1e-10?z1:0.;
+        const size_t id=heightFaces_.size();
+        heightFaces_.push_back({p,z0,z1,support});
+        for(int x=std::max(0,Tile(x0-.22));x<=std::min(width_-1,Tile(x1+.22));++x)
+            for(int y=std::max(0,Tile(y0-.22));y<=std::min(height_-1,Tile(y1+.22));++y)
+                heightBuckets_[size_t(x)*height_+y].push_back(id);
+    }
+    static std::vector<TownVolumePoint> ClipBody(std::vector<TownVolumePoint> polygon,double bottom,double top) {
+        for(const auto &plane:{std::pair<double,bool>{bottom,true},{top,false}}) {
+            if(polygon.empty())break;
+            std::vector<TownVolumePoint> next;
+            const auto inside=[&](const TownVolumePoint &p){return plane.second?p.z>=plane.first:p.z<=plane.first;};
+            for(size_t i=0;i<polygon.size();++i) {
+                const auto a=polygon[i],b=polygon[(i+1)%polygon.size()];
+                const bool ai=inside(a),bi=inside(b);
+                if(ai)next.push_back(a);
+                if(ai!=bi) {
+                    const double t=(plane.first-a.z)/(b.z-a.z);
+                    next.push_back({a.x+t*(b.x-a.x),a.y+t*(b.y-a.y),plane.first});
+                }
+            }
+            polygon=std::move(next);
+        }
+        return polygon;
+    }
     static bool Touches(const std::vector<TownVolumePoint> &polygon,Vec2 p) {
                 bool pos=false, neg=false;
                 double area=0;
@@ -224,6 +302,8 @@ private:
     std::vector<bool> center_;
     std::vector<std::vector<size_t>> buckets_;
     std::vector<std::vector<TownVolumePoint>> polygons_;
+    std::vector<HeightFace> heightFaces_;
+    std::vector<std::vector<size_t>> heightBuckets_;
     int width_=0,height_=0;
     size_t extraWallCells_=0;
     std::vector<ArchitectureCollision> data_;

@@ -151,3 +151,17 @@
   with matching notices and corresponding source/relink materials.
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
+
+## 0.8 — candidate: bounded step-up/down and shared character elevation
+
+- [x] Record 0.7 handset observation: a low visible threshold blocks FPS entry; ISO 3D cannot route behind the nearby NPC. The precise model/actor contribution is still unverified.
+- [x] Implement generic authored mesh foot support for flat triangles above the base plane up to 0.30 world tiles; no named-location exceptions. Raise/lower the foot datum on contact and re-check body clearance against the original mesh at that elevation. Keep generated non-authored props, water, bounds, real actors and transition guards solid.
+- [x] Share the same geometry solver between continuous FPS circle queries and tile-centered ISO destinations/edge sweeps. Ground the FPS eye and ISO player billboard on this datum; native 2D and save formats remain unchanged.
+- [x] All three full C++17 contract tests passed with -O2 -Wall -Wextra -Werror using recovered verified 0.7 prepared tree plus the exact candidate changes; existing wall/opening and new threshold/ceiling cases passed.
+- [x] Recover exact prepared source/catalog and verify baseline and candidate blob identities; all three C++ tests, Java export contract (local JDK 21) and source attribution passed.
+- [x] Add 130 ms elapsed-time smooth height presentation for FPS eye and ISO player, preserving exact physical support/collision. Prepare first scene sample, reset on discontinuities, request redraws while easing and preserve state when switching directly between 3D views. Host rise/fall, time partition, reversal and reset tests pass.
+- [ ] Native compile/package, runtime performance, render/collision parity and handset acceptance still pending.
+- [ ] Verify on the actual handset whether the threshold is within the step height and whether its top geometry is flat. Observe step up/down, head clearance, diagonal traversal, rear walls and the route around the NPC. If ISO has a remaining actor/edge constraint, log the actual rejection cause and adjust routing without allowing movement through actors or reverting to continuous ISO movement.
+- [ ] Add ramps, larger elevation differences, explicit walkable surface tags, per-floor connectivity and general stacked surfaces only after bounded thresholds are accepted. Avoid automatically inheriting legacy art collision.
+- [x] Set 0.8/versionCode 8 for release candidate.
+- [ ] Prepare restricted CI manifest from merged exact code, retain permanent 0.1 signing identity and launch ARM64 CI; send run link without polling. Independent relink before public promotion.
