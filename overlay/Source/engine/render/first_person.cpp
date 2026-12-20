@@ -2470,7 +2470,7 @@ void FinishSceneCapture()
     // misses for the actual referenced level materials, validating new CEL
     // reads first. Keep missing/invalid counters honest on rejection.
     RecordScene("terrain", [](SceneFrame &scene){
-        const int range = scene.view.isometric ? std::max(32,int(std::ceil(std::max(scene.view.width*.5,scene.view.height)/scene.view.focal))+4) : static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
+        const int range = scene.view.isometric ? IsoCaptureRadius(scene.view.width, scene.view.height, scene.view.focal) : static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
         const int centerX = Tile(Camera.x), centerY = Tile(Camera.y);
         if (scene.liveCapture && scene.Complete() && scene.terrainRevision != 0
             && centerX - range >= scene.x0 && centerX + range < scene.x1

@@ -28,6 +28,9 @@ using namespace devilution::first_person;
 int main()
 {
     {
+        assert(IsoCaptureRadius(800, 400, IsoTileFocal) == 32);
+        assert(IsoCaptureRadius(4000, 1600, IsoTileFocal) == 49);
+        assert(IsoCaptureRadius(800, 2000, IsoTileFocal) == 49);
         const Vec2 anchor{10.5,20.5};
         SceneView view{anchor,IsoYaw,0,1.3,2.6,1,IsoTileFocal,200,32,800,400,true,400};
         for(const auto offset:std::array<Vec2,4>{{{1,0},{0,1},{-2,3},{.25,-.75}}}) {

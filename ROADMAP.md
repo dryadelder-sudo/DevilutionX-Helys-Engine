@@ -12,6 +12,7 @@
 - [x] Model-surface collision rasterization and native town navigation query.
 - [x] Quarter-tile placement, per-axis additive scale and fine numeric transforms.
 - [x] ISO 3D V1: shared Vulkan world geometry and orthographic view; legacy 2D fallback.
+- [x] ISO 3D uses native tile-based navigation; FPS 3D retains continuous free movement.
 - [x] Portable catalog, projection, collision and rendering contract tests.
 - [ ] Android ARM64 compilation, signing, matching source and independent relink.
 - [ ] Device validation of camera alignment, movement, editing, reload and interactions.
