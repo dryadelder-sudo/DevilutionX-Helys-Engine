@@ -1,4 +1,4 @@
-def previewVersionCode = 12
+def previewVersionCode = 13
 def fpFetchContentDir = System.getenv('FP_ANDROID_FETCHCONTENT_DIR')
 def fpOfflineSources = System.getenv('FP_ANDROID_OFFLINE_SOURCES')
 def legalAssetsDir = layout.buildDirectory.dir('generated/legal-assets')
@@ -40,7 +40,7 @@ android {
 		minSdkVersion 21
 		targetSdkVersion 35
 		versionCode previewVersionCode
-		versionName "0.9.3"
+		versionName "0.9.4"
 		externalNativeBuild {
 			cmake {
 				arguments "-DANDROID_STL=c++_static", "-DFP_ANDROID_VERSION_CODE=${previewVersionCode}"
