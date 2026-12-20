@@ -1,0 +1,21 @@
+DevX – Helys Engine
+Original project contributions, 2026.
+
+Project maintainer: Dryadelder (dryadelder-sudo)
+
+Source:
+https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine
+
+Redistributions containing Helys Engine contributions,
+whether in source or binary form, must retain this
+attribution notice and the applicable license notices.
+
+Modified versions must clearly identify their modifications.
+
+Upstream and third-party components retain their
+respective authorship and licenses.
+
+This notice applies only to Helys-specific contributions
+to the extent of the rights the maintainer may license.
+It does not replace or impose additional restrictions on
+independent upstream or third-party components.

@@ -204,3 +204,23 @@ walls, elevated geometry, view transitions and safe-area scaling.
 Once an Android build is triggered, report the exact GitHub Actions run link and stop. No periodic CI polling or status checks. Resume checking, failure diagnosis, signing/relink verification and artifact delivery only at the maintainer's explicit request. The workflow continues independently; stopping monitoring does not cancel it.
 
 When the maintainer requests a check and the complete release CI has succeeded, verify the signed standalone APK, matching checksums and independent LGPL relink, then immediately deliver the actual `.apk` as a direct downloadable attachment/link (not merely the Actions URL, ZIP, or build status). Persist it in the maintainer's file Library and verified restricted backup. If CI has not fully succeeded, send the current status and Actions URL, then stop; no polling. Never re-sign or substitute a different build.
+
+## Helys attribution release gate
+
+The approved project notice is `HELYS-NOTICE.txt`, with identical overlay
+and Windows resource copies. The existing Show Credits view prepends the
+project attribution while retaining all existing credits. The Android Gradle
+notice task and the redistribution collector include the full notice.
+
+Before building, run `python3 tools/verify_helys_notice.py` in the prepared
+source tree. Add the post-package verification to the next pinned Android CI
+workflow after package checks and before artifacts are uploaded:
+
+```sh
+python3 tools/verify_helys_notice.py --apk /path/to/signed.apk \
+  --source-zip /path/to/exact-source.zip --kit /path/to/redistribution-kit.tar.gz
+```
+
+For a Windows ZIP distribution also pass `--windows-zip /path/to/package.zip`.
+These checks compare the actual notice bytes to the prepared original. Do not
+distribute if any checks fail. Preserve exact prior source and binary pins.

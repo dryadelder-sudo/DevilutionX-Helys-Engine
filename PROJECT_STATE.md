@@ -216,3 +216,15 @@ Keep this file current at every meaningful handoff. Repeatable process:
   of appropriate painted surfaces and doorway/legacy collision, facing,
   editor/GLB persistence, in-place update and CPU/native 2D fallback.
   Windows compile and runtime are separate pending checks.
+
+## Attribution packaging — after the pinned 0.6 source
+
+The development branch contains the version-independent Helys attribution,
+contribution ledger and updated modification notices in both repository and
+prepared source. Android packaging and recipient kit copy the exact notice;
+Windows packaging includes the matching LICENSE resource. The existing
+Show Credits screen prepends Helys attribution and retains all upstream lines.
+These changes do not retroactively alter the already pinned 0.6 release
+artifacts; include them in the next versioned build and verify with
+`tools/verify_helys_notice.py`. Android compilation and Windows packaging for
+these attribution changes remain unverified until the next build.

@@ -194,3 +194,16 @@ The same host world-probe test now covers original water/bridge navigation,
 water height and bank geometry, cache invalidation and bounded metadata IO.
 The permanent Android signing identity, application ID and existing saves are
 unchanged. 0.6 Android CI/package/relink and physical testing remain pending.
+
+## Helys attribution (next versioned build)
+
+The source tree contains `HELYS-NOTICE.txt` and its matching Windows
+`Packaging/resources/LICENSE.HELYS-NOTICE.txt`. Android packages the full
+notice in `assets/engine-notices/` and the redistribution collector also
+copies it to `assets/redistribution/` and the recipient kit. The in-app Show
+Credits section includes Helys attribution without discarding existing authors.
+
+Run `python3 tools/verify_helys_notice.py` in the prepared tree before building.
+Verify packaged APK, exact source archive, recipient kit and any Windows ZIP
+with the documented options before delivery. The prior pinned 0.6 artifacts
+do not include these later notice changes.

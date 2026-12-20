@@ -1,6 +1,6 @@
 THIS IS MODIFIED SOFTWARE.
 
-DevX - Helys Engine 0.3 — Build 3
+DevX - Helys Engine — project modification notice
 Based on DevilutionX (diasurgical and contributors), and Plops / plopsDOTio
 first-person 0.3.2. https://github.com/diasurgical/devilutionX
 https://forge.plops.io/t/diablo-first-person-devilutionx-mod-for-windows
@@ -10,7 +10,11 @@ Helys / dryadelder-sudo modifications: ARM64 Android integration, CPU and
 Vulkan rendering paths, shared world and indexed material contracts, procedural
 geometry and material generation, model catalog handling, world editing,
 ground categories, diagnostics, orthographic ISO 3D, generated-scene collision
-ownership, packaged catalog validation and portable contract tests.
+ownership, packaged catalog validation, shared actor-facing controls,
+geometry-aware navigation, local GLB import, explicit terrain surfaces,
+recessed water and bridge decks, and portable contract tests.
+Retain HELYS-NOTICE.txt with distributions containing Helys contributions.
+See CONTRIBUTIONS.md in the public repository for the contribution ledger.
 
 Douglas Pan (douglasopan/diablo-3d), Sustainable Use License 1.0:
 https://github.com/douglasopan/diablo-3d

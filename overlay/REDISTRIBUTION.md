@@ -1,6 +1,8 @@
 # Redistribution
 
-THIS IS MODIFIED SOFTWARE. Read LICENSE.md and MODIFICATION-NOTICE.txt.
+THIS IS MODIFIED SOFTWARE. Read LICENSE.md, MODIFICATION-NOTICE.txt and HELYS-NOTICE.txt.
+Retain the Helys attribution notice in source and binary redistributions of
+Helys-specific contributions, along with all applicable upstream notices.
 Free non-commercial distribution under the Sustainable Use License.
 Third-party licenses remain independent; see THIRD-PARTY-NOTICES.
 For statically linked libsmackerdec (LGPL 2.1) and SDL_audiolib (LGPL 3 or later),

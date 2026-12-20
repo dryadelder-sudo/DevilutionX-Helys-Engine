@@ -28,7 +28,8 @@ supply their own lawfully obtained game data. The grant covers the author's
 own work only.
 
 [Build instructions](BUILD.md) · [Roadmap](ROADMAP.md) · [License](LICENSE.md)
-· [Attribution](MODIFICATION-NOTICE.txt)
+· [Attribution](MODIFICATION-NOTICE.txt) · [Helys notice](HELYS-NOTICE.txt)
+· [Project contributions](CONTRIBUTIONS.md)
 
 Maintainer documentation: [Project instructions](AGENTS.md) ·
 [Current project state](PROJECT_STATE.md) · [Development and release workflow](DEVELOPMENT.md).

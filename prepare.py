@@ -37,6 +37,8 @@ try:
                 with z.open(info) as inp, dst.open("wb") as file:
                     shutil.copyfileobj(inp, file)
     repo = Path(__file__).resolve().parent
+    if (repo / "HELYS-NOTICE.txt").read_bytes() != (repo / "overlay" / "HELYS-NOTICE.txt").read_bytes():
+        raise ValueError("Helys attribution notice copies differ")
     shutil.copytree(repo / "overlay", out, dirs_exist_ok=True)
     shutil.copy2(repo / "LICENSE.md", out / "LICENSE.md")
     shutil.copytree(repo / "notices", out / "HELYS-NOTICES", dirs_exist_ok=True)

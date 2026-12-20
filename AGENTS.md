@@ -80,3 +80,15 @@ Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 After pushing a release build, send the maintainer the GitHub Actions run link and end the turn. Do not poll, monitor, or repeatedly check the CI status while it runs; this unnecessarily consumes the user's limits. Check the run, diagnose failures, verify artifacts and deliver the APK only when the maintainer explicitly asks. Never cancel a running build just because monitoring is stopped.
 
 When the maintainer requests a check and the complete release CI has succeeded, verify the signed standalone APK, matching checksums and independent LGPL relink, then immediately deliver the actual `.apk` as a direct downloadable attachment/link (not merely the Actions URL, ZIP, or build status). Persist it in the maintainer's file Library and verified restricted backup. If CI has not fully succeeded, send the current status and Actions URL, then stop; no polling. Never re-sign or substitute a different build.
+
+## Project attribution and packaging
+
+Keep the root and overlay `HELYS-NOTICE.txt` copies byte-identical to the
+Windows `Packaging/resources/LICENSE.HELYS-NOTICE.txt` resource. Maintain
+`CONTRIBUTIONS.md` and the root/prepared modification notices without
+removing upstream credits or altering upstream license terms. The next
+versioned release must include the notice in source, Android engine and
+redistribution assets, recipient kit, Windows packages, and the Credits view.
+Use the prepared-tree verifier `tools/verify_helys_notice.py` before building
+and after packaging with the appropriate archive arguments. Do not overwrite
+previous successful release artifacts.

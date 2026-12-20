@@ -54,7 +54,7 @@ def main():
     if legal.exists():
         shutil.rmtree(legal)
     legal.mkdir(parents=True)
-    for name in ("LICENSE.md", "MODIFICATION-NOTICE.txt", "REDISTRIBUTION.md"):
+    for name in ("LICENSE.md", "MODIFICATION-NOTICE.txt", "REDISTRIBUTION.md", "HELYS-NOTICE.txt"):
         shutil.copyfile(ROOT / name, legal / name)
     shutil.copytree(ROOT / "THIRD-PARTY-NOTICES", legal / "inherited-notices")
     inherited_deps = legal / "inherited-notices/_deps"

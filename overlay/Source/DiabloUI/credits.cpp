@@ -184,7 +184,21 @@ bool UiCreditsDialog()
 	ArtBackgroundWidescreen = LoadOptionalClx("ui_art\\creditsw.clx");
 	LoadBackgroundArt("ui_art\\credits");
 
-	return TextDialog(CreditLines, CreditLinesSize);
+	// Prepend original project attribution; retain every upstream credit.
+	std::vector<const char *> allCredits {
+	    "DevX - Helys Engine",
+	    "Original project contributions, 2026",
+	    "Project maintainer: Dryadelder (dryadelder-sudo)",
+	    "",
+	    "https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine",
+	    "Redistributions containing Helys contributions must retain attribution and applicable license notices.",
+	    "Modified versions must identify their modifications.",
+	    "Full notice: HELYS-NOTICE.txt",
+	    "Upstream and third-party authorship and licenses remain independent.",
+	    "",
+	};
+	allCredits.insert(allCredits.end(), CreditLines, CreditLines + CreditLinesSize);
+	return TextDialog(allCredits.data(), allCredits.size());
 }
 
 bool UiSupportDialog()

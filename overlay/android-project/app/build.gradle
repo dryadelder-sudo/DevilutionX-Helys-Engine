@@ -4,7 +4,12 @@ def fpOfflineSources = System.getenv('FP_ANDROID_OFFLINE_SOURCES')
 def legalAssetsDir = layout.buildDirectory.dir('generated/legal-assets')
 def copyEngineNotices = tasks.register('copyEngineNotices', Sync) {
     into legalAssetsDir.map { it.dir('engine-notices') }
-    from('../../LICENSE.md', '../../MODIFICATION-NOTICE.txt', '../../REDISTRIBUTION.md')
+    from('../../LICENSE.md', '../../MODIFICATION-NOTICE.txt', '../../REDISTRIBUTION.md', '../../HELYS-NOTICE.txt')
+    doFirst {
+        if (!project.file('../../HELYS-NOTICE.txt').isFile()) {
+            throw new GradleException('Required Helys attribution notice is missing')
+        }
+    }
     from('../../THIRD-PARTY-NOTICES') {
         into 'third-party'
         eachFile { f -> f.path = f.path.replace('third-party/_deps/', 'third-party/deps/') }
