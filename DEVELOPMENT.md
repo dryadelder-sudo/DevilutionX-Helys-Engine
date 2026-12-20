@@ -261,3 +261,14 @@ This is not ramp physics or stacked floors; near ledges the visual feet can
 briefly differ from the physical foot datum during the easing. Physical runtime
 acceptance and route around the NPC remain pending. Host tests are not a native
 Android build or handset test.
+
+## Actor Workshop — deterministic recipe reconstruction (approved 2026-12-20)
+
+Status: planned architecture, not implemented in 0.9.4. Carve once, save the recipe and local model, share only the recipe, reproduce locally on each user's installation.
+
+- Author selects a native actor/action and calibrated sprite views from their own lawful local game data (or licensed external inputs). Workshop records ordered carving, volume edits, smoothing, remeshing, scale/anchor, texture projection and later rig/animation operations as a versioned declarative recipe. Preview and save the generated model locally; replay the recipe from clean inputs to verify it reproduces the authored result.
+- Distribute only reviewed operation parameters, stable actor/action IDs, input fingerprints, generator/schema version and deterministic seed. No embedded sprites, textures, complete mesh/vertex dumps or encoded model payloads. Recipes require separate provenance/licensing review; this architecture is not a legal clearance.
+- At first encounter in supported 3D presentation, resolve the matching recipe and input fingerprints, deduplicate a bounded asynchronous generation job, continue rendering the native sprite while processing, then publish the validated local mesh on a safe render boundary. Preserve native actor identity, simulation, collision, action/frame timing and legacy 2D. Missing, invalid or mismatched recipes/inputs, cancellation, budget exhaustion or generation failure retain sprite fallback.
+- Persist generated models locally (GLB or validated internal cache); key by actor/action, input hash, recipe hash, generator version and output settings. Atomic writes, bounded storage, validation and targeted invalidation on recipe/input/version changes. No automatic upload of generated assets. Same inputs and version must reproduce canonical geometry; cross-platform determinism must be tested rather than assumed.
+- Recipe parser uses allowlisted operations, strict schema and numeric/resource limits; no executable scripts or arbitrary file/network access. Keep GPU uploads on the render-safe path. Generic synthetic fixtures for public tests.
+- Implementation order: actor catalog and calibrated pose extraction; operation recorder/replay and local model save; deterministic refinement and recipe validation; first-encounter asynchronous cache integration; texture projection; rigging/animation and native phase mapping. Test replay equivalence, cache hit/invalidation, corrupted inputs, concurrent encounters, fallback, frame pacing and both 3D views. Rigging and complete animation are later gates, not existing capabilities.
