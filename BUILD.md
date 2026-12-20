@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.5 (Build #5 candidate)
+# DevX - Helys Engine 0.5 (Build #5 (verified Android CI))
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -173,7 +173,7 @@ surface. Test in both landscape orientations and inspect ARCH EDITOR SAFE.
 ## 0.5 facing, doorway geometry and local models
 
 The public release version remains on the original package identity and
-signing key. The 0.5 candidate adds a continuous facing-to-eight-directions
+signing key. The 0.5 build adds a continuous facing-to-eight-directions
 conversion and transfers facing at FPS/ISO switches. Actor-height projected
 geometry keeps solid wall edges while checking the actual free-motion
 circle and ISO center-to-center movement rather than blocking a whole
@@ -184,7 +184,6 @@ The custom GLB parser is dependency-free except for the existing SDL PNG
 decoder and uses fixed catalog slots and private copies. Android uses the
 system document picker; Windows-DIRECT adds F12 editor access and resolves
 the actual Documents folder. See [MODEL_IMPORT.md](MODEL_IMPORT.md).
-Android CI must run the same three C++ tests and existing Java export test;
+Android CI passed the same three C++ tests and existing Java export test;
 the world-probe test now covers GLB parsing, invalid inputs, yaw wrap and
-doorway/wall passage. Java/native package compilation and Windows desktop
-compilation remain separate gates.
+doorway/wall passage. Java/native package compilation, signed ARM64 package verification and independent LGPL relink passed. Windows desktop compilation and physical Android acceptance remain separate pending gates. See PROJECT_STATE.md for the exact build source, run and artifact identities.
