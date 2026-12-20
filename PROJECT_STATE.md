@@ -6,97 +6,74 @@ Last reviewed: 2026-12-20.
 
 - Public development: `main`, source overlay. Private personal work remains
   separate and is not included in this repository.
-- Current candidate: **0.3 / public Build #3 / Android versionCode 3**.
-  This source commit is the candidate input; the maintainer CI pin and run are
-  recorded in the next handoff.
-- Previous verified Android build: 0.1 / Build #1 / versionCode 1,
-  [pinned source](../../tree/build-1)
-  `7443054e826a749215983b3ccfc94641b211d40a`.
-- 0.2 Android CI input is pinned to source commit
-  [5fbe0176](../../commit/5fbe017644a1d7d0d9ae48fccfde49f42a0eadee).
-  Subsequent docs-only commits do not change that input.
-- Android application ID: `org.helys.engine`. Permanent public certificate:
-  [certificate](signing/DevX-Helys-Engine-public-signing-cert.pem);
-  DER SHA-256
-  `ecd95d68197c0eb9c115ca8316971f2543225e0dd5de5adc15cf53f46669939a`.
-  See [AGENTS.md](AGENTS.md): the original 0.1 signing key is mandatory for
-  all public upgrades.
+- Current candidate: **0.4 / public Build #4 / Android versionCode 4**.
+  The candidate source is the commit containing this handoff. The exact CI
+  pin, run and artifact identities will be recorded after the build.
+- Android application ID: `org.helys.engine`. The permanent 0.1 public
+  signing certificate and key identity are unchanged. See [AGENTS.md](AGENTS.md).
+- Previous verified source: 0.3 / Build #3 / versionCode 3, commit
+  `20ee5deb5fcde16ae5064ca787ddec0f257f3504`.
+  Release run `50596658013`; signed artifact `17353974947`;
+  redistribution artifact `17354004847`; relink evidence `17354956798`.
+  Verified APK SHA-256:
+  `cf8fb2aed9d415cd6f0ad9652873d2f424def9e4f6cd75c3faf2f735bd43175f`.
+  ARM64 package/signing, catalog, exact source and independent LGPL relink
+  passed. The downloaded standalone APK was offered for maintainer testing.
+  Build #2 source `5fbe017644a1d7d0d9ae48fccfde49f42a0eadee`,
+  run `50592116957`; Build #1 source tag `build-1` remains immutable.
 
 ## Current implementation
 
-- Vulkan direct FPS and ISO 3D V1 share world geometry; native 2D remains
-  reference/fallback. ISO uses native tile-based navigation; FPS retains free
+- Vulkan direct FPS and ISO 3D share world geometry; native 2D remains
+  reference/fallback; ISO uses native tile-based navigation; FPS retains free
   continuous movement.
-- Live editor uses a shared placement/rotation/scale state, quarter-tile
-  placement, per-axis scale and numeric transforms; persistent independent
-  model placements, model-surface town collision and detached Blank Canvas.
+- Live editor retains placements, rotation, scaling, quarter-tile/numeric
+  transforms and detached Blank Canvas. No save-format or asset change.
 - Attributed standalone catalog: 14 meshes including the well, 31,020
-  triangles; stable preceding model IDs preserved. Catalog SHA-256:
+  triangles; stable IDs; catalog SHA-256:
   `3d419eb0ed8165bb4614fddb25afe8790395de1794d977d1f955534f87a57113`.
-- Android exports separated into public/debug folders. Save/config location
-  and package identity unchanged.
+- Android exports remain separate public/debug paths. Package identity and
+  save/configuration locations are unchanged.
 
-## Latest verified predecessor (0.2) and device evidence
+## 0.3 handset evidence and 0.4 scope
 
-| Gate | Current evidence |
-| --- | --- |
-| Host C++ tests | 3/3 passed for pinned 0.2 source; projection, picking, collision, catalog and scene contracts. |
-| Java export identity / CI source materialization | Passed in the pinned 0.2 CI run. |
-| Android ARM64 compilation, signing and package checks | Passed in CI. Downloaded APK SHA-256, ABI, catalog, notices and v2/v3 signing-block certificate digests verified against Build #1 certificate. |
-| Matching source and redistribution kit | Both produced; downloaded archive and file digests verified, dependency report pins the exact source SHA. |
-| Independent LGPL recipient-kit relink | Passed: independent recipient-kit rebuild/relink and both modified-library markers verified. |
-| Exact source overlay and signed/redistribution artifacts | Created and checksum verified in restricted maintainer storage. |
-| Android update without uninstall | Pending 0.2 handset validation. |
-| Device rendering, movement, editing, export, persistence | 0.2 device report received: 74,009 total frames, 20,621 ISO 3D Vulkan-direct frames and 42,825 FPS Vulkan-direct frames, 96.8 average FPS across the mixed session, zero Vulkan retry errors. Tester reports residual native collision and screenshots show generated rock proxies overlapping an architecture model. Runtime acceptance remains open. |
-
-Release run identifier: `50592116957` (maintainer CI).
-Signed artifact: `17352841699`; matching redistribution artifact:
-`17353075677`; relink evidence artifact: `17352194275`. Verified APK SHA-256:
-`2fd872d68164f09877193b2316f67c337156786c746eeef7aa458bca5f76bb2c`.
-0.2 signed APK is available to the maintainer for private device testing;
-public release is not authorized by these checks alone. Device operation in
-0.2 is confirmed by diagnostics; in-place upgrade without uninstall and full
-runtime acceptance are not yet confirmed.
-
-## 0.2 device findings addressed by the 0.3 candidate
-
-- The uploaded 0.2 report records `PROP GENERATORS rock=502`;
-  `PROP IDENTITY rock=501`; `clay_rocks_imported_peak=0`. These counts are
-  scene-level generated prop counts, not a location-specific diagnosis.
-  The screenshot shows rock-like proxies overlapping an architecture model.
-  The likely source is the native-input procedural rock pass, not Clay.
-- The current model collision grid opens only recorded architecture-owner
-  and deleted-origin cells, then rasterizes placed/transformed model surfaces.
-  Unclaimed cells still use native solidity; generic generated rocks have
-  no architecture owner, and manual placements do not release native source
-  cells automatically. Do not equate adding model occupancy with replacing
-  every original static collision. Preserve protected native interaction
-  and actor checks. The exact blocked tiles and exact two prop identities
-  are not recorded in the supplied report.
-- Device catalog load reports `models=13` with parse success, but the
-  downloaded signed APK contains ARC1 with 14 models including the well.
-  Runtime asset lookup tries override paths/archives ahead of bundled assets,
-  so stale external asset precedence is a plausible explanation; the report
-  does not record the actual winning path. Verify the selected bytes and
-  source on load. Do not delete user saves or authored placements.
-- 0.3 implementation: all generated source cells are tracked, scene footprint
-  arbitration suppresses overlapping generated props and clips native fallback
-  contributors; model surfaces produce the shared FPS/ISO tile occupancy.
-  Native 2D reference remains native. Protected interaction cells and remaining
-  visible native fallback blockers remain native. Android reads ARC1 directly
-  from the APK and validates the expected 14-model catalog. No private changes
-  or save-format changes.
-- Host C++ contract tests 3/3 passed for 0.3; regression coverage includes
-  intersecting/disjoint/vertically separated models, open interior versus wall
-  occupancy, foliage and stale catalog bytes. Java export identity test will
-  run in release CI (JDK unavailable in the local test workspace).
-- Next action: pin this 0.3 source and run Android CI, package/sign/relink gates
-  using the permanent release key, then verify 0.3 on the handset. Confirm the
-  well in the live catalog, no residual static ghost collision, removal and
-  restoration of overlapping generated props when architecture changes,
-  ISO tile movement versus FPS free movement, legacy native 2D, editor
-  projection and collision overlay, save/reload, export, and in-place update.
-  No 0.3 device or Android build success claimed yet.
+- Latest current-version report: `HELYS AUTODIAGNOSTICS schema=9 version=3`.
+  23,798 Vulkan-direct frames; 3,438 ISO 3D and 19,526 FPS producer frames;
+  mixed session average 107.664 FPS and zero Vulkan retries. Catalog bytes
+  loaded directly from APK, expected fingerprint and 14 models verified.
+  Initial scene collision records 6044 open, 2067 blocked, 4433 native cells,
+  5 suppressed props and 3 clipped native groups. These counts are not
+  location-specific. Additional appended older report must not be mixed into
+  current-version statistics.
+- Tester reports entering model through the rear in both FPS and ISO 3D.
+  Center-radius rasterization (0.22 tile) can miss thin surfaces between
+  centers. Reproduced on the user's actual transformed model locally: 21
+  blocked cells under 0.3 versus 43 with the conservative wall coverage.
+  That comparison does not imply precise physics or a handset retest.
+- 0.4 rasterizes actual actor-height authored wall surfaces against tiles,
+  independent of triangle winding, including shifted, rotated and vertically
+  projected faces. A deterministic grid-line tie-break avoids blocking both
+  sides solely on exact boundary contact. Ground/roof outside actor height,
+  interior space and sufficiently wide real openings remain unfilled.
+  Generic prop collision stays unchanged; native protected interactions
+  retain authority. Navigation remains tile-quantized, not triangle physics.
+  `ARCH SCENE COLLISION` logs additional cells reached by wall coverage.
+- Independent controls: camera FPS/ISO 3D; 2D/3D independently enters or
+  exits the chosen 3D camera (F10/F11 and separate controller actions).
+  ISO 3D requires the supported Vulkan single-player path; CPU fallback stays.
+- Tester reports World Editor information lines intersect the Xiaomi 15T
+  display camera cutout. Android publishes display-relative left/right
+  cutout safe insets; editor panel, map and hitboxes share the offset,
+  without changing overall Vulkan surface or UI appearance. Diagnostic
+  `ARCH EDITOR SAFE` logs the logical inset values.
+- Host C++ tests 3/3 passed in the verified previous prepared snapshot with
+  the 0.4 overlay changes. Local JDK compiler unavailable; existing Java
+  export contract test runs in pinned CI.
+- Next: pass pinned Android CI, package/sign/relink gates, deliver to tester.
+  Verify both camera directions, oblique movement, doorway clearance,
+  native 2D/FPS/ISO switching and CPU fallback, editor information text
+  in both landscape orientations, transforms, persistence and update install.
+  No 0.4 Android or handset success is claimed before measured evidence.
 
 Keep this file current at every meaningful handoff. Repeatable process:
 [DEVELOPMENT.md](DEVELOPMENT.md). Mandatory continuity and signing:

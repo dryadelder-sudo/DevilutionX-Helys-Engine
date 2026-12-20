@@ -67,6 +67,7 @@
 #include "engine/render/first_person_architecture_catalog.hpp"
 #include "engine/render/first_person_architecture_editor.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
+#include "engine/render/first_person_view_controls.hpp"
 #include "engine/render/first_person_iso_projection.hpp"
 #include "engine/render/first_person_scene.hpp"
 #include "engine/render/first_person_vulkan_probe.hpp"
@@ -391,6 +392,7 @@ bool Enabled = true;
 #endif
 // Render camera only; native isometric controls and simulation stay active in ISO3D.
 bool IsoWorldRequested=false;
+[[maybe_unused]] bool PreferredIso3D=false;
 bool IsoCapture=false;
 double IsoScreenOriginX=0;
 bool Captured = false;
@@ -2215,7 +2217,7 @@ void RebuildArchitectureNavigation()
             if(prop.suppressed)++suppressed;
         }
         if(prop.suppressed||ArchitectureOverrideIndex(prop.architectureOwner))continue;
-        ArchitectureNavigation.Add(prop.procedural);++generated;
+        ArchitectureNavigation.Add(prop.procedural,prop.architectureOwner!=0);++generated;
     }
     // Clear residual native static solidity only where it has no visible
     // native fallback owner, or is covered by authored geometry. The query
@@ -2227,12 +2229,12 @@ void RebuildArchitectureNavigation()
     }
     for(size_t i=0;i<ArchitectureEdits.size()&&i<ArchitectureEditedMeshes.size();++i)
         if(ArchitectureEditVisible(ArchitectureEdits[i],false)&&ArchitectureOwnerPresent(ArchitectureEdits[i].owner))
-            ArchitectureNavigation.Add(ArchitectureEditedMeshes[i]);
+            ArchitectureNavigation.Add(ArchitectureEditedMeshes[i],true);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    char event[200];
-    std::snprintf(event,sizeof(event),"ARCH SCENE COLLISION open=%zu blocked=%zu native=%zu model=%u authored=%zu hiddenProps=%u clippedNative=%u",
+    char event[240];
+    std::snprintf(event,sizeof(event),"ARCH SCENE COLLISION open=%zu blocked=%zu native=%zu model=%u authored=%zu hiddenProps=%u clippedNative=%u wallExtra=%zu",
         ArchitectureNavigation.Count(ArchitectureCollision::Open),ArchitectureNavigation.Count(ArchitectureCollision::Blocked),
-        ArchitectureNavigation.Count(ArchitectureCollision::Native),generated,authored.size(),suppressed,clipped);
+        ArchitectureNavigation.Count(ArchitectureCollision::Native),generated,authored.size(),suppressed,clipped,ArchitectureNavigation.ExtraWallCells());
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,event);
 #endif
 }
@@ -4284,16 +4286,52 @@ Rectangle SandboxButtonRect(int width,int slot)
 constexpr int ArchitectureEditorY=72,ArchitectureEditorCols=4,ArchitectureEditorRows=7,ArchitectureEditorSlots=ArchitectureEditorRows*ArchitectureEditorCols;
 int ArchitectureEditorRowHeight()
 {
-    return std::clamp((WorldHeight()-ArchitectureEditorY-30)/ArchitectureEditorRows,17,22);
+    return std::clamp((WorldHeight()-ArchitectureEditorY-31)/ArchitectureEditorRows,17,22);
+}
+EditorSafeArea ArchitectureEditorSafeArea(int width)
+{
+#ifdef __ANDROID__
+    // UI thread publishes display-relative insets; poll at most twice a
+    // second and on an orientation/viewport width change, never per draw.
+    static uint32_t packed=0,last=0;
+    static int previousWidth=0;
+    const uint32_t now=SDL_GetTicks();
+    if(previousWidth!=width||uint32_t(now-last)>=500) {
+        const auto previous=packed;
+        const bool resized=previousWidth!=width;
+        previousWidth=width;last=now;
+        GeometryLabActivity("worldEditorSafeInsets","()I",[](JNIEnv *env,jobject activity,jmethodID method){
+            const auto value=env->CallIntMethod(activity,method);
+            if(!env->ExceptionCheck())packed=uint32_t(value);
+        });
+        if(resized||previous!=packed) {
+            const auto safe=EditorCutoutArea(packed,width);
+            char event[100];
+            std::snprintf(event,sizeof(event),"ARCH EDITOR SAFE width=%d left=%d right=%d",width,safe.left,safe.right);
+            PassiveDiagnostics.Event(now,currlevel,0,event);
+        }
+    }
+    return EditorCutoutArea(packed,width);
+#else
+    (void)width;
+    return {};
+#endif
+}
+int ArchitectureEditorLeft(int width)
+{
+    return ArchitectureEditorSafeArea(width).left+8;
 }
 int ArchitectureEditorWidth(int width)
 {
-    return std::min(320,FirstPersonEnabled()?width-16:std::max(160,(width-24)*45/100))/4*4;
+    const auto safe=ArchitectureEditorSafeArea(width);
+    const int usable=std::max(16,width-safe.left-safe.right);
+    return std::max(4,std::min(320,FirstPersonEnabled()?usable-16:std::max(160,(usable-24)*45/100))/4*4);
 }
 Rectangle ArchitectureMapRect(int width)
 {
-    const int left=ArchitectureEditorWidth(width)+16;
-    return {{left,ArchitectureEditorY+26},{std::clamp(width-left-8,1,960),std::clamp(WorldHeight()-ArchitectureEditorY-34,1,600)}};
+    const int left=ArchitectureEditorLeft(width)+ArchitectureEditorWidth(width)+8;
+    const int right=width-ArchitectureEditorSafeArea(width).right-8;
+    return {{left,ArchitectureEditorY+26},{std::clamp(right-left,1,960),std::clamp(WorldHeight()-ArchitectureEditorY-34,1,600)}};
 }
 ArchitectureMapView CurrentArchitectureMap(int width)
 {
@@ -4326,12 +4364,14 @@ void SetArchitectureNumericValue(const ArchitectureEdit &e)
 Rectangle ArchitectureEditorRect(int width,int slot)
 {
     const int w=ArchitectureEditorWidth(width)/ArchitectureEditorCols;
-    return {{8+(slot%ArchitectureEditorCols)*w,ArchitectureEditorY+(slot/ArchitectureEditorCols)*ArchitectureEditorRowHeight()},{w,ArchitectureEditorRowHeight()}};
+    return {{ArchitectureEditorLeft(width)+(slot%ArchitectureEditorCols)*w,ArchitectureEditorY+(slot/ArchitectureEditorCols)*ArchitectureEditorRowHeight()},{w,ArchitectureEditorRowHeight()}};
 }
 bool ArchitectureEditorAvailable()
 {
-    return leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
-        &&!Modal()&&GetScreenWidth()>=380&&WorldHeight()>=ArchitectureEditorY+ArchitectureEditorRows*17+30;
+    if(leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||Modal())return false;
+    const int width=GetScreenWidth();
+    const auto safe=ArchitectureEditorSafeArea(width);
+    return width-safe.left-safe.right>=380&&WorldHeight()>=ArchitectureEditorY+ArchitectureEditorRows*17+31;
 }
 std::vector<ArchitectureEdit> ArchitectureSelections()
 {
@@ -4811,7 +4851,8 @@ void DrawArchitectureEditor(const Surface &out)
     }
     const int width=ArchitectureEditorWidth(out.w());
     const int rowHeight=ArchitectureEditorRowHeight(),rows=ArchitectureNumericOpen?6:ArchitectureEditorRows;
-    DrawHalfTransparentRectTo(out,8,ArchitectureEditorY,width,rows*rowHeight+28);
+    const int left=ArchitectureEditorLeft(out.w());
+    DrawHalfTransparentRectTo(out,left,ArchitectureEditorY,width,rows*rowHeight+31);
     for(int i=0;i<(ArchitectureNumericOpen?24:ArchitectureEditorSlots);++i) {
         const auto r=ArchitectureEditorRect(out.w(),i);
         DrawHalfTransparentRectTo(out,r.position.x+1,r.position.y+1,r.size.width-2,r.size.height-2);
@@ -4823,7 +4864,7 @@ void DrawArchitectureEditor(const Surface &out)
     else if(e)std::snprintf(info,sizeof(info),"M%zu>%zu X%.2f Y%.2f Z%.2f R%.1f",e->model,ArchitectureNextModel,e->root.x,e->root.y,e->z,e->yaw);
     else std::snprintf(info,sizeof(info),"MODEL %zu / %zu | PICK or NEW",ArchitectureNextModel,ActiveArchitectureCatalog.size());
     const int y=ArchitectureEditorY+rows*rowHeight;
-    DrawString(out,info,Rectangle{{8,y},{width,16}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
+    DrawString(out,info,Rectangle{{left,y},{width,16}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     if(!FirstPersonEnabled())DrawArchitectureMap(out);
     else if(e) {
         const auto p=Project(Camera,Yaw,e->root,out.w());
@@ -4832,7 +4873,7 @@ void DrawArchitectureEditor(const Surface &out)
                 {.flags=UiFlags::ColorGold|UiFlags::AlignCenter});
         }
     }
-    DrawString(out,ArchitectureEditorStatus+(ArchitectureDirty?" *":""),Rectangle{{8,y+13},{width,15}},
+    DrawString(out,ArchitectureEditorStatus+(ArchitectureDirty?" *":""),Rectangle{{left,y+16},{width,15}},
         {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
 }
 
@@ -5230,7 +5271,7 @@ bool CompactLegacyControls()
 }
 Rectangle CompactTopRect(int width,int slot)
 {
-    const int w=std::min(104,(width-16)/4);
+    const int w=std::min(104,(width-16)/5);
     return {{8+slot*w,ToggleY},{w,ToggleH}};
 }
 Rectangle CompactDevRect(int width,int slot)
@@ -5239,9 +5280,9 @@ Rectangle CompactDevRect(int width,int slot)
     return {{8+(slot%4)*w,72+(slot/4)*30},{w,30}};
 }
 constexpr int CompactDevSlots=12;
-void CompactSwitchView()
+void CompactSwitchView(bool legacy)
 {
-    FirstPersonToggleView();
+    if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
     QaSandboxMenuOpen=false;QaSandboxFrozen=QaSandboxStep=false;QaMode=false;CursorReleased=false;
     ArchitectureMapFingerActive=false;CompactDevOpen=false;
     if(Enabled&&ArchitectureBlankActive()&&ArchitectureEditorOpen&&ArchitecturePinValid) {
@@ -5331,9 +5372,10 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
         if(!CompactMenuOpen){CompactDevOpen=false;QaSandboxMenuOpen=false;}
         return hit();
     }
-    if(CompactMenuOpen)for(int slot=1;slot<4;++slot)if(CompactTopRect(width,slot).contains(point)) {
-        if(slot==1)CompactSwitchView();
-        else if(slot==2)FirstPersonCycleRenderer();
+    if(CompactMenuOpen)for(int slot=1;slot<5;++slot)if(CompactTopRect(width,slot).contains(point)) {
+        if(slot==1)CompactSwitchView(false);
+        else if(slot==2)CompactSwitchView(true);
+        else if(slot==3)FirstPersonCycleRenderer();
         else{CompactDevOpen=!CompactDevOpen;QaSandboxMenuOpen=false;}
         return hit();
     }
@@ -5385,9 +5427,13 @@ void DrawCompactMenu(const Surface &out)
     };
     draw(CompactTopRect(out.w(),0),ArchitectureBlankActive()?"BLANK MENU":"MENU");
     if(CompactMenuOpen) {
-        draw(CompactTopRect(out.w(),1),FirstPersonEnabled()?(LiveGpuRequested()?"GO ISO":"GO 2D"):FirstPersonIsoWorldEnabled()?"GO 2D":"GO FPS");
-        draw(CompactTopRect(out.w(),2),LiveGpuRequested()?"GPU":"CPU");
-        draw(CompactTopRect(out.w(),3),CompactDevOpen?"DEV CLOSE":"DEV");
+        const bool isoAllowed=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
+        const bool active3D=Enabled||IsoWorldRequested;
+        const bool preferIso=active3D?IsoWorldRequested:PreferredIso3D;
+        draw(CompactTopRect(out.w(),1),(!isoAllowed&&!IsoWorldRequested)?"CAM FPS":active3D?(preferIso?"GO FPS":"GO ISO"):(preferIso?"CAM ISO":"CAM FPS"));
+        draw(CompactTopRect(out.w(),2),active3D?"GO 2D":"GO 3D");
+        draw(CompactTopRect(out.w(),3),LiveGpuRequested()?"GPU":"CPU");
+        draw(CompactTopRect(out.w(),4),CompactDevOpen?"DEV CLOSE":"DEV");
     }
     if(CompactDevOpen) {
         const std::array<std::string,CompactDevSlots> names{
@@ -6290,23 +6336,39 @@ bool FirstPersonHandleGameAction(const GameAction &action)
 #endif
 }
 
-void FirstPersonToggleView()
-{
-    const bool wasFps=Enabled;
+namespace {
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+void SwitchViewControl(bool legacy)
+{
     const bool allowIso=LiveGpuRequested()&&!gbIsMultiplayer&&!AutoQaSession&&!QaSandboxSession;
-    if(wasFps&&allowIso){Enabled=false;IsoWorldRequested=true;}
-    else if(IsoWorldRequested&&allowIso){Enabled=false;IsoWorldRequested=false;}
-    else {Enabled=!Enabled;IsoWorldRequested=false;}
+    const ViewSelection current{Enabled,IsoWorldRequested,PreferredIso3D};
+    const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
+    PreferredIso3D=next.preferIso;
+    if(next.fps==Enabled&&next.iso==IsoWorldRequested){RedrawEverything();return;}
+    Enabled=next.fps;IsoWorldRequested=next.iso;
     ReleaseDirectInput();
     LastScene.reset();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,Enabled?"VIEW FPS3D":IsoWorldRequested?"VIEW ISO3D":"VIEW LEGACY2D");
-#else
-    Enabled=!wasFps;
+    CursorReleased=false;FirstPersonReleaseMouse();RedrawEverything();
+}
 #endif
-    CursorReleased=false;
-    FirstPersonReleaseMouse();
-    RedrawEverything();
+}
+void FirstPersonToggleView()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    SwitchViewControl(false);
+#else
+    Enabled=!Enabled;
+    CursorReleased=false;FirstPersonReleaseMouse();RedrawEverything();
+#endif
+}
+void FirstPersonToggleLegacyView()
+{
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    SwitchViewControl(true);
+#else
+    FirstPersonToggleView();
+#endif
 }
 
 bool FirstPersonHandleEvent(const SDL_Event &event)
@@ -6331,7 +6393,13 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
 	if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST)
 		FirstPersonResetDeviceInput();
 #endif
-	if (event.type == SDL_EVENT_KEY_DOWN && SDLC_EventKey(event) == SDLK_F10 && !event.key.repeat) {
+	#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if (event.type == SDL_EVENT_KEY_DOWN && SDLC_EventKey(event) == SDLK_F11 && !event.key.repeat) {
+        FirstPersonToggleLegacyView();
+        return true;
+    }
+#endif
+    if (event.type == SDL_EVENT_KEY_DOWN && SDLC_EventKey(event) == SDLK_F10 && !event.key.repeat) {
 		FirstPersonToggleView();
 		return true;
 	}

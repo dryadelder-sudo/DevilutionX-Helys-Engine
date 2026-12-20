@@ -144,3 +144,15 @@ a workaround for an unexpected signature mismatch.
 
 
 Release catalog validation: the Android built-in ARC1 is loaded directly from the packaged asset manager (not generic asset search), checked against the expected byte length/fingerprint/model count, and reported by ARCH BUILTIN. The CI package check still validates the cryptographic catalog SHA-256. Custom import routing remains future work; do not silently substitute an old override.
+
+
+0.4 runtime contracts: `first_person_view_controls.hpp` defines the isolated
+3D perspective / legacy-mode state transitions and normalized UI cutout
+conversion. Camera preference persists across visits to legacy reference.
+The Android activity publishes the display's safe horizontal fractions;
+World Editor drawing, map and hitboxes use identical logical bounds.
+Authored architecture rasterization adds conservative projected-face / tile
+intersection to the center-radius test; generic props retain the original
+sampling, and native protected interactions are preserved. Regressions cover
+shifted thin walls, reversed winding, door/interior clearance, diagonal
+walls, elevated geometry, view transitions and safe-area scaling.

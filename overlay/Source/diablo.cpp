@@ -2400,10 +2400,18 @@ void InitPadmapActions()
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     options.Padmapper.AddAction(
         "FirstPersonView",
-        N_("Toggle 2D / first person"),
+        N_("Toggle FPS / ISO 3D"),
         N_("Switch the view without changing the saved campaign."),
         { ControllerButton_BUTTON_BACK, ControllerButton_BUTTON_LEFTSTICK },
         FirstPersonToggleView,
+        nullptr,
+        [] { return gbRunGame && !InGameMenu(); });
+    options.Padmapper.AddAction(
+        "FirstPersonLegacyView",
+        N_("Toggle 2D / 3D"),
+        N_("Switch between legacy 2D and the selected 3D camera."),
+        ControllerButton_NONE,
+        FirstPersonToggleLegacyView,
         nullptr,
         [] { return gbRunGame && !InGameMenu(); });
 #endif

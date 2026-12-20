@@ -1,4 +1,4 @@
-# DevX - Helys Engine 0.3 (Build #3 candidate)
+# DevX - Helys Engine 0.4 (Build #4 candidate)
 
 This repository publishes source modifications, not a signed APK.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
@@ -22,8 +22,8 @@ cd engine
 bash android-project/gradlew -p android-project :app:assembleRelease
 ```
 
-The public application ID is `org.helys.engine`, versionName is `0.3`,
-and versionCode is `3`. Production builds use the permanent release certificate
+The public application ID is `org.helys.engine`, versionName is `0.4`,
+and versionCode is `4`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
 Every public release **must reuse the exact same permanent signing key from
 0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
@@ -99,7 +99,7 @@ java -cp "$test_out" org.diasurgical.devilutionx.ExportIdentityTest
 
 ## 0.2 ISO 3D V1 and model collision
 
-Cycle the single view control FPS -> ISO 3D -> legacy 2D -> FPS. ISO 3D uses
+In 0.2/0.3 the single control cycled FPS -> ISO 3D -> legacy 2D; 0.4 separates these controls. ISO 3D uses
 the existing Vulkan SceneFrame with an orthographic 2:1 ground projection
 (45-degree azimuth, 30-degree elevation), native tile projection/zoom, a
 visible local actor and open-top dungeon geometry. CPU or unsupported devices
@@ -148,3 +148,24 @@ and handset validation remain separate. Test 0.3 updating 0.2 without
 uninstall, 14 catalog entries/well, residual collision, overlapping rocks
 and trees, native 2D fallback, FPS/ISO movement, editor transforms and
 persistence.
+
+
+## 0.4 collision, view controls and editor safe area
+
+Build #3 passed the signed ARM64 and independent LGPL relink gates; initial
+device evidence and exact IDs are in PROJECT_STATE.md. In 0.4 authored model
+faces within actor height additionally rasterize their projected surface into
+all intersected navigation tiles, closing thin-wall gaps between tile centers.
+Generic procedural props retain their previous radius-based sampling. Preserve
+native protected interactions and sufficiently wide openings. This remains
+tile navigation, not continuous triangle collision.
+
+The compact menu has independent camera (FPS/ISO 3D or remembered selection
+while in 2D) and mode (GO 2D / GO 3D) controls. On direct desktop builds,
+F10 selects perspective and F11 toggles legacy reference; separate controller
+actions are available. An unsupported ISO path retains native fallback;
+GPU/CPU remains an independent control.
+
+On Android the World Editor uses horizontal display-cutout insets in logical
+UI coordinates for drawing and hit testing, without reducing the main Vulkan
+surface. Test in both landscape orientations and inspect ARCH EDITOR SAFE.

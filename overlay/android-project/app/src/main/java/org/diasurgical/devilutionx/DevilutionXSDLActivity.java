@@ -70,6 +70,24 @@ public class DevilutionXSDLActivity extends SDLActivity {
     private final AtomicBoolean qaBundleSaving = new AtomicBoolean(false);
     // Vulkan owns this separate surface, never the existing SDL/EGL producer.
     // It does not consume touch; the original SDL surface remains underneath.
+    // Only the editor needs this horizontal safe area. Keep the Vulkan
+    // surface edge-to-edge; expose display-relative fractions to native UI.
+    private volatile int editorSafeInsets;
+    public int worldEditorSafeInsets() { return editorSafeInsets; }
+
+    private void updateEditorSafeInsets() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return;
+        View decor=getWindow().getDecorView();
+        WindowInsets insets=decor.getRootWindowInsets();
+        if (insets==null || decor.getWidth()<=0) return;
+        android.view.DisplayCutout cutout=insets.getDisplayCutout();
+        if (cutout==null) { editorSafeInsets=0; return; }
+        int width=decor.getWidth();
+        int left=(int)Math.min(10000L,((long)cutout.getSafeInsetLeft()*10000+width-1)/width);
+        int right=(int)Math.min(10000L,((long)cutout.getSafeInsetRight()*10000+width-1)/width);
+        editorSafeInsets=(left<<16)|right;
+    }
+
     private volatile boolean directVulkanWanted;
     private volatile boolean directVulkanResumed;
     private volatile Surface directVulkanSurface;
@@ -235,6 +253,9 @@ public class DevilutionXSDLActivity extends SDLActivity {
 
 		super.onCreate(savedInstanceState);
         if (mLayout != null) initializeVulkanSurface();
+        View decor=getWindow().getDecorView();
+        decor.getViewTreeObserver().addOnGlobalLayoutListener(this::updateEditorSafeInsets);
+        decor.post(this::updateEditorSafeInsets);
 	}
 
 	/**

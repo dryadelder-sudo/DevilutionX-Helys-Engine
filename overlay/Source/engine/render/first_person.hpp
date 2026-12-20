@@ -26,6 +26,7 @@ void EndIndexedMenuPresentation();
 #endif
 
 void FirstPersonToggleView();
+void FirstPersonToggleLegacyView();
 bool FirstPersonControllerLookWanted();
 void FirstPersonResetDeviceInput();
 bool FirstPersonEnabled();

@@ -77,12 +77,14 @@ inline bool FootprintOwnsTile(const SceneFootprint &f,int x,int y)
 
 // Runtime navigation remains tile-based. Rasterize the transformed model's
 // actor-height surface into the shared navigation grid, not its source tile map.
-// A short radius at each tile center accounts for the native actor footprint.
+// Ordinary props use their existing center-radius approximation. Authored
+// walls also supercover every tile touched by the clipped projected surface,
+// so thin or shifted walls between tile centers cannot disappear.
 enum class ArchitectureCollision : int8_t { Native = -1, Open = 0, Blocked = 1 };
 class ArchitectureCollisionGrid {
 public:
     void Reset(int width, int height) {
-        width_ = width; height_ = height;
+        width_ = width; height_ = height; extraWallCells_=0;
         data_.assign(size_t(width) * height, ArchitectureCollision::Native);
     }
     void Open(size_t cell) {
@@ -95,7 +97,8 @@ public:
         return data_[size_t(x) * height_ + y];
     }
     size_t Count(ArchitectureCollision state) const { return size_t(std::count(data_.begin(),data_.end(),state)); }
-    void Add(const PropVolume &mesh) {
+    size_t ExtraWallCells() const { return extraWallCells_; }
+    void Add(const PropVolume &mesh, bool coverWalls = false) {
         constexpr double radius = .22, bottom = .06, top = 1.1;
         for (const auto &face : mesh.faces) {
             if(face.foliage)continue; // canopy is not a ground-level solid
@@ -138,13 +141,42 @@ public:
                 }
                 return std::abs(area)>1e-10&&!(pos&&neg);
             };
+            // Segment / tile intersection is independent of face winding and
+            // handles the degenerate XY projection of a vertical triangle.
+            // A tiny deterministic bias assigns an exact grid-line wall to
+            // one side, instead of blocking both rows solely on contact.
+            const auto crossesTile = [&](int x, int y) {
+                constexpr double bias=1e-8;
+                const double left=x-bias,right=x+1-bias,low=y-bias,high=y+1-bias;
+                for(size_t i=0;i<polygon.size();++i) {
+                    const auto a=polygon[i], b=polygon[(i+1)%polygon.size()];
+                    double enter=0,exit=1;
+                    const auto clip=[&](double origin,double delta,double lo,double hi) {
+                        if(std::abs(delta)<1e-12)return origin>=lo&&origin<=hi;
+                        double t0=(lo-origin)/delta,t1=(hi-origin)/delta;
+                        if(t0>t1)std::swap(t0,t1);
+                        enter=std::max(enter,t0);exit=std::min(exit,t1);
+                        return enter<=exit;
+                    };
+                    if(clip(a.x,b.x-a.x,left,right)&&clip(a.y,b.y-a.y,low,high)
+                        &&(exit-enter)*std::hypot(b.x-a.x,b.y-a.y)>1e-7)return true;
+                }
+                return false;
+            };
             for(int x=std::max(0,Tile(x0-radius));x<=std::min(width_-1,Tile(x1+radius));++x)
                 for(int y=std::max(0,Tile(y0-radius));y<=std::min(height_-1,Tile(y1+radius));++y)
-                    if(touches({x+.5,y+.5}))data_[size_t(x)*height_+y]=ArchitectureCollision::Blocked;
+                    if(auto &cell=data_[size_t(x)*height_+y];cell!=ArchitectureCollision::Blocked) {
+                        if(touches({x+.5,y+.5}))cell=ArchitectureCollision::Blocked;
+                        else if(coverWalls&&crossesTile(x,y)) {
+                            cell=ArchitectureCollision::Blocked;
+                            ++extraWallCells_;
+                        }
+                    }
         }
     }
 private:
     int width_=0,height_=0;
+    size_t extraWallCells_=0;
     std::vector<ArchitectureCollision> data_;
 };
 } // namespace devilution::first_person

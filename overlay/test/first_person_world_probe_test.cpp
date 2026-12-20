@@ -10,6 +10,7 @@
 #endif
 #include "engine/render/first_person_world_probe.hpp"
 #include "engine/render/first_person_architecture_collision.hpp"
+#include "engine/render/first_person_view_controls.hpp"
 #include "engine/render/first_person_readback.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_native_ui.hpp"
@@ -89,7 +90,64 @@ int main()
         auto leafy=vertical(9.5,9,0);leafy.faces.front().foliage=true;grid.Add(leafy);
         assert(grid.At(9,9)==ArchitectureCollision::Native);
         assert(grid.Count(ArchitectureCollision::Open)>0);
+        // The old radius misses any thin wall running between the centers of
+        // adjacent tiles. A shifted box with a door must block all four faces,
+        // in either triangle winding, without filling its interior or opening.
+        auto addWall=[](PropVolume &mesh,Vec2 a,Vec2 b,bool reverse=false) {
+            TownVolumeFace f{},g{};
+            f.vertices={MeshVertex{a,0,0,0},MeshVertex{b,0,0,0},MeshVertex{b,2,0,0}};
+            g.vertices={MeshVertex{a,0,0,0},MeshVertex{b,2,0,0},MeshVertex{a,2,0,0}};
+            if(reverse){std::swap(f.vertices[0],f.vertices[2]);std::swap(g.vertices[0],g.vertices[2]);}
+            mesh.faces.push_back(f);mesh.faces.push_back(g);
+        };
+        PropVolume shell;
+        addWall(shell,{4.05,4.05},{8.95,4.05});
+        addWall(shell,{8.95,4.05},{8.95,8.95});
+        addWall(shell,{8.95,8.95},{7.05,8.95});
+        addWall(shell,{5.95,8.95},{4.05,8.95});
+        addWall(shell,{4.05,8.95},{4.05,4.05});
+        grid.Reset(20,20);grid.Add(shell);
+        assert(grid.At(6,4)!=ArchitectureCollision::Blocked); // reproduced 0.3 gap
+        grid.Reset(20,20);grid.Add(shell,true);
+        assert(grid.ExtraWallCells()>0);
+        assert(grid.At(6,4)==ArchitectureCollision::Blocked);
+        assert(grid.At(8,6)==ArchitectureCollision::Blocked);
+        assert(grid.At(4,6)==ArchitectureCollision::Blocked);
+        assert(grid.At(7,8)==ArchitectureCollision::Blocked);
+        assert(grid.At(6,8)!=ArchitectureCollision::Blocked); // door
+        assert(grid.At(6,6)!=ArchitectureCollision::Blocked); // interior
+        PropVolume reversed;
+        addWall(reversed,{4.05,4.05},{8.95,4.05},true);
+        addWall(reversed,{8.95,4.05},{8.95,8.95},true);
+        addWall(reversed,{8.95,8.95},{7.05,8.95},true);
+        addWall(reversed,{5.95,8.95},{4.05,8.95},true);
+        addWall(reversed,{4.05,8.95},{4.05,4.05},true);
+        ArchitectureCollisionGrid other;other.Reset(20,20);other.Add(reversed,true);
+        for(int x=0;x<20;++x)for(int y=0;y<20;++y)assert(grid.At(x,y)==other.At(x,y));
+        PropVolume diagonal;addWall(diagonal,{3.1,3.8},{7.9,8.6});
+        grid.Reset(20,20);grid.Add(diagonal,true);
+        assert(grid.At(3,3)==ArchitectureCollision::Blocked&&grid.At(4,4)==ArchitectureCollision::Blocked
+            &&grid.At(7,8)==ArchitectureCollision::Blocked);
+        grid.Reset(20,20);grid.Add(vertical(5.5,5,2),true);grid.Add(leafy,true);
+        assert(grid.Count(ArchitectureCollision::Blocked)==0);
 
+
+    }
+
+    {
+        ViewSelection v;
+        v=Switch3DCamera(v,true);assert(!v.fps&&!v.iso&&v.preferIso);
+        v=ToggleLegacyView(v,true);assert(!v.fps&&v.iso);
+        v=Switch3DCamera(v,true);assert(v.fps&&!v.iso);
+        v=Switch3DCamera(v,true);assert(!v.fps&&v.iso);
+        v=ToggleLegacyView(v,true);assert(!v.fps&&!v.iso&&v.preferIso);
+        v=ToggleLegacyView(v,true);assert(v.iso&&!v.fps);
+        v=Switch3DCamera(v,false);assert(v.fps&&!v.iso);
+        v=ToggleLegacyView(v,false);assert(!v.fps&&!v.iso);
+        v=ToggleLegacyView(v,false);assert(v.fps&&!v.iso);
+        const auto safe=EditorCutoutArea((320u<<16)|410u,1039);
+        assert(safe.left==34&&safe.right==43);
+        assert(EditorCutoutArea(0,1039).left==0);
     }
 
     {

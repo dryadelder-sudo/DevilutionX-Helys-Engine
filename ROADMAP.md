@@ -29,9 +29,19 @@
   exact runtime source. Stable catalog IDs, no save or override-file deletion.
 - [x] Host C++ regression tests for footprint overlap, vertical separation,
   model occupancy, foliage and stale catalog bytes.
-- [ ] Android ARM64 compilation/signing, package checks and independent relink.
-- [ ] Device acceptance: catalog 14, collisions, prop restoration, ISO/FPS,
-  editor transforms, persistence and update install.
+- [x] Android ARM64 compilation/signing, package checks and independent relink.
+- [x] Initial handset evidence: packaged catalog 14 confirmed; both 3D views run.
+- [ ] Full device acceptance: a rear-wall collision gap remains in both 3D views.
+
+## 0.4 — Build #4 candidate
+
+- [x] Conservative two-sided authored wall rasterization between tile centers;
+  existing generic props, protected native interactions and open interiors retained.
+- [x] Independent FPS/ISO 3D perspective and 2D/3D mode controls.
+- [x] World Editor display-cutout safe layout, with matching map and hitboxes.
+- [ ] Android ARM64 compilation, original signing key, package and independent relink.
+- [ ] Handset verification: rear/sides/doorways in FPS and ISO, separate controls,
+  Xiaomi 15T landscape cutout, editor persistence, upgrade install.
   
 ## Later
 

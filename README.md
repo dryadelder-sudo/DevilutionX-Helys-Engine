@@ -1,6 +1,6 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.3 · Build #3 candidate · source-available engine extension**
+**DevX - Helys Engine 0.4 · Build #4 candidate · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
@@ -46,4 +46,6 @@ The public release line is the primary development target. Personal experiments
 remain separate. Version 0.2 uses separate Android export folders; see [Build instructions](BUILD.md).
 The 0.2 source contains ISO 3D V1 (Vulkan only), native 2D fallback, and model-surface navigation occupancy. Android ARM64 compilation, signing, package checks and independent LGPL relink passed. Initial device diagnostics confirm both 3D routes run; collision/prop ownership and live catalog consistency still require correction and device retesting. Roof/occlusion handling and exact picking parity are not claimed.
 
-0.3 candidate: generated-scene ownership and collision corrections, direct packaged catalog validation, and editor collision-map refresh. Host C++ contract tests passed; Android CI and device acceptance are pending.
+0.3 passed ARM64 signing, package and independent LGPL relink. Device diagnostics confirm the 14-model packaged catalog and report rear-wall collision gaps.
+
+0.4 candidate: conservative actor-height authored wall coverage, separate FPS/ISO and 2D/3D controls, and Android display-cutout safe World Editor layout. Android CI and handset retesting are pending.
