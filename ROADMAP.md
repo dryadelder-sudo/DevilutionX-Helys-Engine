@@ -152,7 +152,7 @@
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
 
-## 0.8 — candidate: bounded step-up/down and shared character elevation
+## 0.8 — public WIP: bounded step-up/down and shared character elevation
 
 - [x] Record 0.7 handset observation: a low visible threshold blocks FPS entry; ISO 3D cannot route behind the nearby NPC. The precise model/actor contribution is still unverified.
 - [x] Implement generic authored mesh foot support for flat triangles above the base plane up to 0.30 world tiles; no named-location exceptions. Raise/lower the foot datum on contact and re-check body clearance against the original mesh at that elevation. Keep generated non-authored props, water, bounds, real actors and transition guards solid.
@@ -164,4 +164,6 @@ The long-term goal is an extensible, reusable world editor and rendering backend
 - [ ] Verify on the actual handset whether the threshold is within the step height and whether its top geometry is flat. Observe step up/down, head clearance, diagonal traversal, rear walls and the route around the NPC. If ISO has a remaining actor/edge constraint, log the actual rejection cause and adjust routing without allowing movement through actors or reverting to continuous ISO movement.
 - [ ] Add ramps, larger elevation differences, explicit walkable surface tags, per-floor connectivity and general stacked surfaces only after bounded thresholds are accepted. Avoid automatically inheriting legacy art collision.
 - [x] Set 0.8/versionCode 8 for release candidate.
-- [ ] Prepare restricted CI manifest from merged exact code, retain permanent 0.1 signing identity and launch ARM64 CI; send run link without polling. Independent relink before public promotion.
+- [x] Restricted CI manifest pinned to merged code; permanent signing identity retained; Android build and independent relink passed.
+- [x] Publish [0.8 WIP pre-release](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8) with APK, exact source, redistribution kit, checksums, certificate, relink evidence and GLB model guide.
+- [ ] Physical threshold/NPC routing acceptance and Windows runtime verification.
