@@ -2,10 +2,11 @@
 
 Last reviewed: 2026-12-20.
 
-## 0.9 internal Android candidate — CI staged
+## 0.9 internal Android candidate — CI pushed
 
 - Source pin `162570b93fcee282fa017cee76aab6aabdc77e14` (prototype plus versionName 0.9/versionCode 9; same package/signing identity). Prepared tree: 1603 files, SHA-256 `c97de48ea233184049e9f6a864887cde356c981ef839986517d87093543e3ec5`; six files changed from exact 0.8 source. All six Git blob hashes verified against the pin.
-- Re-ran C++ portable tests 3/3 with warnings as errors, Java export identity and Helys notice checks passed. CI candidate commit `f1be629bf326679c80edbffebe17fff45a07002c` staged in restricted repo. Trigger on its public-release CI branch, then do not poll. This is a private test candidate, not promotion: no directional warp or animated GLB actor import yet; default relief OFF. Handset acceptance, Android compile and independent relink pending. Public 0.8 stays latest release.
+- Re-ran C++ portable tests 3/3 with warnings as errors, Java export identity and Helys notice checks passed. CI candidate commit `f1be629bf326679c80edbffebe17fff45a07002c` staged in restricted repo. Release CI branch fast-forward to the staged commit succeeded; initial run-ID lookup returned no run yet. Do not poll; [workflow](https://github.com/dryadelder-sudo/Diablo-fps-android/actions/workflows/android-public.yml) and [CI pin](https://github.com/dryadelder-sudo/Diablo-fps-android/commit/f1be629bf326679c80edbffebe17fff45a07002c). This is a private test candidate, not promotion: no directional warp or animated GLB actor import yet; default relief OFF. Handset acceptance, Android compile and independent relink pending. Public 0.8 stays latest release.
+- Restricted Drive uploaded 1603-file candidate source ZIP SHA-256 `6ac13acd88286a3bb799c1fc686adfce5ffebc1157826016400d5eb4c44d51e9` and eight-file documentation ZIP SHA-256 `e3251b97b137604f781c42e4d4ac1f54c1a1c1b8306c0ca503e587724f67ee73`; ZIP integrity verified.
 - Next: check CI only when asked, deliver verified signed APK for device testing per AGENTS.md; compare RELIEF ON/OFF in FPS/ISO 3D, alpha edges, depth, feet, animation, frame rate. Then direction correspondence and replacement packs.
 
 
