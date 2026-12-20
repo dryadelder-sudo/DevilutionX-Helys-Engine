@@ -166,10 +166,16 @@
 - E: portable tests, source notice, Java contract, visual/depth/occlusion/animation and performance QA, Android version bump and signature/relink gates. 0.8 remains the published release until verified; no polling CI. Record each checkpoint and a specific continuation in PROJECT_STATE.md; keep recoverable exact source and documentation backups.
 
 - [ ] Build a shared 3D actor presentation for NPCs and enemies first: world-space sprite rendering, depth/occlusion, ground height, facing and existing animation states in both FPS and ISO 3D. Preserve native gameplay, actor occupancy and legacy ISO 2D.
-- [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not generate or distribute copies of proprietary textures or characters. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
+- [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not distribute proprietary textures or characters; local reconstruction from lawful user inputs is planned under the recipe contract in DEVELOPMENT.md. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
 - [ ] Validate idle, walk, attack, hit and death states, scale, directional changes, depth against walls and terrain, missing-asset fallback and performance on Android. Extend to player/equipment presentation after NPC/enemy baseline is stable.
 - [ ] Keep NPC/enemy collision consistent in FPS and tile-based ISO 3D; finish 0.8 threshold/routing acceptance and distinguish presentation from collision.
 - [ ] Host regression tests, updated asset documentation, signed Android ARM64 test build and independent LGPL relink before public promotion.
+
+### Actor Workshop — approved recipe-first direction
+
+- [ ] Record and replay deterministic carving/refinement recipes; save generated models locally and distribute reviewed recipes only.
+- [ ] First-encounter asynchronous generation, persistent versioned cache, native sprite fallback, targeted invalidation and resource limits.
+- [ ] Validate replay, provenance, texture projection and later rig/animation mapping; see DEVELOPMENT.md for the full contract.
 
 ## 0.10 — Vertical Movement (after 0.9 actor presentation)
 
