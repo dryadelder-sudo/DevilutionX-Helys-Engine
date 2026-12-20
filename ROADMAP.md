@@ -217,3 +217,10 @@ The long-term goal is an extensible, reusable world editor and rendering backend
 - Manual isolated QA in FPS and ISO 3D; keep session and freeze state across camera switches.
 - Freeze actors independently of player movement, one actor tick per STEP, separate full-world pause. Test enemies and NPCs, relief/warp, save isolation, movement and FPS on target device before further features.
 - Do not promote the internal candidate before acceptance and licensing checks.
+
+## Actor Workshop path: 0.9.4–0.10
+
+- 0.9.4: detached FPS blank canvas and eight-mask visual-hull calibration mesh; GRID and FOCUS, verify 360-degree free roam. No game asset conversion.
+- 0.9.5: generic user-owned/licensed mask import with explicit calibration, mesh refinement, original/licensed texture projection and seams, GLB export.
+- 0.9.6: animation/pose mapping and cache; test fixed object-space geometry with movement, no camera-facing vertices.
+- 0.10: operational independent actor catalog, Android/Windows import/export, animation binding, fallback, budgets, documentation and physical QA. Remain non-promoted until acceptance.
