@@ -173,6 +173,11 @@
 
 ### Actor Workshop — approved recipe-first direction
 
+- [ ] 0.9.5 A: generic normalized sculpt operations, bounded deterministic field, undo/redo and recipe round-trip tests.
+- [ ] 0.9.5 B: detached workshop tools, local save/load and editable synthetic fixture; verify free roam and exit.
+- [ ] C: shared replay in runtime, async validated cache and fallback.
+- [ ] D: benchmark-based 32/64/128/256 quality tiers (subject to resource ceilings), independent mesh LOD and manual override.
+
 - [ ] Record and replay deterministic carving/refinement recipes; save generated models locally and distribute reviewed recipes only.
 - [ ] First-encounter asynchronous generation, persistent versioned cache, native sprite fallback, targeted invalidation and resource limits.
 - [ ] Validate replay, provenance, texture projection and later rig/animation mapping; see DEVELOPMENT.md for the full contract.
