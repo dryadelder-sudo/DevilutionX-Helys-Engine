@@ -193,6 +193,37 @@ int main()
         assert(door.StepFits({6.5,8.5},{6.5,9.5}));
         assert(door.Fits({6.5,8.95}));
         assert(!door.Fits({6.18,8.95}));
+        // A low authored threshold is climbable in both directions. Its
+        // actual riser remains geometry, not an unconditional ignored face.
+        ArchitectureCollisionGrid stepGrid;
+        PropVolume threshold=quad(5.,5.,.24,1.,1.);
+        auto riser=quad(5.,5.,.24,1.,1.);
+        for(auto &face:riser.faces)for(auto &v:face.vertices) {
+            v.height=(v.position.x-5.)*.24;
+            v.position.x=5.;
+        }
+        threshold.faces.insert(threshold.faces.end(),riser.faces.begin(),riser.faces.end());
+        stepGrid.Reset(20,20);stepGrid.Add(threshold,true);
+        assert(stepGrid.FootHeight({4.5,5.5})==0.);
+        assert(std::abs(stepGrid.FootHeight({5.5,5.5})-.24)<1e-8);
+        assert(stepGrid.Fits({5.,5.5}));
+        assert(stepGrid.TileStepFits(4,5,5,5)&&stepGrid.TileStepFits(5,5,4,5));
+        assert(stepGrid.GameplayAt(5,5,false)!=ArchitectureCollision::Blocked);
+        assert(stepGrid.StepFits({5.5,5.5},{6.5,5.5}));
+        // Raising the feet must not bypass a newly intersected ceiling.
+        stepGrid.Add(quad(5.,5.,1.24,1.,1.),true);
+        assert(!stepGrid.Fits({5.5,5.5})&&!stepGrid.TileStepFits(4,5,5,5));
+        // A high platform is not a climbable threshold; a bare solid wall
+        // of the same low height remains blocking without a support top.
+        stepGrid.Reset(20,20);stepGrid.Add(quad(5.,5.,.55,1.,1.),true);
+        assert(stepGrid.FootHeight({5.5,5.5})==0.&&!stepGrid.Fits({5.5,5.5}));
+        stepGrid.Reset(20,20);stepGrid.Add(riser,true);
+        assert(!stepGrid.Fits({5.,5.5}));
+        // Non-authored generated props still use their original occupancy.
+        stepGrid.Reset(20,20);stepGrid.Add(threshold,false);
+        assert(stepGrid.GameplayAt(5,5,true)==ArchitectureCollision::Blocked);
+        assert(stepGrid.FootHeight({5.5,5.5})==0.);
+        stepGrid.Reset(20,20);assert(stepGrid.FootHeight({5.5,5.5})==0.);
         PropVolume reversed;
         addWall(reversed,{4.05,4.05},{8.95,4.05},true);
         addWall(reversed,{8.95,4.05},{8.95,8.95},true);
