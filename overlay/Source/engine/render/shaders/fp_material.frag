@@ -91,5 +91,14 @@ void main() {
         if((flags&2u)!=0u)++l;
     }
     uint shaded=data.words[260u+uint(clamp(l,0,levels-1))*256u+index];
+    // UV triangle-grid witness in direct indexed presentation. Debug palette
+    // indices are packed in the high flag bytes; native alpha remains intact.
+    if(sprite&&(flags&16384u)!=0u&&data.words[3]>=2u) {
+        vec2 cell=fract(uv*8.0);
+        float edge=min(min(cell.x,1.0-cell.x),min(cell.y,1.0-cell.y));
+        edge=min(edge,abs(cell.x-cell.y)*0.70710678);
+        emitColor(edge<0.075?(flags>>16u)&255u:(flags>>24u)&255u,kind);
+        return;
+    }
     emitColor(shaded,kind);
 }
