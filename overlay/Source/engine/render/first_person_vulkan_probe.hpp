@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdint>
 #include "engine/render/first_person_visual_replacement.hpp"
+#include "engine/render/first_person_actor_presentation.hpp"
 namespace devilution::first_person {
 struct VulkanProbeResult {
     bool passed = false;
@@ -16,6 +17,7 @@ struct NativeUiFrame;
 // Host monotonic wall times, in milliseconds. Wait includes GPU execution,
  // transfer and driver scheduling; it is not an isolated GPU timestamp.
 struct VulkanFrameTiming {
+    ActorReliefEvidence reliefEvidence {};
     double witness=0,geometry=0,resources=0,upload=0,record=0,submit=0,wait=0,readback=0;
     double map=0,invalidate=0,bulkCopy=0,decode=0,unmap=0;
     uint32_t readType=0,readFlags=0;
