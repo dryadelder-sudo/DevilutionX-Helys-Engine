@@ -1,11 +1,13 @@
 # DevilutionX – Helys Engine
 
-**DevX - Helys Engine 0.8 · Build #8 candidate · source-available engine extension**
+**DevX - Helys Engine 0.8 · Build #8 · public WIP pre-release · source-available engine extension**
 
 A non-commercial renderer and world-authoring extension for DevilutionX.
 This repository contains the engine modifications as a source overlay; the
 upstream source is obtained separately. This is modified software, not an
 official Blizzard product.
+
+[Download Android ARM64 0.8 (WIP)](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8) — signed APK, exact prepared source, LGPL recipient kit, checksums and model-import guide. Independent relink passed. Windows and full handset acceptance remain pending.
 
 ## Current functionality
 
