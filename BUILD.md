@@ -25,8 +25,16 @@ bash android-project/gradlew -p android-project :app:assembleRelease
 The public application ID is `org.helys.engine`, versionName is `0.2`,
 and versionCode is `2`. Production builds use the permanent release certificate
 in [signing/DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
-Subsequent public releases must retain the application ID and signing identity
-and increment versionCode. The first public installation is separate from
+Every public release **must reuse the exact same permanent signing key from
+0.1 (Build #1)**, retain application ID `org.helys.engine`, and increment
+versionCode. Expected DER certificate SHA-256:
+`ecd95d68197c0eb9c115ca8316971f2543225e0dd5de5adc15cf53f46669939a`.
+Verify the key certificate before signing and the signed APK certificate after
+signing; stop on mismatch or missing key. Never generate a replacement or use
+a debug/preview key for updates. Preserve the private key in restricted
+maintainer storage; only its public certificate and fingerprint are committed.
+See [AGENTS.md](AGENTS.md) and [DEVELOPMENT.md](DEVELOPMENT.md) for the mandatory
+release and recovery process. The first public installation is separate from
 private preview installations. Local Gradle builds use a debug key unless
 separately signed; they cannot update a production-signed installation.
 

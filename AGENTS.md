@@ -1,0 +1,76 @@
+# DevX – Helys Engine: project continuity
+
+This repository is the authoritative source of project memory for the public
+DevX – Helys Engine development line. At the start of every session, read
+[PROJECT_STATE.md](PROJECT_STATE.md), [BUILD.md](BUILD.md),
+[DEVELOPMENT.md](DEVELOPMENT.md), [ROADMAP.md](ROADMAP.md) and
+[LICENSE.md](LICENSE.md). Inspect the current main HEAD and release CI status;
+do not infer the current state from old chat messages. The private development
+project is separate and its own documentation and workflow remain unchanged.
+
+## Mandatory Android release identity — never rotate for routine updates
+
+- Public APK application ID: `org.helys.engine`.
+- **Always sign every public release with the exact same permanent private
+  signing key used for DevX – Helys Engine 0.1 (Build #1).** Reuse the existing
+  maintainer-held signing material and signing workflow; never generate a new
+  key, substitute the private-preview key or use a debug key for a public update.
+- The authoritative public certificate is
+  [DevX-Helys-Engine-public-signing-cert.pem](signing/DevX-Helys-Engine-public-signing-cert.pem).
+  Its DER certificate SHA-256 is
+  `ecd95d68197c0eb9c115ca8316971f2543225e0dd5de5adc15cf53f46669939a`.
+  Verify the existing key's certificate BEFORE signing and the finished APK's
+  certificate AFTER signing. If any mismatch occurs or the key is unavailable,
+  stop delivery; recover the existing key securely. Never silently replace it.
+- Only the public certificate and fingerprint belong in this repository.
+  Never commit private keys, keystores, passwords, recovery secrets or private
+  workspace material. Store and verify the public certificate backup and the
+  restricted signing-key recovery backup separately.
+- Increase `versionCode` for each new public release; keep the application ID,
+  signing certificate and save/config identity unchanged. Test updating the
+  previous installed release without uninstalling or losing data. A successful
+  signing check is not evidence that the on-device update has been tested.
+
+## Work and handoff rules
+
+1. Confirm the current phase, source commit, pinned CI input and last build
+   result before editing. Work from the current public overlay and materialize
+   a clean verified source tree. Do not replay old private experiments.
+2. Keep the scope of each change coherent. Preserve one shared world/scene,
+   reusable geometry/material ownership, Vulkan direct rendering and CPU/native
+   reference fallback. ISO 3D and legacy 2D use native tile-based movement;
+   FPS uses continuous free movement. Preserve native gameplay authority,
+   persistent editor records, stable catalog IDs and protected interactions.
+3. Before starting CI, run the portable C++ and Java contract tests, review
+   asset licensing, manifest hashes and the exact changed files. Inspect the
+   actual first error in any failed CI build; change the real cause, add a
+   targeted regression test when feasible, and rebuild the corrected pinned
+   source, rather than rerunning stale code.
+4. After every substantive code change, build result, diagnostic or device
+   test, update PROJECT_STATE.md with current functionality, exact source SHA,
+   version/build and run/artifact identifiers, separate test results, limitations
+   and a concrete next action. Update DEVELOPMENT.md when a repeatable procedure
+   or technical contract changes; update ROADMAP.md when scope changes;
+   update BUILD.md for toolchain, packaging or signing changes. Keep public
+   documentation focused on what exists and what is planned, not the history
+   of superseded private attempts. Docs-only commits use `[skip ci]`; do not
+   create a new APK version for documentation alone.
+5. The public release line is the primary target. Personal experiments and
+   reference material remain private. Never push private trees, archived
+   game data, credentials or unsupported third-party assets to the public
+   repository. Retain all required upstream and third-party notices.
+6. Verify ARM64 build, exact signing identity, application/version metadata,
+   asset catalog and dependency notices, matching source, checksums and
+   independent LGPL recipient-kit relink before distributing an APK. Separate
+   host tests, compile/sign verification and real handset evidence.
+7. Save a verified backup of the current source, documentation and release
+   artifacts to the maintainer's designated restricted backup location.
+   Record exact code SHA, build/run and artifact identities; keep prior
+   successful release sources and backups intact.
+8. Deliver the exact verified standalone signed APK directly, not a ZIP
+   requiring manual extraction. Extract it from the successful CI artifact and
+   verify its bytes and signature without alteration or re-signing. If direct
+   delivery is unavailable, state that and provide the verified artifact
+   location. Distinguish offered APKs from installed and device-tested APKs.
+
+Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).

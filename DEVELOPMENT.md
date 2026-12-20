@@ -1,0 +1,144 @@
+# Development and release workflow
+
+This is the maintainers' repeatable workflow for the current DevX – Helys Engine
+public line. See [AGENTS.md](AGENTS.md) for mandatory continuity and signing
+rules, [PROJECT_STATE.md](PROJECT_STATE.md) for the current handoff and
+[BUILD.md](BUILD.md) for local commands and toolchain details.
+
+## 1. Prepare and review
+
+- Read the current project documents, inspect main HEAD and identify the
+  exact code commit used by the latest Android build. Keep successful release
+  refs immutable; do not confuse a docs-only HEAD with the built source.
+- Create a fresh source tree from the SHA-256-verified upstream archive using
+  `prepare.py` and apply the public `overlay/`. Review the affected files and
+  retain source/asset notices. Do not copy private reference data, game archives,
+  signing material or whole original scene placements into the public overlay.
+- Modify the authoritative overlay, not only a transient prepared directory.
+  Re-materialize or synchronize the changed files into the clean test tree.
+  Preserve versioned file formats, catalog IDs, native simulation and separate
+  release/debug export locations.
+- Review technical changes against the shared renderer and world contracts
+  below. Add tests for changed logic, including type, bounds and edge cases.
+
+## 2. Current technical contracts and source map
+
+| Area | Source / contract |
+| --- | --- |
+| Scene, world and rendering | `overlay/Source/engine/render/first_person.cpp`, `first_person_scene_world.hpp`, `first_person_world.hpp`; one scene/geometry/material representation; Vulkan direct with CPU/native reference/fallback. |
+| Isometric projection | `first_person_iso_projection.hpp`, `first_person_world_probe.hpp`, `shaders/fp_world.vert`; shared orthographic projection and inverse ground picking; native tile-based navigation in ISO 3D, free continuous movement in FPS. |
+| Architecture | `first_person_architecture_catalog.hpp`, `first_person_architecture.hpp`, `first_person_architecture_editor.hpp`; stable independent catalog IDs, common placement/scale/rotation and persistent authoring state. |
+| Collision | `first_person_architecture_collision.hpp`; transform model faces and rasterize navigation occupancy within actor height; protect NPCs, interactions, stairs and special cells; detached Blank Canvas editor is bounds-only, not a mutation of native gameplay collision. |
+| Architecture packing | `overlay/tools/architecture/pack_local_architecture.py`; verify standalone asset provenance, catalog metadata, dimensions, stable IDs, attribution and output hashes. |
+| Android exports | `ExportIdentity.java` and `tests/ExportIdentityTest.java`; separate public/debug paths, preserve package ID and saves. |
+
+All renderer header and shader filenames in the table are relative to
+`overlay/Source/engine/render/` unless a different path is given.
+Use a single source of truth for transforms, native navigation and scene
+ownership; do not introduce backend-specific duplicated world construction.
+ISO 3D V1 has a fixed orthographic view; exact roof occlusion and elevated
+surface picking remain planned rather than asserted complete.
+
+## 3. Host validation
+
+With a C++17 compiler and assertions enabled, from the prepared source tree:
+
+```sh
+for t in first_person_world_core_test first_person_scene_test first_person_world_probe_test; do
+  c++ -std=c++17 -O2 -Wall -Wextra -Werror -ISource "test/$t.cpp" -o "/tmp/$t" &&
+  "/tmp/$t" || exit 1
+done
+```
+
+From the public overlay repository root, run the Java export test:
+
+```sh
+test_out="$(mktemp -d)"
+javac -d "$test_out" \
+  overlay/android-project/app/src/main/java/org/diasurgical/devilutionx/ExportIdentity.java \
+  tests/ExportIdentityTest.java
+java -cp "$test_out" org.diasurgical.devilutionx.ExportIdentityTest
+```
+
+Check changed shaders, actual Android compilation and package contents
+separately. Host tests establish only their tested contracts.
+
+## 4. Pin CI and produce the matching Android artifacts
+
+1. Commit reviewed source changes to the public repository. Set the build
+   versionName/versionCode and preserve the application ID. Record the full
+   code commit SHA. Docs-only updates do not increment the version or move a
+   pinned release build.
+2. Refresh the maintainer's restricted release manifest for that exact public
+   commit: hash every materialized base, overlay and notice file, check the
+   prepared file count and compute the deterministic sorted path/SHA-256 map
+   digest (compact canonical JSON). Update every pinned source reference in
+   CI consistently; reject mismatches.
+3. In the restricted release CI, checkout the pinned public commit, validate
+   it and materialize the reviewed source against the manifest; run all host
+   tests again and archive the exact prepared source. Install the pinned JDK,
+   SDK, NDK, CMake and build tools described in BUILD.md.
+4. Collect matching dependency source and notices with the actual native
+   release build and redistribution packaging tool. Build the ARM64 release
+   APK, sign it using the existing permanent public signing key and verify the
+   finished APK. Never sign with a replacement or temporary key.
+5. Verify the APK ZIP integrity, Android package/version, arm64-v8a native
+   libraries, catalog bytes and attribution, dependency notices and engine
+   notices. Reject bundled proprietary game archives, source-scene model
+   archives, signing material or private artifacts. Review any added assets
+   against their licenses. Produce checksums for the APK, exact source and
+   redistribution kit.
+6. In an independent CI job, rebuild the recipient kit offline against
+   its packaged sources, modify the relevant statically linked LGPL libraries,
+   and verify both relink markers in the rebuilt native library. A successful
+   APK compilation alone is not the public redistribution gate.
+7. If a step fails, inspect the first actual error, fix the authoritative
+   source or release procedure, add regression coverage when feasible, and
+   pin a fresh corrected CI input. Do not promote incomplete artifacts.
+
+## 5. Signing and upgrade acceptance
+
+**Always reuse the exact public signing key from 0.1.** Only the existing
+maintainer-controlled release signing workflow can produce production updates.
+The certificate is public, not a substitute for the private signing key.
+
+```sh
+openssl x509 -in signing/DevX-Helys-Engine-public-signing-cert.pem \
+  -outform DER | sha256sum
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs \
+  DevX-Helys-Engine-VERSION-ARM64.apk
+"$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging \
+  DevX-Helys-Engine-VERSION-ARM64.apk
+```
+
+Require the expected SHA-256 certificate digest:
+`ecd95d68197c0eb9c115ca8316971f2543225e0dd5de5adc15cf53f46669939a`.
+Verify the candidate key matches before invoking the signer, and require the
+same verified APK signer digest after signing. Also require application ID
+`org.helys.engine`, the intended increasing versionCode and matching versionName.
+If recovery or signing fails, stop and recover the original private key; do not
+generate another. Never reveal a private signing key or its recovery secret.
+The maintainer must test an in-place Android update from the previous release
+and confirm saves/configuration survive; never ask testers to uninstall as
+a workaround for an unexpected signature mismatch.
+
+## 6. Archive, diagnostics and handoff
+
+- Verify the signed APK and matching source ZIP, recipient kit, relink report,
+  SHA-256 file and public certificate against the exact successful run and code
+  commit. Keep a restricted backup of the exact source overlay and current
+  documentation plus the verified artifacts. Verify archive integrity and hashes
+  after upload. Preserve existing backups and prior release pins.
+- Provide the standalone APK directly to the tester, verified and unmodified;
+  record exact build/run/artifact ID and source SHA. Do not substitute an older
+  APK or present queued CI as a successful build.
+- Test on Android ARM64: in-place update, startup, native gameplay,
+  FPS/ISO/2D view switching, movement/collision, model placement and transform,
+  save/reload/delete, public export and diagnostics, GPU and CPU reference
+  paths. Record device and measured evidence rather than inferred runtime
+  success.
+- Update PROJECT_STATE.md now, including pending checks and next action.
+  Keep BUILD.md, DEVELOPMENT.md and ROADMAP.md current as their contracts evolve.
+  Public docs describe present implementation and agreed future work;
+  do not bring in past private experiments.
+

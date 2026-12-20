@@ -28,6 +28,9 @@ own work only.
 [Build instructions](BUILD.md) · [Roadmap](ROADMAP.md) · [License](LICENSE.md)
 · [Attribution](MODIFICATION-NOTICE.txt)
 
+Maintainer documentation: [Project instructions](AGENTS.md) ·
+[Current project state](PROJECT_STATE.md) · [Development and release workflow](DEVELOPMENT.md).
+
 Free non-commercial use and redistribution under the Sustainable Use License;
 source-available, not OSI-approved open source. Third-party terms are independent.
 
