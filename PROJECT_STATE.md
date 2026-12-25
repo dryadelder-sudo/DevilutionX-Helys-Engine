@@ -1,6 +1,13 @@
 # Current project state — DevX – Helys Engine
 
 Last reviewed: 2026-12-26.
+
+## 2026-12-26 — maintainer priority and checkpoint clarification
+
+- Active development priority is **Actor first**, following the original 0.9 roadmap. The precise resume point is the 0.9.6 Actor Catalog candidate below (not a completed or handset-verified runtime Actor). Finish applicable Actor roadmap/acceptance gates; require maintainer acceptance before Two Fronts integration.
+- Two Fronts WIP remains preserved and blocked: do not merge, activate, build or resume it yet. No source or CI change in this documentation checkpoint.
+- External AI memory is canonical main documentation: record every substantive decision, change, actual result, open failure, reproducible procedure, source/CI pin and next action as work progresses. Reconcile at each coherent checkpoint. GitHub checkpoint = verified Drive backup; no separate backup per intermediate edit. Reference unchanged verified recovery artifacts by exact hash and location.
+- Previous full recovery checkpoint `bb90587227c9a9cdf5e2da770944897391da3a56`: [restricted Drive backup](https://drive.google.com/drive/folders/1ZWvMnUBBoBO_E_yxoM74WJd-vVNifc5h), 13 files verified by Drive SHA-256, full Git restore and fsck passed. New docs-only checkpoint records its own Git bundle and documentation against the same immutable source/release backup.
 ## 2026-12-26 — independent recovery / paused Two Fronts port
 
 - Helys is public; private CI remains in `Diablo-fps-android`. Standalone DevX repositories were retired after verified independent source/migration backups. The original Helys certificate was recovered, a real signing operation was verified, and its Actions secret was restored privately. No new APK or CI run was performed.

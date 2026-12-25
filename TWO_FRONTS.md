@@ -2,6 +2,15 @@
 
 2026-12-26: standalone DevX-DiabloForGamers is retired. Helys Engine is the sole development target. Preserve all existing Helys functionality, attribution and native Diablo/Hellfire compatibility.
 
+## BLOCKED — Actor first (maintainer decision 2026-12-26)
+
+Do not resume, merge, activate or build Two Fronts until the existing Helys
+Actor milestone (0.9 roadmap) is finished, validated and accepted by the
+maintainer. The original source, procedures and phase A WIP remain archived
+independently. The following roadmap is deferred, not a task to execute now.
+For current priority and exact resume point see ROADMAP and PROJECT_STATE
+on main.
+
 ## Source and reproducibility
 - Historical Two Fronts source pin: ab022870423db066ae7492df92c3eba65d902c6f, based on official DevilutionX 1.5.5 (7223eeac9e8274fbf665b4de86fda26d3b22c52f).
 - Maintainer retained the exact source snapshot and a separate migration package containing historical ROADMAP, DEVELOPMENT, PROJECT_STATE, BUILD, original authorized input assets, conversion procedure, regression patch and test results. These are private maintainer backups; no credentials or private keys belong in this repository.

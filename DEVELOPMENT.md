@@ -289,8 +289,14 @@ Generate a single original abstract input using eight calibrated views, edit and
 
 ## GitHub = Drive backup: repeatable recovery procedure (2026-12-26)
 
-For every GitHub checkpoint, mirror it into the maintainer's restricted Google
-Drive backup directory. Capture a full-history Git bundle (all heads and tags),
+For every declared coherent GitHub checkpoint, mirror it into the maintainer's
+restricted Google Drive backup directory. GitHub checkpoint = Drive backup.
+Document progress continuously, but do not make a new Drive backup for every
+intermediate edit or experimental commit. At the checkpoint record the exact
+commit and verify its corresponding backup before closing the milestone. If
+source, CI and release artifacts are unchanged, reference their exact hashes
+and previously verified, immutable Drive files in the new checkpoint manifest;
+archive the new Git history and documentation rather than duplicating bytes. Capture a full-history Git bundle (all heads and tags),
 exact ref list, checked-out documentation, and the prepared source archive with
 its canonical per-file SHA-256 manifest. Keep the corresponding private CI
 workflow/materialization manifest as a separate owner-only recovery package;
@@ -308,3 +314,14 @@ and check the certificate and a test signature. If a backup is unavailable,
 report it explicitly rather than assuming it exists, and withhold promotion.
 Record source SHA, CI pin, relevant version/build and backup filenames in the
 handoff. Never run CI just to synchronize documentation or backups.
+
+## External-memory handoff and current gate (2026-12-26)
+
+Before every handoff, reconcile main documentation and capture decisions,
+implementation details and locations, reproducible commands, known failures,
+separate host/CI/device verification with evidence, unfinished work, and the
+next concrete action; identify ambiguities rather than guessing. Restore the
+current state from these documents and exact source pins even in a fresh AI
+session. Finish and validate Actor under the existing ROADMAP before applying
+Two Fronts. Its archived WIP is not approved to merge or build. This gate
+changes sequence only, not the existing Actor technical scope.

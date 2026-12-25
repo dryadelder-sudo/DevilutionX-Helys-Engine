@@ -1,5 +1,20 @@
 # Roadmap
 
+## Current priority — maintainer decision 2026-12-26
+
+Actor first. Resume the 0.9 Actor roadmap at the exact 0.9.6 Actor Catalog
+candidate: validate the handset workflow, then address the remaining Actor
+presentation, recipe workflow/runtime/cache and quality gates in the existing
+roadmap; check idle/walk and native gameplay preservation, and record actual
+acceptance. Do not conflate an implemented static preview with a finished
+runtime actor. Two Fronts is blocked until the Actor milestone is complete
+and accepted by the maintainer. Its separate integration roadmap and archived
+WIP are preserved; no integration, code changes or build is approved by
+this documentation checkpoint. Existing later roadmap items remain intact.
+
+Each completed GitHub checkpoint = verified Drive backup. Document progress,
+decisions, tests, known problems and the next action continuously.
+
 ## 0.1 — Build #1
 
 - Signed ARM64 build and independent LGPL recipient-kit rebuild/relink passed.
