@@ -93,3 +93,28 @@ redistribution assets, recipient kit, Windows packages, and the Credits view.
 Use the prepared-tree verifier `tools/verify_helys_notice.py` before building
 and after packaging with the appropriate archive arguments. Do not overwrite
 previous successful release artifacts.
+
+## GitHub = Drive backup (mandatory continuity)
+
+GitHub is the authoritative live source and Google Drive is its independent,
+owner-only recovery mirror. Every completed GitHub checkpoint, including
+source and documentation changes (even docs-only commits), must be followed
+by a matching verified Drive backup. Never consider a checkpoint archived
+until both locations are verified. Preserve earlier versions; do not overwrite
+known-good recovery packages or release artifacts.
+
+- Capture the exact Git refs/commit IDs (full-history bundle or equivalent),
+  all project documentation, the matching prepared source and CI manifest,
+  and any corresponding release artifacts/checksums. If work is not committed,
+  label its backup separately as WIP with its exact base SHA; it is not a
+  release or part of the current GitHub tree.
+- Keep signing keystore and recovery material in separate, owner-only Drive
+  locations; never include private credentials in a public repo/bundle or
+  source package. Retain the original permanent certificate and identity.
+- Verify the local archive contents, SHA-256, Git bundle refs and Drive
+  metadata/checksum; periodically restore to a fresh directory, validate the
+  prepared-tree manifest, and test the original signing key without publishing
+  secrets. Record the exact source pin and backup outcome in the handoff.
+- If Drive backup fails or cannot be verified, explicitly report the mismatch
+  and stop release promotion until the backup is repaired. No CI build is
+  required for backup-only or documentation-only checkpoints.

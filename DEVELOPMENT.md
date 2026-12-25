@@ -286,3 +286,25 @@ Approved workflow: an author sculpts once in the Workshop with original or appro
 ## 0.9.6 Actor Catalog procedure
 
 Generate a single original abstract input using eight calibrated views, edit and SAVE RECIPE. GENERATE replays the matching per-input recipe, NEW starts fresh. Android SAF imports bounded AWINPUT1 masks; the native parser validates canonical fingerprint and all views. Portable tests cover seed identity, cross-resolution replay, wrong-seed rejection and AW1 compatibility. Three C++ portable tests, notice verifier and Java export identity checks passed; native Android compile/sign and handset interaction remain pending. Do not equate static hull generation with an animation working set or runtime actor binding.
+
+## GitHub = Drive backup: repeatable recovery procedure (2026-12-26)
+
+For every GitHub checkpoint, mirror it into the maintainer's restricted Google
+Drive backup directory. Capture a full-history Git bundle (all heads and tags),
+exact ref list, checked-out documentation, and the prepared source archive with
+its canonical per-file SHA-256 manifest. Keep the corresponding private CI
+workflow/materialization manifest as a separate owner-only recovery package;
+exclude all credential values and private signing files. Store the encrypted
+permanent signing key and its recovery material separately. Archive existing
+release artifacts along with their checksums, and preserve the prior package.
+Do not treat a partial, local or uncommitted source tree as a release: archive
+WIP separately with its base SHA and a clear statement of which tests ran.
+
+Before marking the backup complete, verify the Git bundle can restore refs,
+extract the source to a clean directory, compare every file to the CI manifest,
+check archive integrity and SHA-256, then confirm the uploaded bytes and
+owner-only access using Drive metadata. Restore the signing key independently
+and check the certificate and a test signature. If a backup is unavailable,
+report it explicitly rather than assuming it exists, and withhold promotion.
+Record source SHA, CI pin, relevant version/build and backup filenames in the
+handoff. Never run CI just to synchronize documentation or backups.

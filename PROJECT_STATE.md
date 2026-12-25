@@ -1,6 +1,14 @@
 # Current project state — DevX – Helys Engine
 
-Last reviewed: 2026-12-21.
+Last reviewed: 2026-12-26.
+## 2026-12-26 — independent recovery / paused Two Fronts port
+
+- Helys is public; private CI remains in `Diablo-fps-android`. Standalone DevX repositories were retired after verified independent source/migration backups. The original Helys certificate was recovered, a real signing operation was verified, and its Actions secret was restored privately. No new APK or CI run was performed.
+- The 0.9.6 code pin is `cda7119f75ede640259eb8d5e97cb0c7038df9f2`; its private CI pin is `4453f67bc1e1331775030358191cc3aca092936e`. Reconstructed prepared tree: 1,605 files, canonical SHA-256 `70064f71c7c89738c18304400325eeb38b26ef7bcdb417c309bbcaa54cdb6ccd`, exactly matches the CI manifest. Keep current 0.8 release and prior source refs unchanged.
+- The uncommitted Two Fronts phase A (portable class/weapon/motion data, 53 original asset files, tools and tests, Helys asset path and CMake list) passed 3 standalone C++ and 11 Python tests; native class selection and Android movement are not integrated or validated. Development is paused. Archive WIP under its own base SHA; do not promote or build it. See [TWO_FRONTS.md](TWO_FRONTS.md).
+- Mandatory continuity rule: **GitHub = Drive backup**. This docs-only checkpoint belongs to a verified Drive mirror with the full Git repo bundle and exact prepared source, separate paused WIP/CI recovery, and restricted signing recovery. No CI trigger. The backup must be validated and its outcome reported before calling the checkpoint complete. See [AGENTS.md](AGENTS.md) and [DEVELOPMENT.md](DEVELOPMENT.md).
+
+
 
 ## 0.9.6 — Actor Catalog plan / resume
 
