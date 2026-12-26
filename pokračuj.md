@@ -1,7 +1,7 @@
 # Pokračuj — Helys Engine / Two Fronts
 
 **Kanonický rozcestník pro nový chat a externí AI.** Aktualizuj ho po každém
-skutečném checkpointu. Datum stavu: 2026-12-26. Pokud je aktuální GitHub stav
+skutečném checkpointu. Datum stavu: 2026-12-27. Pokud je aktuální GitHub stav
 novější než tento dokument, nejdřív načti nové dokumenty a nespoléhej na starý chat.
 
 ## 1. Načti v tomto pořadí
@@ -28,11 +28,14 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
-- Aktuální [build #11](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52018296430), spuštěn jednou, fronta 23:29 CET; [ověřený restricted checkpoint](https://drive.google.com/file/d/1fsvRaTF565VmuXExjXunLYPz3_uF0Qhi/view). CI main e99f7c2da8e799350a39a7019c078ee44750a951; hodinová kontrola pouze pro tento build.
+- Build #11 selhal po úspěšné ARM64 kompilaci na chybějícím impact0.clx v APK. Příčina: CMake/Assets.cmake vynechal 37 nových assetů. Doplněny všechny cesty, přidána časná kontrola 102 Two Fronts assetů; beze změny gameplay a podpisu. Opravený pin `5d078f7fd64ef667f51e4663309aa61f5ef4bef6`, digest `0e115b0d8520d8bd3a564052d60da36777039134d77e6c87acd598d1d082bbb6`, version 0.9.15/code 24. Přesně jeden opravný build po testech a owner-only checkpointu.
+
+
+- Předchozí neúspěšný [build #11](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52018296430), spuštěn jednou, fronta 23:29 CET; [ověřený restricted checkpoint](https://drive.google.com/file/d/1fsvRaTF565VmuXExjXunLYPz3_uF0Qhi/view). CI main e99f7c2da8e799350a39a7019c078ee44750a951; hodinová kontrola pouze pro tento build.
 
 - Marine: automatický růst 30 → 200 všech statů v lvl 50 (+3/+4, bez dalších volných bodů), cap 250, nevyužité max 255, elixíry nad 200. Každých 50 základní VIT zdvojnásobí regen, VIT 200 x16, VIT 250 x32. Talent DEX 200 + VIT 200 umožňuje sniper/Gatling a štít všech tierů. Staré savy dorovnají minimum při příštím level-upu; dual a manual wind-up stále plán.
 
-- Aktuální 0.9.15 / versionCode 24: zdroj `c2fa2cee12112e27fff54b55ae126085aeefee5e`, 1747 souborů, hash `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Schválené originální zvuky (15 fire/impact WAV + 5 motor návrhů, 15 odvozených smyček), tři pitch pásma navázaná na spin clock; původní Two Fronts impact animace, wall feedback, RGB fix a vizuální recoil. Host testy prošly, telefon/Android compile/sign/relink teprve ověřit. Dual a samostatný WIND-UP stále plán. Schválený build s hodinovou kontrolou do úspěchu; neopakovat běžící build. Níže starší stav 0.9.14.
+- Předchozí neúspěšný pin 0.9.15 / versionCode 24: zdroj `c2fa2cee12112e27fff54b55ae126085aeefee5e`, 1747 souborů, hash `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Schválené originální zvuky (15 fire/impact WAV + 5 motor návrhů, 15 odvozených smyček), tři pitch pásma navázaná na spin clock; původní Two Fronts impact animace, wall feedback, RGB fix a vizuální recoil. Host testy prošly, telefon/Android compile/sign/relink teprve ověřit. Dual a samostatný WIND-UP stále plán. Schválený build s hodinovou kontrolou do úspěchu; neopakovat běžící build. Níže starší stav 0.9.14.
 
 - [Zdroj 0.9.14](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/commit/a29ed7561f629e8455c87c96ef5066f5e2f49ae5). VersionName 0.9.14 / versionCode 23; 1706 souborů; hash `e93bf26bb7a3e7b8f8037b5be63bf89a1cd6873ac97cd96967f7f5711132a6a5`.
 - Uživatel schválil odlehčené modely, zásahy barelů/rozbitných objektů a JEDEN Android build. Pistol 1800, sniper 2015, Gatling 1302 trojúhelníků, oddělený rotor. FPS předkamerová geometrie, Direct GPU raster / CPU reference, provizorní barvy a pózy. HWM1 assety s CC BY kredity. Detaily/textury později, 2D/ISO a inventářové sprity zůstávají.

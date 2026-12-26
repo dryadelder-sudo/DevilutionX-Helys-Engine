@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.15 packaging-only correction (2026-12-27)
+Build #11 passed compile, failed APK asset integrity: CMake explicit list omitted 37 original combat effect/audio files. Corrected source list and added an early exact 102-file Two Fronts inventory regression, leaving final APK byte checks intact. Use same versionCode 24, permanent identity and one-job relink/sign; no release was signed in #11.
+
 ## 0.9.15 build-specific monitoring exception
 Maintainer authorized the combined audio/progression/shield candidate and hourly checks until success. Only on a confirmed build failure correct the actual cause, test and re-pin with a verified owner-only backup, then dispatch once. Stop on success or signing/access blocker; retain permanent signer; no repeated builds of stale inputs.
 

@@ -1,5 +1,11 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.15 packaging hotfix — 2026-12-27
+Build #11 [run 52018296430](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52018296430), job 160836459130: ARM64 compile and dependency collection succeeded; package verifier failed first on missing assets/two_fronts/sono_laser/impact0.clx. Identity package org.helys.engine 24/0.9.15 passed, relink/sign/upload skipped. No usable APK.
+- Root cause: CMake/Assets.cmake explicit packaging list omitted all 37 new files: 5 impact CLX, impact palette RGB, 30 WAVs and audio notice. Added exact paths, no gameplay or asset byte changes. New early CI inventory check requires all 102 Two Fronts source assets, rejects missing/stale/duplicate entries. Regression checks detect the original omission. APK byte-for-byte verification stays unchanged.
+- Corrective source `5d078f7fd64ef667f51e4663309aa61f5ef4bef6` tree `c2f1ce1f4f2091abe6079947ffee248d4b4ab774`, versionName 0.9.15/versionCode 24 unchanged (failed candidate never signed); prepared 1747 files digest `0e115b0d8520d8bd3a564052d60da36777039134d77e6c87acd598d1d082bbb6`. Authorized one corrected dispatch after verified tests and owner-only backup. No changes to application identity or permanent signer; Android relink/sign and handset remain pending.
+- Fresh exact materialization, inventory check (102 files), 12 C++17 contracts, 7 Python tests, 2 Java contracts and attribution passed.
+
 ## 0.9.15 — Marine progression and shield talent (2026-12-26)
 Source `c2fa2cee12112e27fff54b55ae126085aeefee5e` tree `238e509da01f5f2a48ce9d7e7a5846117ce3e93b`, versionCode 24, 1747 files, manifest SHA256 `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Supersedes the audio-only source pin before any dispatch.
 - Fresh exact materialization, 12 C++17 tests, 4 Python packaging tests, 2 Java contracts and attribution validation passed; native Android/handset still pending.
