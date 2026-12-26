@@ -32,6 +32,7 @@
 #include "two_fronts/class_registry.hpp"
 #include "two_fronts/sono_laser.hpp"
 #include "two_fronts/mk1_motion.hpp"
+#include "two_fronts/native_items.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -248,6 +249,7 @@ struct Player {
 	// Transient state only; no packed-save layout change.
 	two_fronts::PsionicRegeneration psionicRegeneration;
 	two_fronts::FirearmClock firearmClock;
+	bool firearmAnimation = false;
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
 	void RegeneratePsionicMana(uint32_t elapsedMs);
 	int _pIMinDam;
@@ -778,6 +780,18 @@ public:
 	/**
 	 * @brief Does the player currently have a ranged weapon equipped?
 	 */
+	two_fronts::StarterItem EquippedSonoWeapon() const
+	{
+		if (IsTwoFrontsMarine() && !gbIsMultiplayer) {
+			for (const auto loc : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+				const Item &item = InvBody[loc];
+				if (!item.isEmpty() && item._iStatFlag && two_fronts::IsSonoItem(item.IDidx))
+					return two_fronts::SonoStarterItem(item.IDidx);
+			}
+		}
+		return two_fronts::StarterItem::WarriorBuckler;
+	}
+
 	bool UsesRangedWeapon() const
 	{
 		return static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF) == PlayerWeaponGraphic::Bow;

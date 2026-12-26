@@ -1,0 +1,4 @@
+id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
+IDI_TF_PISTOL	0	Weapon	One-handed	TF_PISTOL	Bow	NONE	SonoLaser Pistol	Pistol	1	255	1	4	0	0	0	0	0		NONE	Null	false	100
+IDI_TF_SNIPER	0	Weapon	Two-handed	TF_SNIPER	Bow	NONE	SonoLaser Sniper Rifle	Sniper	1	255	12	12	0	0	0	0	0		NONE	Null	false	300
+IDI_TF_GATLING	0	Weapon	Two-handed	TF_GATLING	Bow	NONE	SonoLaser Gatling	Gatling	1	255	1	4	0	0	0	0	0		NONE	Null	false	200

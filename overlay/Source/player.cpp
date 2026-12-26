@@ -59,6 +59,9 @@
 #include "utils/log.hpp"
 #include "utils/str_cat.hpp"
 #include "two_fronts/native_art.hpp"
+#include "two_fronts/mk1_scale.hpp"
+#include "two_fronts/firearm_trace.hpp"
+#include "utils/endian_write.hpp"
 #include "utils/utf8.hpp"
 
 namespace devilution {
@@ -206,6 +209,83 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 	SetPlayerOld(player);
 }
 
+// Single-player game-space hitscan. No visual projectile/effect or affixes yet.
+bool TrySonoShot(Player &player, Point target)
+{
+	const auto id = player.EquippedSonoWeapon();
+	const auto *weapon = two_fronts::FindFirearm(id);
+	if (weapon == nullptr)
+		return false;
+	auto &totals = two_fronts::SonoShots[static_cast<size_t>(id)];
+	++totals.attempts;
+	const Point from = player.position.tile;
+	if (&player != MyPlayer || gbIsMultiplayer || gbVanilla || leveltype == DTYPE_TOWN
+	    || PauseMode != 0 || player.hasNoLife() || player._pLvlChanging
+	    || !InDungeonBounds(target) || from == target) {
+		++totals.invalid;
+		return false;
+	}
+	const unsigned distance = std::max(std::abs(target.x - from.x), std::abs(target.y - from.y));
+	if (!two_fronts::InRange(*weapon, distance, true)) {
+		++totals.range;
+		return false;
+	}
+	Monster *victim = nullptr;
+	const auto trace = two_fronts::TraceShot(from.x, from.y, target.x, target.y,
+	    [](int x, int y) { return IsMissileBlockedByTile({ x, y }); },
+	    [&](int x, int y) {
+		    victim = FindMonsterAtPosition({ x, y });
+		    return victim != nullptr && victim->isPossibleToHit() && !(victim->flags & MFLAG_GOLEM);
+	    });
+	if (trace == two_fronts::TraceResult::Blocked) {
+		++totals.blocked;
+		return false;
+	}
+	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana)
+	    || player._pMana < weapon->manaCost * two_fronts::ManaUnit) {
+		++totals.mana;
+		return false;
+	}
+	if (!player.firearmClock.Ready()) {
+		++totals.cooldown;
+		return false;
+	}
+	const int oldMana = player._pMana;
+	const bool fired = player.firearmClock.Tick(0, false, true, id, distance, true, player._pMana,
+	    [&](const auto &definition) {
+		    if (trace != two_fronts::TraceResult::Hit || victim == nullptr) {
+			    ++totals.misses;
+			    return true;
+		    }
+		    const int chance = std::clamp(player.GetRangedPiercingToHit()
+		        - player.CalculateArmorPierce(victim->armorClass, false), 5, 95);
+		    if (victim->isImmune(MissileID::Arrow, DamageType::Physical) || victim->tryLiftGargoyle() || (victim->mode != MonsterMode::Petrified && GenerateRnd(100) >= chance)) {
+			    ++totals.misses;
+			    return true;
+		    }
+		    const int damage = RandomIntBetween(definition.minDamage, definition.maxDamage) + player._pDamageMod;
+		    ApplyMonsterDamage(DamageType::Physical, *victim, damage * 64);
+		    if (victim->hasNoLife())
+			    M_StartKill(*victim, player);
+		    else
+			    M_StartHit(*victim, player, damage * 64);
+		    if (victim->activeForTicks == 0) {
+			    victim->activeForTicks = UINT8_MAX;
+			    victim->position.last = from;
+		    }
+		    ++totals.hits;
+		    totals.damage += damage;
+		    return true;
+	    });
+	if (fired) {
+		++totals.fired;
+		totals.manaSpent += weapon->manaCost;
+		player._pManaBase = std::max(0, player._pManaBase - (oldMana - player._pMana));
+		RedrawComponent(PanelDrawComponent::Mana);
+	}
+	return fired;
+}
+
 void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord cy, bool includesFirstFrame)
 {
 	if (player._pInvincible && player.hasNoLife() && &player == MyPlayer) {
@@ -213,10 +293,14 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 		return;
 	}
 
+	const bool sono = two_fronts::FindFirearm(player.EquippedSonoWeapon()) != nullptr;
+	if (sono && !TrySonoShot(player, { cx, cy }))
+		return;
+	player.firearmAnimation = sono;
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
 
-	if (!gbIsHellfire) {
+	if (!gbIsHellfire && !sono) {
 		if (includesFirstFrame && HasAnyOf(flags, ItemSpecialEffect::QuickAttack | ItemSpecialEffect::FastAttack)) {
 			skippedAnimationFrames += 1;
 		}
@@ -869,6 +953,15 @@ bool DoAttack(Player &player)
 
 bool DoRangeAttack(Player &player)
 {
+	if (player.firearmAnimation) {
+		if (player.AnimInfo.isLastFrame()) {
+			player.firearmAnimation = false;
+			StartStand(player, player._pdir);
+			ClearStateVariables(player);
+			return true;
+		}
+		return false;
+	}
 	int arrows = 0;
 	if (player.AnimInfo.currentFrame == player._pAFNum - 1) {
 		arrows = 1;
@@ -1574,6 +1667,8 @@ void Player::RegeneratePsionicMana(uint32_t elapsedMs)
 
 bool Player::CanUseItem(const Item &item) const
 {
+	if (two_fronts::IsSonoItem(item.IDidx) && (!IsTwoFrontsMarine() || gbIsMultiplayer))
+		return false;
 	if (!IsItemValid(*this, item))
 		return false;
 
@@ -1841,7 +1936,7 @@ uint16_t Player::getSpriteWidth() const
 		return (*AnimInfo.sprites)[0].width();
 	const player_graphic graphic = getGraphic();
 	if (IsTwoFrontsMarine())
-		return two_fronts::Mk1FrameWidth;
+		return two_fronts::Mk1RenderWidth;
 	const HeroClass cls = GetPlayerSpriteClass(_pClass);
 	const PlayerWeaponGraphic weaponGraphic = GetPlayerWeaponGraphic(graphic, static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF));
 	return GetPlayerSpriteWidth(cls, graphic, weaponGraphic);
@@ -2092,7 +2187,7 @@ std::string MarineMotionPath(const Player &player, const char *state)
 	    + two_fronts::MarineVisualNames[static_cast<size_t>(player.marineVisual)] + "_" + state + ".clx";
 }
 
-OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames)
+OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames, bool scale = true)
 {
 	auto sprites = LoadClxSheet(path.c_str());
 	if (ClxSpriteSheet { sprites }.numLists() != 8)
@@ -2106,7 +2201,33 @@ OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames
 		}
 	}
 	two_fronts::TranslateMk1Motion(sprites);
-	return sprites;
+	if (!scale)
+		return sprites;
+	std::vector<uint8_t> data(8 * 4);
+	unsigned direction = 0;
+	for (const auto list : ClxSpriteSheet { sprites }) {
+		const size_t base = data.size();
+		WriteLE32(data.data() + direction++ * 4, static_cast<uint32_t>(base));
+		const size_t count = list.numSprites();
+		data.resize(base + 4 * (count + 2));
+		WriteLE32(data.data() + base, static_cast<uint32_t>(count));
+		size_t i = 0;
+		for (const auto frame : list) {
+			const size_t start = data.size();
+			WriteLE32(data.data() + base + 4 * (++i), static_cast<uint32_t>(start - base));
+			data.resize(start + 6);
+			WriteLE16(data.data() + start, 6);
+			WriteLE16(data.data() + start + 2, two_fronts::Mk1RenderWidth);
+			WriteLE16(data.data() + start + 4, two_fronts::Mk1RenderHeight);
+			if (!two_fronts::ScaleClxPixels(frame.pixelData(), frame.pixelDataSize(),
+			        frame.width(), frame.height(), two_fronts::Mk1Scale, data))
+				app_fatal("Two Fronts: invalid MK1 CLX pixel stream: " + path);
+		}
+		WriteLE32(data.data() + base + 4 * (count + 1), static_cast<uint32_t>(data.size() - base));
+	}
+	auto owned = std::make_unique<uint8_t[]>(data.size());
+	std::copy(data.begin(), data.end(), owned.get());
+	return OwnedClxSpriteSheet { std::move(owned), 8 };
 }
 
 } // namespace
@@ -2118,7 +2239,7 @@ ClxSprite GetPlayerPortraitSprite(Player &player)
 		const bool dead = player.hasNoLife();
 		const auto path = MarineMotionPath(player, dead ? "death" : "idle");
 		if (!player.PartyInfoSprites[inDungeon] || player.PartyInfoSpriteLocations[inDungeon] != path) {
-			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames);
+			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames, false);
 			player.PartyInfoSpriteLocations[inDungeon] = path;
 		}
 		const auto list = (*player.PartyInfoSprites[inDungeon])[static_cast<size_t>(Direction::South)];

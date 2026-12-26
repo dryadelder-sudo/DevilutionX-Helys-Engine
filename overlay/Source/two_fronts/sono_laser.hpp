@@ -63,6 +63,7 @@ inline constexpr int ManaUnit = 64;
 // an actual inventory weapon, native grid distance and projectile LOS.
 class FirearmClock {
 public:
+	bool Ready() const { return remainingMs_ <= 0; }
 	// Native callers may advance time once independently of attack requests.
 	// Keep sub-tick carry only on the tick a cooldown expires.
 	void Advance(uint32_t elapsedMs)

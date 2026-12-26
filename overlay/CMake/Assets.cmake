@@ -91,6 +91,7 @@ set(devilutionx_assets
   two_fronts/mk1/motion/unarmed_walk.clx
   two_fronts/mk1/palette.rgb
   two_fronts/mk1/walk.clx
+  txtdata/items/two_fronts_sono.tsv
   two_fronts/sono_laser/floor.clx
   two_fronts/sono_laser/floor_items.clx
   two_fronts/sono_laser/hands.clx

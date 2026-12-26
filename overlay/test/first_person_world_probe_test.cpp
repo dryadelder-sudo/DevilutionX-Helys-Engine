@@ -1145,7 +1145,7 @@ int main()
     assert(diagnosticsText.str().find("BACKEND VK_DIRECT") != std::string::npos);
     const auto immutable = WorldDirtyRanges(next.data(), next.size(), previous, 4096, 8192);
     assert(immutable.size() == 1 && immutable.front().offset == 8192);
-    assert(diagnosticsText.str().find("schema=12 version=") != std::string::npos);
+    assert(diagnosticsText.str().find("schema=13 version=") != std::string::npos);
     { // Actor bench frames are separately reported; native operations survive rollover.
         AutoDiagnostics bench;
         DiagFrame sample{};sample.mask=uint64_t(1)<<20;sample.interval=31;

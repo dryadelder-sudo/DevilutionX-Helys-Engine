@@ -4,6 +4,9 @@
  * Implementation of item functionality.
  */
 #include "items.h"
+#include "two_fronts/native_items.hpp"
+#include "two_fronts/native_art.hpp"
+#include "two_fronts/firearm_trace.hpp"
 
 #include <algorithm>
 #include <array>
@@ -127,7 +130,7 @@ int8_t ItemCAnimTbl[] = {
 	36, 36, 37, 38, 38, 38, 38, 38, 41, 42,
 	8, 8, 8, 17, 0, 6, 8, 11, 11, 3,
 	3, 1, 6, 6, 6, 1, 8, 6, 11, 3,
-	6, 8, 1, 6, 6, 17, 40, 0, 0
+	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45
 };
 
 /** Maps of drop sounds effect of placing the item in the inventory. */
@@ -175,6 +178,7 @@ SfxID ItemInvSnds[] = {
 	SfxID::ItemArmor,
 	SfxID::ItemLeather,
 	SfxID::ItemLeather,
+	SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow,
 };
 
 namespace {
@@ -317,6 +321,7 @@ int8_t ItemAnimLs[] = {
 	15,
 	15,
 	15,
+	1, 1, 1,
 };
 /** Maps of drop sounds effect of dropping the item on ground. */
 SfxID ItemDropSnds[] = {
@@ -363,6 +368,7 @@ SfxID ItemDropSnds[] = {
 	SfxID::ItemArmorFlip,
 	SfxID::ItemLeatherFlip,
 	SfxID::ItemLeatherFlip,
+	SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip,
 };
 /** Maps from Griswold premium item number to a quality level delta as added to the base quality level. */
 int itemLevelAdd[] = {
@@ -2375,6 +2381,8 @@ bool IsItemAvailable(int i)
 	if (i < 0 || i >= static_cast<int>(AllItemsList.size()))
 		return false;
 
+	if (two_fronts::IsSonoItem(i))
+		return !gbIsSpawn && !gbIsMultiplayer && !gbVanilla;
 	if (gbIsSpawn) {
 		if (i >= 62 && i <= 70)
 			return false; // Medium and heavy armors
@@ -2423,11 +2431,17 @@ void InitItemGFX()
 {
 	char arglist[64];
 
-	const int itemTypes = gbIsHellfire ? ITEMTYPES : 35;
+	const int itemTypes = gbIsHellfire ? 43 : 35;
 	for (int i = 0; i < itemTypes; i++) {
 		*BufCopy(arglist, "items\\", ItemDropNames[i]) = '\0';
 		itemanims[i] = LoadCel(arglist, ItemAnimWidth);
 	}
+	auto sono = LoadClxSheet("two_fronts\\sono_laser\\floor_items.clx");
+	if (ClxSpriteSheet { sono }.numLists() != 3)
+		app_fatal("Invalid SonoLaser floor sprite sheet");
+	two_fronts::TranslateSonoLaser(sono);
+	for (int i = 0; i < 3; ++i)
+		itemanims[43 + i] = sono[i].clone();
 }
 
 void InitItems()
@@ -2744,7 +2758,15 @@ PlayerArmorGraphic GetPlrAnimArmorId(Player &player)
 void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArmorGraphic animArmorId, bool loadgfx)
 {
 	const uint8_t gfxNum = static_cast<uint8_t>(animWeaponId) | static_cast<uint8_t>(animArmorId);
-	if (player._pgfxnum != gfxNum && loadgfx) {
+	bool marineChanged = false;
+	if (player.IsTwoFrontsMarine()) {
+		const auto visual = two_fronts::VisualForWeapon(player.EquippedSonoWeapon(), player.isHoldingItem(ItemType::Shield));
+		marineChanged = visual != player.marineVisual;
+		if (marineChanged)
+			++two_fronts::MarineVisualChanges[static_cast<size_t>(visual)];
+		player.marineVisual = visual;
+	}
+	if ((player._pgfxnum != gfxNum || marineChanged) && loadgfx) {
 		player._pgfxnum = gfxNum;
 		ResetPlayerGFX(player);
 		SetPlrAnims(player);
@@ -2775,6 +2797,11 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
 		player.AnimInfo.changeAnimationData(sprites, numberOfFrames, ticksPerFrame);
 	} else {
 		player._pgfxnum = gfxNum;
+		if (marineChanged) {
+			ResetPlayerGFX(player);
+			SetPlrAnims(player);
+			player.previewCelSprite = std::nullopt;
+		}
 	}
 }
 
@@ -3049,6 +3076,17 @@ void CreatePlrItems(Player &player)
 	}
 
 	InitCursor();
+	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
+		for (const auto starter : two_fronts::MarineStartingInventory) {
+			Item item;
+			InitializeItem(item, two_fronts::SonoNativeIndex(starter));
+			GenerateNewSeed(item);
+			item.updateRequiredStatsCacheForPlayer(player);
+			if (!AutoPlaceItemInInventory(player, item, false))
+				app_fatal("Two Fronts: starter inventory does not fit");
+		}
+		++two_fronts::MarineStarterInventories;
+	}
 	for (const _item_indexes itemData : loadout.items) {
 		if (itemData != _item_indexes::IDI_NONE)
 			CreateStartingItem(player, itemData);

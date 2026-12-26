@@ -30,6 +30,9 @@ inline constexpr int8_t Mk1DeathFrames = 3;
 constexpr int8_t Mk1AttackFrames(MarineVisual visual) { return IsArmedVisual(visual) ? 2 : 6; }
 inline constexpr uint16_t Mk1FrameWidth = 32;
 inline constexpr uint16_t Mk1FrameHeight = 40;
+inline constexpr unsigned Mk1Scale = 2;
+inline constexpr uint16_t Mk1RenderWidth = Mk1FrameWidth * Mk1Scale;
+inline constexpr uint16_t Mk1RenderHeight = Mk1FrameHeight * Mk1Scale;
 
 constexpr bool UsesMk1Motion(uint8_t classId)
 {

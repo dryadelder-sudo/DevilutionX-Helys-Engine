@@ -4,6 +4,7 @@
  * Implementation of functions for minifying player data structure.
  */
 #include "pack.h"
+#include "two_fronts/native_items.hpp"
 
 #include <cstdint>
 #include <format>
@@ -113,7 +114,9 @@ void PackItem(ItemPack &packedItem, const Item &item, bool isHellfire)
 		packedItem.idx = 0xFFFF;
 	} else {
 		auto idx = item.IDidx;
-		if (!isHellfire) {
+		if (two_fronts::IsSonoItem(idx)) {
+			idx = static_cast<_item_indexes>(AllItemsList[idx].iMappingId);
+		} else if (!isHellfire) {
 			idx = RemapItemIdxToDiablo(idx);
 		}
 		if (gbIsSpawn) {
@@ -295,11 +298,18 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 
 	auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.idx));
 
-	if (gbIsSpawn) {
-		idx = RemapItemIdxFromSpawn(idx);
-	}
-	if (!isHellfire) {
-		idx = RemapItemIdxFromDiablo(idx);
+	if (two_fronts::IsSonoMapping(idx)) {
+		const auto it = ItemMappingIdsToIndices.find(idx);
+		if (it == ItemMappingIdsToIndices.end()) {
+			item.clear();
+			return;
+		}
+		idx = static_cast<_item_indexes>(it->second);
+	} else {
+		if (gbIsSpawn)
+			idx = RemapItemIdxFromSpawn(idx);
+		if (!isHellfire)
+			idx = RemapItemIdxFromDiablo(idx);
 	}
 
 	if (!IsItemAvailable(idx)) {
@@ -439,7 +449,7 @@ bool UnPackNetItem(const Player &player, const ItemNetPack &packedItem, Item &it
 {
 	item = {};
 	const auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.def.wIndx));
-	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()))
+	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()) || two_fronts::IsSonoItem(idx))
 		return true;
 	if (idx == IDI_EAR) {
 		RecreateEar(item, Swap16LE(packedItem.ear.wCI), Swap32LE(packedItem.ear.dwSeed), packedItem.ear.bCursval, packedItem.ear.heroname);
