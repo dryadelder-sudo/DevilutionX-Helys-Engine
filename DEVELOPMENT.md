@@ -355,7 +355,7 @@ Canvas test policy: preview geometry is temporary, separated from future gamepla
 
 ### CI migration: Helys only
 
-The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink job is mandatory and runs before the isolated protected signing job. No credentials in the build/relink jobs, no PR/push signing triggers, no checkout of legacy CI, and no public unencrypted production-signed APK before acceptance. Refer to BUILD.md for the protected environment and encrypted delivery.
+The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink job is mandatory and runs before the isolated protected signing job. No credentials in the build/relink jobs, no PR/push signing triggers, no checkout of legacy CI, and no disclosure of signing material. The maintainer subsequently approved public direct delivery of the one production-signed APK after build, LGPL relink and package checks; see BUILD.md. Tagged stable release promotion still requires acceptance.
 
 
 ### Live native actor bench acceptance
@@ -373,3 +373,16 @@ Monitor completed frame gap and native mode/frame, not just average FPS.
 Regression contract in `overlay/test/first_person_world_probe_test.cpp`
 checks isolated frame totals and native operation counters across event
 rollover. Android compile and physical device acceptance remain separate gates.
+
+
+### Sole APK delivery contract (2026-12-26)
+
+Use the INSTALL-APK artifact only, after verified LGPL relink and permanent
+signing. CI source/kit/intermediate is explicitly non-installable; stage a
+genuinely unsigned package with `ci/android/apk_package.py`, assert exact
+non-signature payload bytes, then align before signing. Verify final alignment,
+permanent certificate, signature and Android metadata; no GPG envelope or
+debug-signed candidate in downloadable APK outputs. Keep prior versions and
+data intact. Public direct archive is approved by the maintainer, while
+device acceptance remains a separate gate. See BUILD.md for three artifacts,
+regression tests and error escalation.

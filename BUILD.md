@@ -229,7 +229,7 @@ compile/sign and physical handset validation are separate from host tests.
 
 Use this public repository's Actions workflow `.github/workflows/android-public.yml` from `main`, manual dispatch by the owner only. Legacy `Diablo-fps-android` is retired and remains untouched. `ci/android/manifest.json` pins the previously published baseline source ZIP at v0.8, the exact reviewed candidate overlay commit, every required baseline file SHA-256, prepared file count and canonical prepared digest. `materialize.py` was locally verified to reconstruct the exact 0.9.7 pin (1609 files). Files replaced by the overlay need not be sourced from baseline. Do not fetch or copy the legacy CI tree.
 
-Jobs: `build` (tests, actual ARM64 compile, source/recipient kit/notices and package verification), independent `relink` (offline rebuild of modified LGPL libraries and both embedded markers), then `sign` (owner-only `main`, protected `helys-signing` environment, only after both previous jobs succeed). `HELYS_SIGNING_P12_B64` and `HELYS_SIGNING_PASSWORD` are environment secrets; never put values in Git or logs. The key certificate and signed APK certificate must match the permanent fingerprint above. Public Actions artifacts are visible: the build candidate is NOT a production-signed APK; the signed internal artifact is an authenticated GPG-encrypted envelope with a domain-separated passphrase derived from the permanent recovery password. Recover/decrypt locally with the existing owner-controlled recovery material, verify hashes and signature, and deliver privately as the exact standalone APK. Do not upload decrypted APK publicly until release acceptance.
+Jobs: `build` (tests, actual ARM64 compile, source/recipient kit/notices and package verification), independent `relink` (offline rebuild of modified LGPL libraries and both embedded markers), then `sign` (owner-only `main`, protected `helys-signing` environment, only after both previous jobs succeed). `HELYS_SIGNING_P12_B64` and `HELYS_SIGNING_PASSWORD` are environment secrets; never put values in Git or logs. The key certificate and signed APK certificate must match the permanent fingerprint above. Historical 0.9.7/first 0.9.8 runs used an encrypted internal envelope and exposed a debug-signed candidate. That confusing output is superseded by the maintainer-approved sole public installable artifact procedure below. Earlier encrypted artifacts remain unchanged.
 
 No build, signature or relink result is inferred from creating the workflow. Verify actual run and preserve exact CI pin/Drive checkpoint.
 
@@ -239,3 +239,46 @@ No build, signature or relink result is inferred from creating the workflow. Ver
 Helys native Android workflow uses source pin `284dceb2d1fe9296316fb982a8bed44a430c2dfa`, versionCode 17,
 versionName 0.9.8; permanent certificate, application ID, protected sign
 environment and mandatory independent LGPL relink are unchanged.
+
+
+## Android APK delivery correction — 2026-12-26
+
+The maintainer confirms 0.9.7 is installed and 0.9.8 installation fails, and
+explicitly approves the direct permanently signed APK in public Helys Actions.
+The exact signed 0.9.7 (CI 51910891677, APK SHA-256
+`5a74be8a888a66701cc955b1f7b3a240f07316071d6e5f42985807397643d4d8`) and
+0.9.8 (CI 51916216741, APK SHA-256
+`356be876eb9a1c41a02ae06f2a30e295626aab31f150cead1d9175fd48e9f210`)
+both have the expected permanent v2/v3 certificate; AndroidManifest.xml
+differs in exactly two bytes (version name 0.9.7 -> 0.9.8 and code 16 -> 17).
+This rules out a changed certificate or package in these CI artifacts, not
+a differently signed package already installed on the actual handset. The
+specific PackageManager rejection is still unknown.
+
+Keep the unchanged reviewed 0.9.8 source pin and versionCode 17 for this
+packaging-only rebuild. Build locally in CI using Gradle, verify package,
+notices and ARM64, strip all previous APK and JAR signatures from the staged
+inter-job package, verify each non-signature entry's compression and payload,
+and publish only a non-installable .bin as a CI input. Independently rebuild
+and relink the recipient kit before protected signing. Sign with the original
+key only after zipalign (-P 16, 4), verify permanent certificate, v2 signature,
+package/version, unchanged payload, and final zip alignment; never modify
+the APK after signing. No new key, secret rotation, or source-code change.
+
+Exactly three Actions artifacts on successful owner-dispatched sign run:
+- `DevX-Helys-Engine-0.9.8-CI-SOURCE-KIT-NOT-INSTALLABLE` — matching source,
+  recipient kit, unsigned .bin, checksums and NOT-INSTALLABLE notice.
+- `DevX-Helys-Engine-0.9.8-LGPL-RELINK-EVIDENCE` — independent relink evidence.
+- `DevX-Helys-Engine-0.9.8-INSTALL-APK` — the sole standalone permanently
+  signed `DevX-Helys-Engine-0.9.8-ARM64.apk` and SHA256SUMS.txt. Extract the APK
+  from GitHub Actions' normal ZIP wrapper and install without renaming or
+  decryption. No debug-signed APK or .apk.gpg is published by this workflow.
+  Public test artifact delivery is not tagged release promotion.
+
+Tests: `python3 -m unittest discover -s ci/android -p 'test_*.py' -v`.
+The original exact 0.9.7 and 0.9.8 signed APKs both passed local unsigned
+staging and unchanged payload comparison. Actual Android signing/alignment
+tools and device installation must still pass on CI/handset respectively.
+If the new APK still fails, do not rotate key or uninstall: obtain the exact
+PackageManager INSTALL_FAILED_* result and installed package certificate
+before another build. Keep the 0.9.7 install/data intact.

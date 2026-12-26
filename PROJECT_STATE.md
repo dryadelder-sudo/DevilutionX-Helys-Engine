@@ -2,6 +2,30 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.8 — APK delivery correction (maintainer test failure)
+
+- Maintainer confirms 0.9.7 installed, 0.9.8 rejected by handset; requests a
+  single unambiguous directly installable APK and explicitly approves public
+  Actions delivery. Historical run 51916216741 completed build, independent
+  LGPL relink and sign, but device installation failed. Compared exact signed
+  0.9.7 artifact from run 51910891677 (ID 17898211639) with verified 0.9.8:
+  both permanent v2/v3 certificate, valid ZIP CRC, identical resource table
+  and manifest apart from versionName/code. The exact handset rejection is
+  not yet known; no key rotation, uninstall or data deletion.
+- Packaging-only correction at unchanged source pin
+  `284dceb2d1fe9296316fb982a8bed44a430c2dfa`, versionCode 17. Workflow has
+  three artifacts: CI-SOURCE-KIT-NOT-INSTALLABLE (truly unsigned .bin, source
+  and kit), LGPL-RELINK-EVIDENCE, INSTALL-APK (one permanent-signed APK plus
+  checksum). Protected signing after independent relink; zipalign before
+  signing, verify final alignment/signature/identity/payload. Tests: four
+  local packaging regression cases passed; exact 0.9.7 and 0.9.8 APK payload
+  preservation verified. CI and handset verification of corrected output
+  pending. No Two Fronts or Actor source changes.
+- Next: owner-dispatch corrected workflow from main; provide run link and
+  stop monitoring. Archive exact CI checkpoint to restricted Drive. If this
+  APK still fails, obtain actual PackageManager error and installed signing
+  identity before further rebuilds. Keep 0.9.7 installed.
+
 ## 0.9.8 candidate — live native actor bench
 
 Maintainer reports empty native catalog and clarifies live animation and

@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       sign_apk:
-        description: Sign after independent LGPL relink (protected environment)
+        description: Publish the permanent-signed installable APK after independent LGPL relink (public artifact)
         type: boolean
         required: true
         default: true
@@ -74,7 +74,7 @@ jobs:
         env:
           FP_ANDROID_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
         run: bash android-project/gradlew -p android-project :app:assembleRelease --stacktrace
-      - name: Stage unsigned-for-production candidate
+      - name: Stage local Gradle output (never upload debug-signed APK)
         run: cp build-public/diablo-first-person/android-project/app/build/outputs/apk/release/app-release.apk DevX-Helys-Engine-0.9.8-candidate.apk
       - name: Verify package identity, ABI, catalog and notices
         run: |
@@ -98,21 +98,23 @@ jobs:
               assert 'assets/engine-notices/LICENSE.md' in names
           PY
           python3 build-public/diablo-first-person/tools/verify_helys_notice.py --apk DevX-Helys-Engine-0.9.8-candidate.apk --source-zip DevX-Helys-Engine-0.9.8-source.zip --kit DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz
-          sha256sum DevX-Helys-Engine-0.9.8-candidate.apk DevX-Helys-Engine-0.9.8-source.zip DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.8-SHA256SUMS.txt
+      - name: Prepare genuinely unsigned inter-job package (not installable)
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ci/android -p 'test_*.py' -v
+          python3 ci/android/apk_package.py prepare DevX-Helys-Engine-0.9.8-candidate.apk DevX-Helys-Engine-0.9.8-unsigned-package.bin
+          rm -f DevX-Helys-Engine-0.9.8-candidate.apk
+          sha256sum DevX-Helys-Engine-0.9.8-unsigned-package.bin DevX-Helys-Engine-0.9.8-source.zip DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.8-CI-SHA256SUMS.txt
+          printf '%s\n' 'CI inputs and matching source / recipient kit only. NOT INSTALLABLE. Download only the INSTALL-APK artifact for Android.' > NOT-INSTALLABLE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DevX-Helys-Engine-0.9.8-build-candidate
+          name: DevX-Helys-Engine-0.9.8-CI-SOURCE-KIT-NOT-INSTALLABLE
           path: |
-            DevX-Helys-Engine-0.9.8-candidate.apk
-            DevX-Helys-Engine-0.9.8-SHA256SUMS.txt
-          if-no-files-found: error
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: DevX-Helys-Engine-0.9.8-redistribution
-          path: |
+            DevX-Helys-Engine-0.9.8-unsigned-package.bin
             DevX-Helys-Engine-0.9.8-source.zip
             DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz
-            DevX-Helys-Engine-0.9.8-SHA256SUMS.txt
+            DevX-Helys-Engine-0.9.8-CI-SHA256SUMS.txt
+            NOT-INSTALLABLE.txt
           if-no-files-found: error
   relink:
     needs: build
@@ -124,7 +126,7 @@ jobs:
           java-version: '17'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: DevX-Helys-Engine-0.9.8-redistribution
+          name: DevX-Helys-Engine-0.9.8-CI-SOURCE-KIT-NOT-INSTALLABLE
           path: kit
       - name: Install same tools
         run: |
@@ -135,6 +137,7 @@ jobs:
       - name: Independently relink modified LGPL libraries
         run: |
           set -euxo pipefail
+          (cd kit && sha256sum -c DevX-Helys-Engine-0.9.8-CI-SHA256SUMS.txt)
           mkdir unpacked
           tar -xzf kit/DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz -C unpacked
           unzip -q unpacked/engine-source.zip -d unpacked
@@ -163,7 +166,7 @@ jobs:
           echo "LGPL recipient kit independently rebuilt and relinked; both modified library markers verified." > ../../DevX-Helys-Engine-0.9.8-relink.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DevX-Helys-Engine-0.9.8-relink
+          name: DevX-Helys-Engine-0.9.8-LGPL-RELINK-EVIDENCE
           path: DevX-Helys-Engine-0.9.8-relink.txt
           if-no-files-found: error
   sign:
@@ -181,42 +184,33 @@ jobs:
           java-version: '17'
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: DevX-Helys-Engine-0.9.8-build-candidate
-          path: candidate
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: DevX-Helys-Engine-0.9.8-redistribution
+          name: DevX-Helys-Engine-0.9.8-CI-SOURCE-KIT-NOT-INSTALLABLE
           path: redistribution
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          name: DevX-Helys-Engine-0.9.8-relink
+          name: DevX-Helys-Engine-0.9.8-LGPL-RELINK-EVIDENCE
           path: relink
       - name: Verify candidate, matching source and relink evidence
         run: |
           set -euo pipefail
-          cp candidate/DevX-Helys-Engine-0.9.8-candidate.apk .
-          cp redistribution/DevX-Helys-Engine-0.9.8-{source.zip,redistribution-kit.tar.gz} .
-          sha256sum -c candidate/DevX-Helys-Engine-0.9.8-SHA256SUMS.txt
+          (cd redistribution && sha256sum -c DevX-Helys-Engine-0.9.8-CI-SHA256SUMS.txt)
+          cp redistribution/DevX-Helys-Engine-0.9.8-{unsigned-package.bin,source.zip,redistribution-kit.tar.gz} .
           grep -F 'both modified library markers verified' relink/DevX-Helys-Engine-0.9.8-relink.txt
-          sudo apt-get update
-          sudo apt-get install -y gnupg
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
-      - name: Sign with protected permanent key and encrypt internal delivery
+      - name: Align, sign and verify the sole installable APK
         env:
           HELYS_SIGNING_P12_B64: ${{ secrets.HELYS_SIGNING_P12_B64 }}
           HELYS_SIGNING_PASSWORD: ${{ secrets.HELYS_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
-          python3 ci/android/sign.py DevX-Helys-Engine-0.9.8-candidate.apk DevX-Helys-Engine-0.9.8-ARM64.apk signing/DevX-Helys-Engine-public-signing-cert.pem
+          python3 ci/android/sign.py DevX-Helys-Engine-0.9.8-unsigned-package.bin DevX-Helys-Engine-0.9.8-ARM64.apk signing/DevX-Helys-Engine-public-signing-cert.pem
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.8-ARM64.apk > signed-badging.txt
           grep -F "package: name='org.helys.engine' versionCode='17' versionName='0.9.8'" signed-badging.txt
-          sha256sum DevX-Helys-Engine-0.9.8-ARM64.apk DevX-Helys-Engine-0.9.8-ARM64.apk.gpg DevX-Helys-Engine-0.9.8-source.zip DevX-Helys-Engine-0.9.8-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.8-signed-SHA256SUMS.txt
-          rm -f DevX-Helys-Engine-0.9.8-ARM64.apk
+          mkdir -p install
+          mv DevX-Helys-Engine-0.9.8-ARM64.apk install/
+          (cd install && sha256sum DevX-Helys-Engine-0.9.8-ARM64.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DevX-Helys-Engine-0.9.8-signed-internal-encrypted
-          path: |
-            DevX-Helys-Engine-0.9.8-ARM64.apk.gpg
-            DevX-Helys-Engine-0.9.8-signed-SHA256SUMS.txt
-            signing/DevX-Helys-Engine-public-signing-cert.pem
+          name: DevX-Helys-Engine-0.9.8-INSTALL-APK
+          path: install/
           if-no-files-found: error
