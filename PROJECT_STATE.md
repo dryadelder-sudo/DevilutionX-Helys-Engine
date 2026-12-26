@@ -1,5 +1,18 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.12 — five-tier standard firearm test candidate (2026-12-26)
+Source `3ad327673f36c90d9c897ebebe5a37c5756ddec1`, tree `34e80a71e37216bc5248327042fa42ce74ba9b32`.
+Prepared 1691 files, canonical SHA256 `ffc5e53d372114b86a1ebadc47d8d787a986e67fffd6e32571acc1fc169e6709`.
+Android versionName 0.9.12 / versionCode 21, unchanged permanent package and signer.
+- All 15 standard weapons (Pistol, Sniper, Gatling × Conventional, SonoLaser, SonoPlasma, SonoResonance, Gravity).
+  Existing SonoLaser mappings 20000–20002 remain; 20003–20014 appended. New Marine has all 15 plus buckler in native grid; existing saves keep old loadout. Compact 1×1 pistols and 1×2 rifles/Gatlings, no save layout expansion. All standard Bow items, zero drop chance, no unique/affix generation. No armor or sound additions.
+- Reviewed user-provided original Two Fronts 0.94 sprites: inventory, floor, forward directional hand views, four tier projectile sprite sets; imported RGB palette with native palette approximation. Repeatable importer tools/import_two_fronts_weapons.py; original archive not committed. Shared six Marine body animations remain provisional across tiers.
+- Conventional hitscan; energy tiers native moving projectiles, 2× native arrow initial velocity, tile-swept collision, stored base damage, native hit resolution, no custom sound. Per-tier provisional damage caps 3/4/8/12/16; sniper 4×(max−1), 1500 ms, no weapon cap; pistol 500 ms, Gatling 100 ms; costs 2/10/1, pistol/Gatling 12 tiles. Gatling spin request 500 ms, 1s decay after short request grace, no mana during spin-up.
+- FPS uses camera crosshair direction and elevation/lateral test (native tile collision approximation, not mesh hitboxes), no monster lock-on; native 2D/ISO targeting retained; native held-attack repeat. Forward hand art in viewmodel, spin shake placeholder (no animated rotating barrel). Sniper zoom 30 degrees on Z / touch button, reduced pointer sensitivity and reset on unequip/view change. Controller-specific zoom binding pending.
+- Diagnostic schema 14: 15 per-weapon counters, projectile launch and spin-up rejection counts. Projectile damage counter reports base damage, not all native bonus/resistance adjustments. Host 10 C++17 warning-as-error contracts, 4 packaging tests, 2 Java tests, original asset conversion reproducibility and exact 1691-file tree comparison passed. Android compile/sign/relink/device behavior unverified; one authorized dispatch requested. No automatic CI polling.
+- NEXT handset: NEW Marine test save, verify all 15 fit/equip/drop/reload; every tier compared in 2D/ISO/FPS, airborne shots, obstruction, crosshair aiming, zoom and held release, Gatling spin-up and decay, mana/damage/regeneration, REPORT. Armor tiers, flight, unique/enchanted bow affixes, sounds and special effects remain deferred.
+
+
 ## 0.9.11 — native standard SonoLaser and MK1 scale (2026-12-26)
 Maintainer tested 0.9.10: Marine moved in 2D/ISO3D/FPS with zero suspected
 stalls in the supplied report, SHOT works per maintainer (the report's zero

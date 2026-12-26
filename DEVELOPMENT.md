@@ -435,3 +435,7 @@ bug without open-space evidence. Samples are observational (100 ms cadence,
 1 s events), not per-device exhaustive input traces. No new movement
 algorithm, no device acceptance claim. Do not perform further CI builds
 until the next integrated class/inventory/combat milestone is authorized.
+
+## 0.9.12 arsenal contract
+
+See PROJECT_STATE.md for the pinned source, original sprite import, separate native missile data in both Diablo/Hellfire, stable inventory IDs, crosshair and spin-up implementation, test evidence and remaining handset QA.

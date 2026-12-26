@@ -1,5 +1,10 @@
 # Roadmap
 
+## Current 0.9.12 test gate
+
+NEW Marine test save, verify all 15 fit/equip/drop/reload; every tier compared in 2D/ISO/FPS, airborne shots, obstruction, crosshair aiming, zoom and held release, Gatling spin-up and decay, mana/damage/regeneration, REPORT. Armor tiers, flight, unique/enchanted bow affixes, sounds and special effects remain deferred.
+
+
 ## Current gate — 0.9.11
 One authorized Android candidate for MK1 2x scale, original standard SonoLaser
 pistol/sniper/Gatling and inventory/native fire, passive diagnostics schema 13.

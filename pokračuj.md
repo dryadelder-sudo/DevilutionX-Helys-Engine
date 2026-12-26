@@ -28,33 +28,18 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
-- [Zdroj 0.9.11](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/commit/9f69a27c41d4358d5a72526e6cc9da1a51b65a93).
-- VersionName 0.9.11, versionCode 20. Připravený zdroj 1685 souborů;
-  SHA256 kanonického stromu `ca6d8f20c140507a795c03075bc2ae95430d2c76e95114756aa6372dc53b6440`.
-- Test 0.9.10: Marine se pohybuje v 2D/ISO3D/FPS, report bez podezření
-  na zaseknutí. SHOT funguje dle uživatele. Malý Marine i v 2D.
-- 0.9.11: 2x scale 64x80 z původních spritů 32x40, nový Marine startovní
-  inventář tří obyčejných SonoLaser zbraní a buckler, vlastní ikony, šest
-  vizuálů výbavy, nativní střelba, mana, dosah a překážky, stable mapping
-  IDs 20000–20002, diagnostika schema 13. Bow item type pro pozdější affixy.
-- Host 10 C++ testů, ověření dat/attribution, přesná materializace prošly.
-  Android compile/relink/podpis a test na telefonu zatím nepotvrzeny.
-  Jediný dispatch [run #7](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51957178527) potvrzen, při spuštění queued. Přesný CI commit `c1db6ba37ae92b8a71be51190cbd2ceade09c967`; bez průběžného polling.
-- Drive checkpoint 0.9.10: [ověřená záloha](https://drive.google.com/file/d/1qXNDU5yZhSQU18UmkBONmdwr3zqPhvHf/view).
-  0.9.11 recovery: `Helys-0.9.11-sono-checkpoint.zip` v [owner-only Drive recovery složce](https://drive.google.com/drive/folders/1MtzZXSS0MMqRgfUPucyVH94riKdfL_Vb). Ověř vnitřní SHA256SUMS a commit refs; SHA256 archiv je v metadatech Drive. Archiv je uzavřen až po potvrzení shody na Drive.
+- [Zdroj 0.9.12](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/commit/3ad327673f36c90d9c897ebebe5a37c5756ddec1).
+- VersionName 0.9.12 / versionCode 21; 1691 souborů; hash `ffc5e53d372114b86a1ebadc47d8d787a986e67fffd6e32571acc1fc169e6709`.
+- 0.9.11 uživatel potvrdil měřítko, střelbu, kadenci odstřelovačky a automat Gatling; report 51440 snímků, Vulkan Direct, 161 výstřelů.
+- 0.9.12: 15 standardních zbraní, původní Two Fronts sprity, 4 tier projektilů, Conventional hitscan, FPS crosshair, zoom, spin-up, schema 14. Nový Marine má celý arzenál + buckler. Staré savy zachovány. Host testy prošly; Android/telefon až po ověření buildu.
+- Jediný build autorizován; po dispatchi žádný polling. Podrobnosti PROJECT_STATE.md.
 
 ## 3. Další kroky
 
-1. Na explicitní žádost ověř jediný autorizovaný build 0.9.11: přesný CI pin,
-   ARM64, relink a trvalý podpis. Bez polling/rebuildů.
-2. Nový Marine save (existující 0.9.10 save nedostane automaticky předměty);
-   kontrola 2D/ISO3D/FPS velikosti, pohybu, idle, equip/swap/drop/pickup,
-   pistol+shield, střelba, skutečná kadence, spotřeba a regen many, dosah,
-   zavřené dveře/zdi, zásah, save/reload a REPORT s counters SONO.
-3. Potom unikátní a očarované zbraně, použít bow enchanty. Nové brnění a
-   efekty až v dalších etapách. Žádné automatické buildy.
-4. Zachovat stálý podpis, ID, diagnostiku, licenční pravidla, původní artwork
-   a Actor Maker vypnutý. GitHub checkpoint = ověřená owner-only Drive záloha.
+1. Na požádání ověř build/apk; trvalý signing cert a matching LGPL kit.
+2. Nový Marine save, inventář, test všech 15 zbraní ve všech pohledech, projektily/kolize, FPS crosshair, zoom a spin-up, mana, REPORT.
+3. Potom unikátní a očarované zbraně (bow affixy), další tier brnění, efekty, zvuky a létání časem. Žádné automatické buildy.
+4. GitHub = ověřená owner-only Drive záloha.
 
 ## 4. Technické kotvy
 

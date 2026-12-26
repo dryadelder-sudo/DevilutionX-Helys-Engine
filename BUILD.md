@@ -330,3 +330,7 @@ and all authorized Two Fronts assets byte-for-byte before signing. Keep same
 application ID and original permanent key. No build monitoring after dispatch;
 device install/movement acceptance remains independent. Next build only on
 the integrated class/inventory/shooting milestone.
+
+## 0.9.12 Android candidate
+
+VersionCode 21 / versionName 0.9.12; same signing identity. Source pin and canonical materialization are in PROJECT_STATE.md and ci/android/manifest.json. One owner-dispatched build, no polling.
