@@ -2,9 +2,10 @@
 
 Last reviewed: 2026-12-26.
 
-## 0.9.7 — generic Actor candidate; CI staged
+## 0.9.7 — generic Actor candidate; Helys-native CI migration
 
-- Candidate exact public code pin `f6e96df5ac4beb5c4eedd623e1a5c49dac602d08`; private CI candidate `a0f36e6091c4d460022517b15cf683d761adb5f2`. Prepared 1,609 files, canonical SHA-256 `5bba5a9a9c700af3236a11727a6f7c36a2f14b46848a636a5cec21f7935a008a`. [Restricted checkpoint folder](https://drive.google.com/drive/folders/1Yoxnr2MDW3YbdX6SGLppwfsKozvW8I6n). Build not yet verified; no repeated polling.
+- Candidate exact public code pin `f6e96df5ac4beb5c4eedd623e1a5c49dac602d08`; historical legacy CI candidate `a0f36e6091c4d460022517b15cf683d761adb5f2` (not run; retired). Prepared 1,609 files, canonical SHA-256 `5bba5a9a9c700af3236a11727a6f7c36a2f14b46848a636a5cec21f7935a008a`. [Restricted checkpoint folder](https://drive.google.com/drive/folders/1Yoxnr2MDW3YbdX6SGLppwfsKozvW8I6n). Build not yet verified; no repeated polling.
+- Maintainer correction: `Diablo-fps-android` is legacy and stays untouched. Active Android CI moved to Helys `main` with manual owner-only dispatch, pinned published 0.8 source baseline and exact 0.9.7 overlay. Local re-materialization verified all 1609 files and canonical digest above. CI build, independent LGPL relink and permanent protected signing are distinct gates; no run or handset success asserted here. No Two Fronts changes.
 - Based on exact 0.9.6 source cda7119f75ede640259eb8d5e97cb0c7038df9f2.
 - Implemented original/authorized eight-PNG import with local RGBA sidecar,
   static cardinal color projection, recipe-only SAF in/out, generic catalog

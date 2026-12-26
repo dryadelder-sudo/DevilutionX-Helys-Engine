@@ -1,0 +1,222 @@
+name: Helys Android ARM64 0.9.7
+on:
+  workflow_dispatch:
+    inputs:
+      sign_apk:
+        description: Sign after independent LGPL relink (protected environment)
+        type: boolean
+        required: true
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: devx-helys-public
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.repository == 'dryadelder-sudo/DevilutionX-Helys-Engine' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: dryadelder-sudo/DevilutionX-Helys-Engine
+          ref: f6e96df5ac4beb5c4eedd623e1a5c49dac602d08
+          path: public-overlay
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Materialize exact reviewed public release
+        run: |
+          set -euxo pipefail
+          test "$(git -C public-overlay rev-parse HEAD)" = f6e96df5ac4beb5c4eedd623e1a5c49dac602d08
+          curl --fail --location --retry 3 --output baseline.zip https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/download/v0.8/DevX-Helys-Engine-0.8-source.zip
+          python3 ci/android/materialize.py ci/android/manifest.json baseline.zip public-overlay build-public/diablo-first-person
+          cd build-public/diablo-first-person
+          for t in first_person_world_core_test first_person_scene_test first_person_world_probe_test; do
+            g++ -std=c++17 -O2 -Wall -Wextra -Werror -ISource "test/$t.cpp" -o "/tmp/$t"
+            "/tmp/$t"
+          done
+          python3 tools/verify_helys_notice.py
+          cd ../../public-overlay
+          javac -d /tmp/devx-export-identity overlay/android-project/app/src/main/java/org/diasurgical/devilutionx/ExportIdentity.java tests/ExportIdentityTest.java overlay/android-project/app/src/main/java/org/diasurgical/devilutionx/ActorWorkshopInput.java tests/ActorWorkshopInputTest.java
+          java -cp /tmp/devx-export-identity org.diasurgical.devilutionx.ExportIdentityTest
+          java -cp /tmp/devx-export-identity org.diasurgical.devilutionx.ActorWorkshopInputTest
+      - name: Package exact source
+        run: |
+          cd build-public
+          zip -qr ../DevX-Helys-Engine-0.9.7-source.zip diablo-first-person
+      - name: Install Android tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext glslang-tools
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+      - name: Collect matching dependency source and notices
+        working-directory: build-public/diablo-first-person
+        env:
+          FP_ANDROID_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
+        run: |
+          set -euxo pipefail
+          bash android-project/gradlew -p android-project :app:externalNativeBuildRelease :app:collectAndroidDependencyNotices --stacktrace
+          python3 tools/collect_android_redistribution.py --deps "$FP_ANDROID_FETCHCONTENT_DIR" \
+            --gradle-report android-project/app/build/reports/android-redistribution \
+            --ndk "$ANDROID_HOME/ndk/29.0.14206865" \
+            --source-sha f6e96df5ac4beb5c4eedd623e1a5c49dac602d08 \
+            --source-zip ../../DevX-Helys-Engine-0.9.7-source.zip \
+            --output ../../DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz
+      - name: Compile ARM64 APK
+        working-directory: build-public/diablo-first-person
+        env:
+          FP_ANDROID_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
+        run: bash android-project/gradlew -p android-project :app:assembleRelease --stacktrace
+      - name: Stage unsigned-for-production candidate
+        run: cp build-public/diablo-first-person/android-project/app/build/outputs/apk/release/app-release.apk DevX-Helys-Engine-0.9.7-candidate.apk
+      - name: Verify package identity, ABI, catalog and notices
+        run: |
+          set -euxo pipefail
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.7-candidate.apk > badging.txt
+          grep -F "package: name='org.helys.engine' versionCode='16' versionName='0.9.7'" badging.txt
+          python3 - <<'PY'
+          import hashlib,zipfile
+          from pathlib import Path
+          with zipfile.ZipFile("DevX-Helys-Engine-0.9.7-candidate.apk") as z:
+              assert z.testzip() is None
+              names=z.namelist()
+              assert {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}=={'arm64-v8a'}
+              assert 'lib/arm64-v8a/libdevilutionx.so' in names
+              assert not any(n.lower().endswith(('.mpq','.p12','.pfx','.jks','.keystore','.glb')) for n in names)
+              p=Path('build-public/diablo-first-person/android-project/app/src/main/static-assets/architecture')
+              for f in p.iterdir():
+                  if f.is_file(): assert z.read('assets/architecture/'+f.name)==f.read_bytes(),f
+              assert hashlib.sha256(z.read('assets/architecture/local-models.arc')).hexdigest()=='3d419eb0ed8165bb4614fddb25afe8790395de1794d977d1f955534f87a57113'
+              assert 'assets/redistribution/DEPENDENCIES.json' in names
+              assert 'assets/engine-notices/LICENSE.md' in names
+          PY
+          python3 build-public/diablo-first-person/tools/verify_helys_notice.py --apk DevX-Helys-Engine-0.9.7-candidate.apk --source-zip DevX-Helys-Engine-0.9.7-source.zip --kit DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz
+          sha256sum DevX-Helys-Engine-0.9.7-candidate.apk DevX-Helys-Engine-0.9.7-source.zip DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.7-SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DevX-Helys-Engine-0.9.7-build-candidate
+          path: |
+            DevX-Helys-Engine-0.9.7-candidate.apk
+            DevX-Helys-Engine-0.9.7-SHA256SUMS.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DevX-Helys-Engine-0.9.7-redistribution
+          path: |
+            DevX-Helys-Engine-0.9.7-source.zip
+            DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz
+            DevX-Helys-Engine-0.9.7-SHA256SUMS.txt
+          if-no-files-found: error
+  relink:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: DevX-Helys-Engine-0.9.7-redistribution
+          path: kit
+      - name: Install same tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext glslang-tools
+          (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "ndk;29.0.14206865" "cmake;3.31.0"
+      - name: Independently relink modified LGPL libraries
+        run: |
+          set -euxo pipefail
+          mkdir unpacked
+          tar -xzf kit/DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz -C unpacked
+          unzip -q unpacked/engine-source.zip -d unpacked
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib,json
+          r=Path('unpacked')
+          report=json.loads((r/'notices/DEPENDENCIES.json').read_text())
+          assert hashlib.sha256((r/'engine-source.zip').read_bytes()).hexdigest()==report['source_zip_sha256']
+          for rel,symbol in [('libsmackerdec-src/src/SmackerDecoder.cpp','fp_relink_smacker'),('sdl_audiolib-src/src/aulib.cpp','fp_relink_audio')]:
+              with (r/'fetchcontent'/rel).open('a') as f:
+                  f.write('\nextern "C" { __attribute__((used,retain,visibility("default"))) extern const char '+symbol+'[] = "'+symbol+'_verification"; }\n')
+          PY
+          export FP_ANDROID_FETCHCONTENT_DIR="$PWD/unpacked/fetchcontent"
+          export FP_ANDROID_OFFLINE_SOURCES=ON
+          cd unpacked/diablo-first-person
+          bash android-project/gradlew -p android-project :app:assembleRelease --stacktrace
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs android-project/app/build/outputs/apk/release/app-release.apk
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          with ZipFile('android-project/app/build/outputs/apk/release/app-release.apk') as z:
+              assert z.testzip() is None
+              native=z.read('lib/arm64-v8a/libdevilutionx.so')
+              assert b'fp_relink_smacker_verification' in native and b'fp_relink_audio_verification' in native
+          PY
+          echo "LGPL recipient kit independently rebuilt and relinked; both modified library markers verified." > ../../DevX-Helys-Engine-0.9.7-relink.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DevX-Helys-Engine-0.9.7-relink
+          path: DevX-Helys-Engine-0.9.7-relink.txt
+          if-no-files-found: error
+  sign:
+    needs: [build, relink]
+    if: inputs.sign_apk && github.repository == 'dryadelder-sudo/DevilutionX-Helys-Engine' && github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    environment: helys-signing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: DevX-Helys-Engine-0.9.7-build-candidate
+          path: candidate
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: DevX-Helys-Engine-0.9.7-redistribution
+          path: redistribution
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: DevX-Helys-Engine-0.9.7-relink
+          path: relink
+      - name: Verify candidate, matching source and relink evidence
+        run: |
+          set -euo pipefail
+          cp candidate/DevX-Helys-Engine-0.9.7-candidate.apk .
+          cp redistribution/DevX-Helys-Engine-0.9.7-{source.zip,redistribution-kit.tar.gz} .
+          sha256sum -c candidate/DevX-Helys-Engine-0.9.7-SHA256SUMS.txt
+          grep -F 'both modified library markers verified' relink/DevX-Helys-Engine-0.9.7-relink.txt
+          sudo apt-get update
+          sudo apt-get install -y gnupg
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+      - name: Sign with protected permanent key and encrypt internal delivery
+        env:
+          HELYS_SIGNING_P12_B64: ${{ secrets.HELYS_SIGNING_P12_B64 }}
+          HELYS_SIGNING_PASSWORD: ${{ secrets.HELYS_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 ci/android/sign.py DevX-Helys-Engine-0.9.7-candidate.apk DevX-Helys-Engine-0.9.7-ARM64.apk signing/DevX-Helys-Engine-public-signing-cert.pem
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.7-ARM64.apk > signed-badging.txt
+          grep -F "package: name='org.helys.engine' versionCode='16' versionName='0.9.7'" signed-badging.txt
+          sha256sum DevX-Helys-Engine-0.9.7-ARM64.apk DevX-Helys-Engine-0.9.7-ARM64.apk.gpg DevX-Helys-Engine-0.9.7-source.zip DevX-Helys-Engine-0.9.7-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.7-signed-SHA256SUMS.txt
+          rm -f DevX-Helys-Engine-0.9.7-ARM64.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: DevX-Helys-Engine-0.9.7-signed-internal-encrypted
+          path: |
+            DevX-Helys-Engine-0.9.7-ARM64.apk.gpg
+            DevX-Helys-Engine-0.9.7-signed-SHA256SUMS.txt
+            signing/DevX-Helys-Engine-public-signing-cert.pem
+          if-no-files-found: error

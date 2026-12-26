@@ -69,12 +69,12 @@ separately. Host tests establish only their tested contracts.
    versionName/versionCode and preserve the application ID. Record the full
    code commit SHA. Docs-only updates do not increment the version or move a
    pinned release build.
-2. Refresh the maintainer's restricted release manifest for that exact public
+2. Refresh `ci/android/manifest.json` in Helys for that exact public
    commit: hash every materialized base, overlay and notice file, check the
    prepared file count and compute the deterministic sorted path/SHA-256 map
    digest (compact canonical JSON). Update every pinned source reference in
    CI consistently; reject mismatches.
-3. In the restricted release CI, checkout the pinned public commit, validate
+3. In the Helys-native, owner-dispatched release CI, checkout the pinned public commit, validate
    it and materialize the reviewed source against the manifest; run all host
    tests again and archive the exact prepared source. Install the pinned JDK,
    SDK, NDK, CMake and build tools described in BUILD.md.
@@ -352,3 +352,7 @@ ActorWorkshopInputTest (calibrated row order, invalid views, RGBA sidecar).
 CI also compiles actual Android Java/C++ and signs via permanent key.
 
 Canvas test policy: preview geometry is temporary, separated from future gameplay cache. Retain the report for correction; reset preview cache on next Actor Lab entry after worker completion. Production first-encounter generation/replay and native Canvas spawned actor benchmark are not yet bound.
+
+### CI migration: Helys only
+
+The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink job is mandatory and runs before the isolated protected signing job. No credentials in the build/relink jobs, no PR/push signing triggers, no checkout of legacy CI, and no public unencrypted production-signed APK before acceptance. Refer to BUILD.md for the protected environment and encrypted delivery.

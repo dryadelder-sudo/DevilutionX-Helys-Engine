@@ -5,8 +5,7 @@ DevX – Helys Engine development line. At the start of every session, read
 [PROJECT_STATE.md](PROJECT_STATE.md), [BUILD.md](BUILD.md),
 [DEVELOPMENT.md](DEVELOPMENT.md), [ROADMAP.md](ROADMAP.md) and
 [LICENSE.md](LICENSE.md). Inspect the current main HEAD and release CI status;
-do not infer the current state from old chat messages. The private development
-project is separate and its own documentation and workflow remain unchanged.
+do not infer the current state from old chat messages. Legacy `Diablo-fps-android` is retired and must not be used, enabled or modified for Helys builds. Active CI belongs to this public repository; signing is confined to the protected `helys-signing` environment.
 
 ## Mandatory Android release identity — never rotate for routine updates
 
@@ -145,3 +144,7 @@ quality/profile, occupancy/mesh counts and relevant resource/cache/queue/transpo
 evidence in existing automatic diagnostics. Counters survive bounded event-ring
 rollover. Never include private paths, source pixels, recipes or secrets.
 Distinguish host evidence, successful compile/sign and real handset tests.
+
+## Helys CI location (2026-12-26)
+
+Only the workflow on this repository's `main` is used. It is owner-dispatched only, pins exact reviewed overlay and baseline release hashes and runs independent LGPL recipient-kit relink before signing. Keep production credentials in the protected `helys-signing` environment, never repository files, push/PR workflows or logs. Public Actions artifacts are visible: production-signed internal candidate is encrypted; do not promote a release before all gates and maintainer acceptance. See BUILD.md.

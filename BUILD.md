@@ -224,3 +224,11 @@ VersionName 0.9.7 / versionCode 16, same application ID and permanent signing
 certificate. Existing 0.8 published release stays unchanged. CI must also
 compile/run ActorWorkshopInputTest alongside ExportIdentityTest. Native
 compile/sign and physical handset validation are separate from host tests.
+
+## Helys-native CI (2026-12-26; supersedes legacy CI procedure)
+
+Use this public repository's Actions workflow `.github/workflows/android-public.yml` from `main`, manual dispatch by the owner only. Legacy `Diablo-fps-android` is retired and remains untouched. `ci/android/manifest.json` pins the previously published baseline source ZIP at v0.8, the exact reviewed candidate overlay commit, every required baseline file SHA-256, prepared file count and canonical prepared digest. `materialize.py` was locally verified to reconstruct the exact 0.9.7 pin (1609 files). Files replaced by the overlay need not be sourced from baseline. Do not fetch or copy the legacy CI tree.
+
+Jobs: `build` (tests, actual ARM64 compile, source/recipient kit/notices and package verification), independent `relink` (offline rebuild of modified LGPL libraries and both embedded markers), then `sign` (owner-only `main`, protected `helys-signing` environment, only after both previous jobs succeed). `HELYS_SIGNING_P12_B64` and `HELYS_SIGNING_PASSWORD` are environment secrets; never put values in Git or logs. The key certificate and signed APK certificate must match the permanent fingerprint above. Public Actions artifacts are visible: the build candidate is NOT a production-signed APK; the signed internal artifact is an authenticated GPG-encrypted envelope with a domain-separated passphrase derived from the permanent recovery password. Recover/decrypt locally with the existing owner-controlled recovery material, verify hashes and signature, and deliver privately as the exact standalone APK. Do not upload decrypted APK publicly until release acceptance.
+
+No build, signature or relink result is inferred from creating the workflow. Verify actual run and preserve exact CI pin/Drive checkpoint.
