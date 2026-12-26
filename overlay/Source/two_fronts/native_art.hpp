@@ -1,0 +1,37 @@
+#pragma once
+
+#include "engine/load_clx.hpp"
+#include "engine/assets.hpp"
+#include "utils/log.hpp"
+#include "engine/palette.h"
+#include "engine/render/clx_render.hpp"
+#include "two_fronts/mk1_motion.hpp"
+
+namespace devilution::two_fronts {
+
+template <class Sprite>
+void TranslateMk1Motion(Sprite &sprite)
+{
+	std::array<uint8_t, 768> rgb {};
+	size_t size;
+	auto handle = OpenAsset(R"(two_fronts\mk1\motion\palette.rgb)", size);
+	if (!handle.ok() || size != rgb.size() || !handle.read(rgb.data(), rgb.size()))
+		app_fatal("Invalid MK1 motion palette");
+	const auto translation = Mk1PaletteTranslation(rgb, logical_palette);
+	ClxApplyTrans(sprite, translation.data());
+}
+
+// The source palette is separate from the MK1 body palette.
+template <class Sprite>
+void TranslateSonoLaser(Sprite &sprite)
+{
+	std::array<uint8_t, 768> rgb {};
+	size_t size;
+	auto handle = OpenAsset(R"(two_fronts\sono_laser\palette.rgb)", size);
+	if (!handle.ok() || size != rgb.size() || !handle.read(rgb.data(), rgb.size()))
+		app_fatal("Invalid SonoLaser palette");
+	const auto translation = Mk1PaletteTranslation(rgb, logical_palette);
+	ClxApplyTrans(sprite, translation.data());
+}
+
+} // namespace devilution::two_fronts

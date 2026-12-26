@@ -58,6 +58,7 @@
 #include "utils/language.h"
 #include "utils/log.hpp"
 #include "utils/str_cat.hpp"
+#include "two_fronts/native_art.hpp"
 #include "utils/utf8.hpp"
 
 namespace devilution {
@@ -1836,6 +1837,8 @@ uint16_t Player::getSpriteWidth() const
 	if (!HeadlessMode)
 		return (*AnimInfo.sprites)[0].width();
 	const player_graphic graphic = getGraphic();
+	if (IsTwoFrontsMarine())
+		return two_fronts::Mk1FrameWidth;
 	const HeroClass cls = GetPlayerSpriteClass(_pClass);
 	const PlayerWeaponGraphic weaponGraphic = GetPlayerWeaponGraphic(graphic, static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF));
 	return GetPlayerSpriteWidth(cls, graphic, weaponGraphic);
@@ -2078,9 +2081,46 @@ Player *PlayerAtPosition(Point position, bool ignoreMovingPlayers /*= false*/)
 	return &Players[std::abs(playerIndex) - 1];
 }
 
+namespace {
+
+std::string MarineMotionPath(const Player &player, const char *state)
+{
+	return std::string("two_fronts\\mk1\\motion\\")
+	    + two_fronts::MarineVisualNames[static_cast<size_t>(player.marineVisual)] + "_" + state + ".clx";
+}
+
+OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames)
+{
+	auto sprites = LoadClxSheet(path.c_str());
+	if (ClxSpriteSheet { sprites }.numLists() != 8)
+		app_fatal("Two Fronts: invalid MK1 direction count: " + path);
+	for (const auto list : ClxSpriteSheet { sprites }) {
+		if (list.numSprites() != static_cast<unsigned>(expectedFrames))
+			app_fatal("Two Fronts: invalid MK1 frame count: " + path);
+		for (const auto frame : list) {
+			if (frame.width() != two_fronts::Mk1FrameWidth || frame.height() != two_fronts::Mk1FrameHeight)
+				app_fatal("Two Fronts: invalid MK1 frame dimensions: " + path);
+		}
+	}
+	two_fronts::TranslateMk1Motion(sprites);
+	return sprites;
+}
+
+} // namespace
+
 ClxSprite GetPlayerPortraitSprite(Player &player)
 {
 	const bool inDungeon = (player.plrlevel != 0);
+	if (player.IsTwoFrontsMarine()) {
+		const bool dead = player.hasNoLife();
+		const auto path = MarineMotionPath(player, dead ? "death" : "idle");
+		if (!player.PartyInfoSprites[inDungeon] || player.PartyInfoSpriteLocations[inDungeon] != path) {
+			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames);
+			player.PartyInfoSpriteLocations[inDungeon] = path;
+		}
+		const auto list = (*player.PartyInfoSprites[inDungeon])[static_cast<size_t>(Direction::South)];
+		return list[dead ? list.numSprites() - 1 : 0];
+	}
 
 	const HeroClass cls = GetPlayerSpriteClass(player._pClass);
 	const PlayerWeaponGraphic animWeaponId = GetPlayerWeaponGraphic(player_graphic::Stand, static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xF));
@@ -2139,6 +2179,25 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 	auto &animationData = player.AnimationData[static_cast<size_t>(graphic)];
 	if (animationData.sprites)
 		return;
+
+	if (player.IsTwoFrontsMarine()) {
+		const char *state = nullptr;
+		int frames = 0;
+		switch (graphic) {
+		case player_graphic::Stand: state = "idle"; frames = two_fronts::Mk1IdleFrames; break;
+		case player_graphic::Walk: state = "walk"; frames = two_fronts::Mk1WalkFrames; break;
+		case player_graphic::Attack: state = "attack"; frames = two_fronts::Mk1AttackFrames(player.marineVisual); break;
+		case player_graphic::Hit: state = "hit"; frames = two_fronts::Mk1HitFrames; break;
+		case player_graphic::Death: state = "death"; frames = two_fronts::Mk1DeathFrames; break;
+		case player_graphic::Block: state = "block"; frames = two_fronts::Mk1BlockFrames; break;
+		case player_graphic::Lightning:
+		case player_graphic::Fire:
+		case player_graphic::Magic: state = "cast"; frames = two_fronts::Mk1CastFrames; break;
+		default: app_fatal("Two Fronts: unsupported MK1 animation state");
+		}
+		animationData.sprites = LoadMarineMotion(MarineMotionPath(player, state), frames);
+		return;
+	}
 
 	const HeroClass cls = GetPlayerSpriteClass(player._pClass);
 	PlayerWeaponGraphic animWeaponId = GetPlayerWeaponGraphic(graphic, static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xF));
@@ -2264,6 +2323,18 @@ void NewPlrAnim(Player &player, player_graphic graphic, Direction dir, Animation
 
 void SetPlrAnims(Player &player)
 {
+	if (player.IsTwoFrontsMarine()) {
+		player._pNFrames = two_fronts::Mk1IdleFrames;
+		player._pWFrames = two_fronts::Mk1WalkFrames;
+		player._pHFrames = two_fronts::Mk1HitFrames;
+		player._pBFrames = two_fronts::Mk1BlockFrames;
+		player._pDFrames = two_fronts::Mk1DeathFrames;
+		player._pSFrames = two_fronts::Mk1CastFrames;
+		player._pSFNum = 3;
+		player._pAFrames = two_fronts::Mk1AttackFrames(player.marineVisual);
+		player._pAFNum = two_fronts::IsArmedVisual(player.marineVisual) ? 1 : 3;
+		return;
+	}
 	const HeroClass pc = player._pClass;
 	const PlayerAnimData &plrAtkAnimData = GetPlayerAnimDataForClass(pc);
 	auto gn = static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xFU);

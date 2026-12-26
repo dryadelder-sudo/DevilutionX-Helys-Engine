@@ -31,6 +31,7 @@
 #include "tables/spelldat.h"
 #include "two_fronts/class_registry.hpp"
 #include "two_fronts/sono_laser.hpp"
+#include "two_fronts/mk1_motion.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -247,6 +248,7 @@ struct Player {
 	// Transient state only; no packed-save layout change.
 	two_fronts::PsionicRegeneration psionicRegeneration;
 	two_fronts::FirearmClock firearmClock;
+	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
 	void RegeneratePsionicMana(uint32_t elapsedMs);
 	int _pIMinDam;
 	int _pIMaxDam;
