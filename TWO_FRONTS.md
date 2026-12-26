@@ -6,7 +6,7 @@
 
 Port Two Fronts directly into Helys; no separate repository and **no Android
 build or CI dispatch**. Actor Maker remains off; future live shadows are
-independent. Current staged source is WIP `4a758e1925aa3bc01e8d38392798706187a4a21f`
+independent. Current staged source is WIP `5c60de62234366c49c4759462e6dec7387408e96`
 on the existing Helys overlay branch, based on the verified 0.9.9 foundation.
 Do not update the CI manifest until the feature is coherent. No class selection
 is enabled yet. Preserve existing player/class/item IDs, engine and saves.
@@ -33,6 +33,27 @@ is enabled yet. Preserve existing player/class/item IDs, engine and saves.
   and diagnostics for accepted/rejected shots, mana/regen, aim/LOS, save/load
   and raw motion request versus simulation progression. Then validate base
   classes and Marine in both modes; do not dispatch an APK without instruction.
+
+### Migration checkpoint B (inactive, source-only)
+- Source `5c60de62234366c49c4759462e6dec7387408e96`, tree
+  `fcd78c8b76953508222d73f43b2a5b69a3f7d76e`.
+- Staged all 53 user-authorized original Two Fronts CLX/palette files under
+  `overlay/assets/two_fronts/`; SHA-256 per-file equality against the archived
+  source verified. Added explicit asset packaging entries in the current
+  CMake layout; no extracted proprietary game content.
+- Staged five new class TSVs under `assets/txtdata/classes/two_fronts_marine/`
+  with stats 30/250, Warrior block +30, no innate fast recovery. The class
+  is intentionally absent from classdat.tsv until its starter item identities
+  are valid; placeholder names for three firearms are not parsed yet.
+- Added native MK1 motion/portrait loader, eight-direction frame/dimension
+  validation, runtime global logical palette conversion, frame counts and
+  headless sprite width. Original 32x40 scale retained pending handset QA.
+  No equipment visual switching, item cursor/floor or combat execution yet.
+  No engine build; only the 4 A portable tests and asset-byte checks verified.
+- Next: use current item mapping registry (stable mapping IDs), custom cursor
+  and floor sprite paths with bounds-safe caches, inventory placement and
+  equipment visual/cache transitions; then port shooting and diagnostic counts.
+  Do not enable class or advance CI pin before these gates.
 
 ## Source and reproducibility
 - Historical Two Fronts source pin: ab022870423db066ae7492df92c3eba65d902c6f, based on official DevilutionX 1.5.5 (7223eeac9e8274fbf665b4de86fda26d3b22c52f).

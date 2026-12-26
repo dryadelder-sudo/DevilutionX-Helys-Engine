@@ -2,6 +2,20 @@
 
 Last reviewed: 2026-12-26.
 
+## Two Fronts WIP B — native sprite assets and class profile
+
+WIP source `5c60de62234366c49c4759462e6dec7387408e96`; source tree
+`fcd78c8b76953508222d73f43b2a5b69a3f7d76e`. Original user-authorized 53
+CLX/palette files are byte-identical to archived original source, staged in
+modern assets path; new CMake packaging list and five class TSVs staged.
+Native MK1 portrait/motion loader and frame count/palette adaptation added;
+32x40 retained pending visual scaling check. Class still unregistered and
+three starter item identities unresolved; no equipment visual switching,
+native firing, cursor/floor integration or full engine compile. No CI or APK.
+Next: modern stable firearm item mapping, starter inventory, equipment and
+cursor/floor pipelines; then gameplay execution and diagnostic counters.
+CI remains on 0.9.9 foundation. Archive current WIP and docs; no key changes.
+
 ## Two Fronts integration — active source-only WIP
 
 Maintainer authorizes integration and all necessary changes, with automatic
