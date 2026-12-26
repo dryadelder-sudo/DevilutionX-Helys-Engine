@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.15 build-specific monitoring exception
+Maintainer authorized the combined audio/progression/shield candidate and hourly checks until success. Only on a confirmed build failure correct the actual cause, test and re-pin with a verified owner-only backup, then dispatch once. Stop on success or signing/access blocker; retain permanent signer; no repeated builds of stale inputs.
+
 ## 0.9.15 combat audio checkpoint
 VersionName 0.9.15 / versionCode 24; permanent application/signing identity unchanged. CI validates exact asset bytes including 30 WAVs and impact CLX. One maintainer-authorized build, independent LGPL relink and signing, no polling.
 

@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Implemented 0.9.15 Marine progression / heavy shield
+Base stats start 30, automatic 3–4 each per level reach 200 at level 50, native attribute cap 250 (packed unspent cap 255), elixirs for further growth; preserve existing bonuses, catch up underleveled stats at next level-up. Base DEX >= 200 and VIT >= 200 unlock sniper/Gatling with shield across tiers. Base VIT every 50 doubles Magic/25 MP/sec (x16 at 200, x32 at 250). Native inventory/block, no additional shield model, dual-wield/manual wind-up remain design-stage. Device QA required.
+
 ## 0.9.15 audio checkpoint
 Approved 20 procedural sound designs: 5 motor previews; 5 shared tier-specific shots, 5 enemy impacts, 5 wall impacts/ricochets. Integration uses 15 unchanged combat WAVs and 15 derived motor loops from 5 previews, three pitch bands per rotor. Original Two Fronts animations for hit feedback; dual wield and manual wind-up remain later. See PROJECT_STATE.md.
 

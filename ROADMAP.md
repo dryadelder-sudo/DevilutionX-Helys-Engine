@@ -1,5 +1,8 @@
 # Roadmap
 
+## 0.9.15 progression acceptance
+Verify level 1/2/50 base stats, old save next-level catch-up, elixir cap, VIT 49/50/99/100/199/200/250 regen, all five tier sniper/Gatling shield equip in both orders, block, save/load; dual wield remains separate. Current build-only exception: hourly check/fix until success, no duplicate running build.
+
 ## Current 0.9.15 acceptance gate
 Test shared tier fire, enemy and wall audio, spin-up/decay, pause/mute/equipment transitions, rapid-fire mixing, imported impact animations, RGB model/fallback and fixed-crosshair pistol recoil across FPS/ISO/2D. Dual wield and manual wind-up controls later.
 

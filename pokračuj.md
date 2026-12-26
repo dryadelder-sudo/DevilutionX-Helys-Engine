@@ -28,7 +28,9 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
-- Aktuální 0.9.15 / versionCode 24: zdroj `6f47005846072fc0937ebb4ce30f7862a4552bc6`, 1747 souborů, hash `b12fb4d34bf52404846329f57a3aecb8ee5aa0aff4ecdfeea5fafcb52b92943c`. Schválené originální zvuky (15 fire/impact WAV + 5 motor návrhů, 15 odvozených smyček), tři pitch pásma navázaná na spin clock; původní Two Fronts impact animace, wall feedback, RGB fix a vizuální recoil. Host testy prošly, telefon/Android compile/sign/relink teprve ověřit. Dual a samostatný WIND-UP stále plán. Jeden build schválen, bez pollingu. Níže starší stav 0.9.14.
+- Marine: automatický růst 30 → 200 všech statů v lvl 50 (+3/+4, bez dalších volných bodů), cap 250, nevyužité max 255, elixíry nad 200. Každých 50 základní VIT zdvojnásobí regen, VIT 200 x16, VIT 250 x32. Talent DEX 200 + VIT 200 umožňuje sniper/Gatling a štít všech tierů. Staré savy dorovnají minimum při příštím level-upu; dual a manual wind-up stále plán.
+
+- Aktuální 0.9.15 / versionCode 24: zdroj `c2fa2cee12112e27fff54b55ae126085aeefee5e`, 1747 souborů, hash `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Schválené originální zvuky (15 fire/impact WAV + 5 motor návrhů, 15 odvozených smyček), tři pitch pásma navázaná na spin clock; původní Two Fronts impact animace, wall feedback, RGB fix a vizuální recoil. Host testy prošly, telefon/Android compile/sign/relink teprve ověřit. Dual a samostatný WIND-UP stále plán. Schválený build s hodinovou kontrolou do úspěchu; neopakovat běžící build. Níže starší stav 0.9.14.
 
 - [Zdroj 0.9.14](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/commit/a29ed7561f629e8455c87c96ef5066f5e2f49ae5). VersionName 0.9.14 / versionCode 23; 1706 souborů; hash `e93bf26bb7a3e7b8f8037b5be63bf89a1cd6873ac97cd96967f7f5711132a6a5`.
 - Uživatel schválil odlehčené modely, zásahy barelů/rozbitných objektů a JEDEN Android build. Pistol 1800, sniper 2015, Gatling 1302 trojúhelníků, oddělený rotor. FPS předkamerová geometrie, Direct GPU raster / CPU reference, provizorní barvy a pózy. HWM1 assety s CC BY kredity. Detaily/textury později, 2D/ISO a inventářové sprity zůstávají.
@@ -43,7 +45,7 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 3. Další kroky
 
-1. Po jediném autorizovaném buildu 0.9.15 neposílat další CI ani nepollovat. Na požádání ověř build/artefakt a dodej APK. Telefon: zkontrolovat zvuky, rotaci, splash, RGB a recoil, low-poly zbraně, rotaci Gatlingu, zoom, barrel/crux hit, řetěz, Gravity 3×3, hitscan v FPS/ISO/2D, REPORT, save/load, inventář.
+1. Pro 0.9.15 platí výjimka: zkontrolovat jednou za hodinu; při skutečné chybě opravit příčinu, testy, ověřený Drive checkpoint, nový pin a jediný dispatch; po úspěchu dodat APK nebo Actions link a ukončit sledování. Telefon: zkontrolovat zvuky, rotaci, splash, RGB a recoil, low-poly zbraně, rotaci Gatlingu, zoom, barrel/crux hit, řetěz, Gravity 3×3, hitscan v FPS/ISO/2D, REPORT, save/load, inventář.
 2. Potom unikátní a očarované zbraně (bow affixy), další tier brnění, efekty, zvuky a létání časem. 3D weapon art zatím samostatná příprava.
 3. **Výjimka z no-auto-build:** potvrzená chyba, která nepustí uživatele do hry, znamená po opravě, testech a backupu automaticky přesně jeden opravený build; nemusíš žádat další souhlas. Ostatní buildy jen na výslovný pokyn. Po dispatchi žádný polling ani smyčky.
 4. GitHub = ověřená owner-only Drive záloha.

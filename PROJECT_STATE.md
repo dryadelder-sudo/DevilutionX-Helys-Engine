@@ -1,5 +1,14 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.15 — Marine progression and shield talent (2026-12-26)
+Source `c2fa2cee12112e27fff54b55ae126085aeefee5e` tree `238e509da01f5f2a48ce9d7e7a5846117ce3e93b`, versionCode 24, 1747 files, manifest SHA256 `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Supersedes the audio-only source pin before any dispatch.
+- Fresh exact materialization, 12 C++17 tests, 4 Python packaging tests, 2 Java contracts and attribution validation passed; native Android/handset still pending.
+- Marine starts at 30; each level automatically raises all four base stats by 3 or 4 using 30 + floor(170 × (level−1)/49). Level 50 naturally reaches 200 each. Existing allocations/elixir bonuses are retained subject to native maximum 250; unspent points still cap 255 and no new unspent points are granted. Old saves catch up to the schedule on their next level-up (already level-50 saves are not migrated). Other classes unchanged.
+- Single-player Marine with base DEX >= 200 AND base VIT >= 200 can equip a shield alongside any tier of sniper/Gatling using native one-hand inventory and block mechanics. No dual wield or extra shield view model; test equip/swap/save/reload and block on handset.
+- Passive MP regen = Magic/25 MP/s × 2^floor(base VIT/50), multiplier capped at 32; 200 VIT is x16. Existing NoMana/pause/full pool gates retained. Test boundaries and full pool on device. Existing dual wield and manual wind-up designs still pending.
+- Maintainer requests one build now and hourly checks until this candidate succeeds; diagnose actual failed logs, update source pin, run tests and verified Drive backup before each corrective dispatch; no duplicate builds while queued/running, stop on success or access/signing blocker and provide verified APK or Actions link. This is specific authorization for 0.9.15 only.
+
+
 ## 0.9.15 — combat audio and impact feedback (2026-12-26)
 Source `6f47005846072fc0937ebb4ce30f7862a4552bc6` tree `b972f094a2ae31f6399e5923ae77fcdc39225170`. VersionName 0.9.15 / versionCode 24; prepared 1747 files, SHA256 `b12fb4d34bf52404846329f57a3aecb8ee5aa0aff4ecdfeea5fafcb52b92943c`.
 - Maintainer listened to and approved five original procedural motor previews and fifteen combat SFX. Native audio uses one byte-identical Fire/HitEnemy/HitWall_Ricochet per technological tier (all three families share fire); original motor steady segments become three crossfaded loop pitch bands per tier, driven by authoritative SpinFor and level/pause/active/equipment state. Initial mix attenuation and pitch bands provisional. No third-party recordings. Cache/load failures, event requests and motor voice start/stop in schema 16 diagnostics. Existing native sound volume/pan and cleanup paths retained; audio does not affect damage/mana.

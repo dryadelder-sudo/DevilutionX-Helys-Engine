@@ -104,6 +104,8 @@ Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## CI monitoring — maintainer request
 
+**0.9.15 only (maintainer 2026-12-26):** hourly checks and corrective rebuild are explicitly authorized until success. Do not duplicate queued/running builds; fix only confirmed failures with tests, exact pin and verified backup before dispatch. Stop monitoring on success or access/signing blocker; send verified APK or exact Actions link. This overrides no-polling only for this candidate.
+
 After pushing a release build, send the maintainer the GitHub Actions run link and end the turn. Do not poll, monitor, or repeatedly check the CI status while it runs; this unnecessarily consumes the user's limits. Check the run, diagnose failures, verify artifacts and deliver the APK only when the maintainer explicitly asks. Never cancel a running build just because monitoring is stopped.
 
 When the maintainer explicitly requests the APK, a successful signed ARM64 build may be delivered privately for internal device testing before the independent LGPL relink finishes, provided package identity, permanent certificate, catalog/notices, exact corresponding source, recipient kit and all checksums are verified and the matching materials are retained in restricted backup. Mark it **internal test APK — relink pending**; do not publish or promote it to a verified release until the relink succeeds. Deliver the actual standalone `.apk` directly and persist it in the maintainer's Library. If the build itself has not succeeded or any required integrity check fails, provide status and Actions URL only. Never re-sign, substitute another build, or poll CI. Check the relink only on explicit request; archive its result and update the status separately.
