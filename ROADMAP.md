@@ -2,15 +2,16 @@
 
 ## Current priority — maintainer decision 2026-12-26
 
-Actor first. Resume the 0.9 Actor roadmap at the exact 0.9.6 Actor Catalog
-candidate: validate the handset workflow, then address the remaining Actor
-presentation, recipe workflow/runtime/cache and quality gates in the existing
-roadmap; check idle/walk and native gameplay preservation, and record actual
-acceptance. Do not conflate an implemented static preview with a finished
-runtime actor. Two Fronts is blocked until the Actor milestone is complete
-and accepted by the maintainer. Its separate integration roadmap and archived
-WIP are preserved; no integration, code changes or build is approved by
-this documentation checkpoint. Existing later roadmap items remain intact.
+Maintainer decision: **sprite-only actors**. Actor Maker / Actor Lab, visual
+relief, warp and generation are disabled; implementation is retained dormant.
+Do not implement visible reconstructed actors, full-model animation or
+automatic gameplay generation. Native sprite animation and Live Bench remain.
+Live shadows do not yet exist. Once a shared live-shadow pass is implemented,
+evaluate a simple untextured, non-visible proxy (generic capsule/primitive or
+authorized authored geometry) for casting shadows only. It must not replace
+sprites, change collision or AI, or write gameplay cache. Test shadow alignment,
+motion, resource budget and diagnostic reports before enabling it.
+Two Fronts stays archived until the maintainer authorizes integration.
 
 Each completed GitHub checkpoint = verified Drive backup. Document progress,
 decisions, tests, known problems and the next action continuously.
@@ -170,7 +171,7 @@ decisions, tests, known problems and the next action continuously.
 - [ ] Physical threshold/NPC routing acceptance and Windows runtime verification.
 
 
-## 0.9 — 3D actor / sprite presentation (first priority)
+## Historical 0.9 actor presentation plan — superseded; do not resume
 
 ### Resumable implementation plan (0.9 A–E)
 
@@ -186,7 +187,7 @@ decisions, tests, known problems and the next action continuously.
 - [ ] Keep NPC/enemy collision consistent in FPS and tile-based ISO 3D; finish 0.8 threshold/routing acceptance and distinguish presentation from collision.
 - [ ] Host regression tests, updated asset documentation, signed Android ARM64 test build and independent LGPL relink before public promotion.
 
-### Actor Workshop — approved recipe-first direction
+### Historical Actor Workshop experiments (disabled)
 
 - [x] 0.9.5 A: generic normalized sculpt operations, bounded deterministic field, undo/redo and recipe round-trip tests.
 - [x] 0.9.5 B implementation: Android detached workshop tools, local save/load and editable synthetic fixture.
@@ -198,7 +199,7 @@ decisions, tests, known problems and the next action continuously.
 - [ ] First-encounter asynchronous generation, persistent versioned cache, native sprite fallback, targeted invalidation and resource limits.
 - [ ] Validate replay, provenance, texture projection and later rig/animation mapping; see DEVELOPMENT.md for the full contract.
 
-## 0.10 — Vertical Movement (after 0.9 actor presentation)
+## 0.10 — Vertical Movement (priority to be confirmed)
 
 - [ ] Shared vertical movement controller with actual foot height and velocity, time-step-independent gravity, support/ground detection, landing and ceiling collision; preserve 0.8 bounded step-up/down and smooth camera/actor presentation.
 - [ ] Jump: manual FPS input, bounded automatic ISO 3D traversal only where allowed; jump clearance, landing and collision sweeps. Retain protected gameplay barriers, water/bounds and actor occupancy.
@@ -242,7 +243,7 @@ Implemented for candidate: original test inputs, authorized custom eight-view ma
 - [ ] Native Canvas spawned actor bench and isolated production gameplay cache/acceptance.
 
 
-### Live test bench gate before Two Fronts
+### Historical Live Bench gate (superseded by current priority)
 
 Maintainer clarification for 0.9.8: Actor Lab / Blank Canvas must be usable as
 a live test bench, including a real spawn catalog, real-time native

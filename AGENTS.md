@@ -85,12 +85,12 @@ next action while working. Separate verified results from assumptions,
 planned work and untested behavior. Reconcile conflicting documents at each
 checkpoint and keep historical evidence intact. Never record secret values.
 
-Current priority: finish the Actor work under the existing 0.9 roadmap,
-validate the 0.9.8 Live Actor Bench candidate and complete the applicable Actor
-acceptance gates before any Two Fronts integration. Two Fronts remains
-blocked and separately archived until the maintainer accepts the Actor
-checkpoint and authorizes continuation. Do not start a build or change code
-merely to update the handoff documents.
+Current priority: sprite-only actors; Actor Maker, relief and warp remain
+disabled and dormant. Retain the separate native Live Bench for sprite QA.
+Do not implement 3D actor replacement or animation generation. Live shadows
+are a future milestone; reuse only generic/authorized non-visible shadow
+proxies after a shared shadow pass is implemented. No Two Fronts integration
+until the maintainer authorizes it. No build merely for a handoff.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 

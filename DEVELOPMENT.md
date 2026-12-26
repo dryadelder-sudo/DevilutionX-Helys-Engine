@@ -1,5 +1,15 @@
 # Development and release workflow
 
+## Current actor contract — 2026-12-26
+
+Sprite-only presentation; retain native actor gameplay and Live Bench. Actor
+Maker is dormant; the old recipe/relief and warp plans below are historical.
+Do not turn them back on to implement shadows. A future shadow-only pass will
+consume simple generic/authorized proxy geometry independently of the visible
+sprite pipeline. Future diagnostics must record shadow proxy count, fallback,
+generation/cache timing and renderer cost. No live-shadow implementation yet.
+
+
 This is the maintainers' repeatable workflow for the current DevX – Helys Engine
 public line. See [AGENTS.md](AGENTS.md) for mandatory continuity and signing
 rules, [PROJECT_STATE.md](PROJECT_STATE.md) for the current handoff and

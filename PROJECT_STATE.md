@@ -2,6 +2,25 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.9 candidate — sprite-only actors, Actor Maker disabled
+
+Maintainer explicitly deferred Actor Maker to future live shadows. Hidden and
+blocked Actor Lab / Relief / Warp; no worker polling or visible generation.
+Native sprite rendering, native AI/animations and standalone Live Bench
+unchanged. No file removal, no shadow implementation. Future shadow proxy
+only, using generic or appropriately authorized geometry, independently of
+native sprite rendering. Diagnostics remain available; future shadow metrics
+are specified in ROADMAP/DEVELOPMENT. No Two Fronts changes.
+Source pin `0a4c119cbab2c85375406dda72d46a4d167523ef`, tree
+`46c674fa8e11b06e9e0f3141ed00b3246844af22`, 1609 prepared files,
+SHA-256 `978bff50b6e9ddfba6b1eead300169f871c9377d0fe0b8a79ac082b9206a062c`.
+Three portable C++ contracts and attribution verification passed; freshly
+materialized source matched manifest. Actual Android compile/sign/relink,
+Java tests and handset update not run. Version 0.9.9/code 18 staged for the
+next authorized build; permanent signer, application ID and single-job
+workflow preserved. No CI dispatched. Next: await maintainer direction.
+Archive this checkpoint to restricted Drive; do not treat as an APK release.
+
 ## 0.9.8 — one-run / one-job packaging refinement
 
 Maintainer stopped the previous run 51919663458 and explicitly requests all

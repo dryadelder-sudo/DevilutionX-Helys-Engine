@@ -1,5 +1,16 @@
 # Actor Workshop — 0.9.5 internal candidate
 
+## Current status — disabled (0.9.9 candidate)
+
+Actor Maker / Actor Lab, Relief and Warp are hidden and blocked by
+`ActorMakerEnabled=false` in `overlay/Source/engine/render/first_person.cpp`
+and the worker tick is disabled. Code and formats remain in source; existing
+local files are not deleted. Native Live Bench remains independent and uses
+sprites. The instructions below document historical experiments, not active
+features. Future use is limited to generic non-visible shadow proxies once a
+live-shadow pass exists; no visual actor replacement or animation generation.
+
+
 ## Android test
 
 In single-player town, switch to FPS, open MENU > DEV > ACTOR LAB. The detached calibration object is an original abstract shape; no actual actor assets are selected in this milestone. You can move/look freely as in 0.9.4. Aim the center crosshair at its surface and tap APPLY for one stroke. Cycle CARVE / ADD / SMOOTH, FINE / MEDIUM / LARGE, and 25% / 50% / 100%. The fixed editor resolution is 64³; radii correspond to 1, 3 or 6 cells at that reference profile. Low intensity accumulates density edits and may require multiple strokes before the isosurface visibly changes. Smooth averages nearby density; this is not continuous free-form surface subdivision. GRID toggles a face-grid material (not a voxel wireframe). FOCUS recenters the camera. UNDO and REDO restore the active stroke prefix. SAVE persists the recipe and a derived OBJ. Reset, load and exit require a second tap when unsaved edits exist. A failed parse or over-budget mesh must leave the previous working object intact.
