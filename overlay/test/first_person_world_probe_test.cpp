@@ -1145,7 +1145,20 @@ int main()
     assert(diagnosticsText.str().find("BACKEND VK_DIRECT") != std::string::npos);
     const auto immutable = WorldDirtyRanges(next.data(), next.size(), previous, 4096, 8192);
     assert(immutable.size() == 1 && immutable.front().offset == 8192);
-    assert(diagnosticsText.str().find("schema=10 version=") != std::string::npos);
+    assert(diagnosticsText.str().find("schema=11 version=") != std::string::npos);
+    { // Actor bench frames are separately reported; native operations survive rollover.
+        AutoDiagnostics bench;
+        DiagFrame sample{};sample.mask=uint64_t(1)<<20;sample.interval=31;
+        sample.backend=DiagBackend::Direct;
+        bench.Frame(sample);
+        bench.workshop.Add({WorkshopAction::NativeSpawn,WorkshopOutcome::Ok,100,0,0,0,0,0});
+        for(unsigned i=0;i<1000;++i)bench.Event(i,1,1,"other");
+        std::ostringstream report;bench.Write(report,{});
+        assert(bench.ui[20].frames==1&&bench.ui[20].FrameTimePercentile(95)==31);
+        assert(bench.LatestIntervalForMask(uint64_t(1)<<20)==31&&bench.LatestIntervalForMask(1)==0);
+        assert(report.str().find("UI actor_live_bench")!=std::string::npos);
+        assert(report.str().find("action=native_spawn ok=1")!=std::string::npos);
+    }
 
     const auto floor=WorldProbeProject(scene.view,{{1,.5},0,0,0},1);
     assert(floor.y>0);

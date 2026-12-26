@@ -12,12 +12,14 @@ namespace devilution::first_person {
 enum class WorkshopAction : unsigned {
     Enter, Exit, Catalog, Select, ImportPicker, ImportRecipePicker, ImportRecipe,
     ExportRecipe, Generate, NewBase, Mesh, Edit, Undo, Redo, Load, Save,
-    Reset, Quality, Focus, Tool, Size, Strength, Grid, Report, Shot, Back, Texture, Count
+    Reset, Quality, Focus, Tool, Size, Strength, Grid, Report, Shot, Back, Texture, NativeEnter, NativeSelect, NativeSpawn, NativeFocus,
+    NativeReport, NativeShot, NativePlayback, NativeLevel, NativeExit, Count
 };
 inline constexpr std::array<const char *, unsigned(WorkshopAction::Count)> WorkshopActionNames {
     "enter","exit","catalog","select","input_picker","recipe_picker","recipe_import",
     "recipe_export","generate","new_base","mesh","edit","undo","redo","load","save",
-    "reset","quality","focus","tool","size","strength","grid","report","shot","back","texture"
+    "reset","quality","focus","tool","size","strength","grid","report","shot","back","texture",
+    "native_enter","native_select","native_spawn","native_focus","native_report","native_shot","native_playback","native_level","native_exit"
 };
 enum class WorkshopOutcome : unsigned { Ok, Rejected, Deferred, Partial, Count };
 inline constexpr std::array<const char *, unsigned(WorkshopOutcome::Count)> WorkshopOutcomeNames {

@@ -2,6 +2,19 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.8 candidate — live native actor bench
+
+Maintainer reports empty native catalog and clarifies live animation and
+performance testing are required. Added LIVE BENCH in Actor Lab catalog and
+compact DEV menu; existing isolated QA native level spawn, loaded-level
+catalog, detached grid presentation, native actor-only freeze/step/run,
+mode/frame and frame-gap HUD, schema 11 native operation and frame diagnostics.
+No asset generation/export for native actors, no ordinary save mutation,
+no Two Fronts changes. Three portable contracts passed after updating the
+schema regression test; Android compile and real-device acceptance unverified.
+Candidate uses native loaded types per level, not whole database. Invisible
+native dungeon geometry still controls AI/collision. See ACTOR_WORKSHOP.md.
+
 ## 0.9.7 — generic Actor candidate; CI launch planned
 
 - Based on exact 0.9.6 source cda7119f75ede640259eb8d5e97cb0c7038df9f2.

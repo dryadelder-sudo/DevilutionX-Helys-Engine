@@ -88,10 +88,10 @@ inline ReadbackTotals RenderReadbacks;
 // The actual completed rendering path, not the requested backend.
 enum class DiagBackend : unsigned { Cpu2D,Cpu3D,Direct,Bridge,Dropped,Count };
 inline constexpr std::array<const char *,5> DiagBackendNames{"CPU_2D","CPU_3D","VK_DIRECT","GPU_BRIDGE","DROPPED"};
-inline constexpr std::array<const char *,20> DiagUiNames{
+inline constexpr std::array<const char *,21> DiagUiNames{
     "gameplay","inventory","character","spellbook","quest_log","spell_select",
     "stash","visual_store","native_store","dialog","menu","pause","automap",
-    "held_item","drop_gold","withdraw_gold","help","chat","doom","qa_lab"};
+    "held_item","drop_gold","withdraw_gold","help","chat","doom","qa_lab","actor_live_bench"};
 struct DiagResidency {
     uint64_t terrainUploaded=0,dynamicUploaded=0,uiVertexUploaded=0;
     uint64_t geometryChunks=0,lightChunks=0,terrainUploadRanges=0,boundsChanges=0,compactions=0;
@@ -321,6 +321,9 @@ class AutoDiagnostics {
     DiagFrame previous{};
     bool hasPrevious=false;
 public:
+    double LatestIntervalForMask(uint64_t mask)const {
+        return hasPrevious&&(previous.mask&mask)==mask?previous.interval:0;
+    }
     struct ReliefTotals {
         uint64_t frames=0,eligible=0,accepted=0,invalid=0,budget=0,submitted=0,triangles=0,gpuBudget=0,culled=0;
         uint64_t warpEligible=0,warpAccepted=0,warpRejected=0,warpSubmitted=0;
@@ -396,7 +399,7 @@ public:
     }
     void Write(std::ostream &o,const ReadbackTotals &process)const {
         o<<std::fixed<<std::setprecision(3);
-        o<<"HELYS AUTODIAGNOSTICS schema=10 version="<<DiagnosticsBuildVersion<<"\n"
+        o<<"HELYS AUTODIAGNOSTICS schema=11 version="<<DiagnosticsBuildVersion<<"\n"
          <<"V86.1 samples include all observed draw/interval stutters >=25 ms until bounded retention rolls over; STATIC PREWARM events measure load-time cache preparation.\n"
          <<"Local process report. UI coverage means observed flags, not visual parity.\n"
          <<"Readbacks count submitted Vulkan image-to-host-buffer copies (not SDL screenshots).\n"

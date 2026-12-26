@@ -352,3 +352,19 @@ ActorWorkshopInputTest (calibrated row order, invalid views, RGBA sidecar).
 CI also compiles actual Android Java/C++ and signs via permanent key.
 
 Canvas test policy: preview geometry is temporary, separated from future gameplay cache. Retain the report for correction; reset preview cache on next Actor Lab entry after worker completion. Production first-encounter generation/replay and native Canvas spawned actor benchmark are not yet bound.
+
+### Live native actor bench acceptance
+
+0.9.8 candidate: the separate native QA bench links the Actor Workshop
+catalog to actual sandbox spawn/playback and draws only tracked actors and
+their native effects over a presentation-only grid. See ACTOR_WORKSHOP.md
+for entry, controls, isolation, limits, and acceptance procedure. Source:
+`overlay/Source/engine/render/first_person.cpp`, diagnostics schema 11 in
+`first_person_auto_diagnostics.hpp` and `first_person_workshop_diagnostics.hpp`.
+Native spawn identity uses active slot + drop seed + level type to avoid
+showing unrelated recycled slots. Camera controls must not move the ordinary
+player; existing QA isolation and native collision remain authoritative.
+Monitor completed frame gap and native mode/frame, not just average FPS.
+Regression contract in `overlay/test/first_person_world_probe_test.cpp`
+checks isolated frame totals and native operation counters across event
+rollover. Android compile and physical device acceptance remain separate gates.

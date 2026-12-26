@@ -74,3 +74,46 @@ open; existing native actor paths are unchanged. No completed Actor milestone
 or Two Fronts activation is claimed by this candidate.
 
 Canvas/Actor Lab preview cache is isolated and reset at the next Actor Lab entry after the worker drains; reports persist. Never use preview cache as production game cache. The future in-game on-demand actor pipeline must independently validate and persist production models.
+
+## 0.9.8 candidate: Live Actor Bench (native QA)
+
+The maintainer clarified that Actor Lab / Blank Canvas is a **live runtime
+test**, not merely a static preview. The previous generic input catalog is
+not the native monster catalog. Keep it for original/authorized user inputs,
+and expose a distinct live bench in its catalog and in MENU > DEV.
+
+- In FPS single-player town, choose ACTOR LAB > CATALOG > LIVE BENCH (or
+  MENU > DEV > LIVE BENCH). If a sculpt has unsaved edits, confirm by pressing
+  LIVE BENCH again. The existing QA Sandbox creates a separate save directory;
+  it then requests native dungeon level 1. The ordinary save path remains
+  untouched, and restart the app to return to the ordinary save.
+- PREV / NEXT cycles real, currently loaded native monster types (excluding
+  the reserved golem). L-/L+/GO L changes the native level and catalog. SPAWN
+  calls the original native spawn function on a validated free tile, focuses
+  the detached camera and hides controls. FOCUS recenters on the latest
+  still-active explicitly spawned actor. Up to 16 spawns per bench visit.
+- The grid is presentation-only: native dungeon AI, pathing, collision,
+  animation and player target remain active underneath. Other scenery,
+  monsters, players, items and unrelated effects are not drawn in this view.
+  Native dungeon population and collisions can still affect simulation
+  performance. The loaded type catalog is **level scoped**, not the complete
+  cross-level monster database. This is not a custom flat gameplay map.
+- FREEZE / RUN and STEP reuse native actor-only QA tick control; inspect
+  the current mode/frame and completed CPU/GPU frame gap on the live overlay.
+  REPORT exports existing automatic diagnostics, including schema 11
+  `actor_live_bench` frame aggregate, `native_*` attempted/action outcome
+  totals, timed samples of native mode/frame, and slow-frame evidence.
+  SHOT captures the existing renderer. EXIT BENCH returns to the real
+  isolated dungeon; restart to return to normal save.
+- Native rendering uses assets already loaded by the user's own installation;
+  the lab neither generates nor exports native monster models, animation
+  assets, textures or reconstruction recipes. Static authoring/import and
+  native runtime tests remain distinct. Generic custom animation playback,
+  universal catalog, fully flat collision arena and production actor cache
+  are still open tasks. Host contracts do not prove on-device behavior.
+
+Acceptance: enter from town, confirm isolation and a nonempty L1 loaded
+catalog, spawn, watch idle/movement/attacks live, orbit, freeze/step/resume,
+switch native levels, export report, leave and restart to normal save.
+Test CPU/Vulkan paths; compare frame gap and `UI actor_live_bench` separately
+from ordinary gameplay. Report any empty catalog with level and reason.

@@ -754,13 +754,32 @@ bool AutoQaSession = false;
 bool QaSandboxSession=false, QaSandboxGod=true;
 QaPauseState QaSandboxPause {};
 bool QaSandboxMenuOpen=false;
+// Presentation-only native actor bench. Native gameplay and save isolation
+// remain owned by the existing QA sandbox; never generate or export game assets.
+bool NativeBenchMode=false, NativeBenchPending=false;
+struct NativeBenchActor {size_t index;uint32_t itemSeed;size_t type;};
+std::vector<NativeBenchActor> NativeBenchActors;
+bool NativeBenchActive()
+{
+    return NativeBenchMode&&QaSandboxSession&&!AutoQaSession&&!gbIsMultiplayer&&leveltype!=DTYPE_TOWN;
+}
+bool NativeBenchContains(size_t index)
+{
+    if(index>=MaxMonsters)return false;
+    const auto &monster=Monsters[index];
+    return !monster.isInvalid&&std::any_of(NativeBenchActors.begin(),NativeBenchActors.end(),[&](const auto &actor){
+        return actor.index==index&&actor.itemSeed==monster.rndItemSeed&&actor.type==monster.levelType;
+    })&&std::find(ActiveMonsters,ActiveMonsters+ActiveMonsterCount,index)!=ActiveMonsters+ActiveMonsterCount;
+}
+bool ActorCanvasGridActive(){return ActorWorkshopMode||NativeBenchActive();}
+
 bool ArchitectureDeletionScope()
 {
     return leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
 }
 bool ArchitectureBlankActive()
 {
-    return (ArchitectureBlankMode||ActorWorkshopMode)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;
+    return NativeBenchActive()||((ArchitectureBlankMode||ActorWorkshopMode)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession);
 }
 
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -2604,6 +2623,7 @@ bool IsoCaptureNear(Vec2 point,double radius=0)
 
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
 {
+    if(NativeBenchActive())return;
     BuildTerrainProps();
     const bool editing=leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
@@ -2983,7 +3003,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
         scene.liveCapture = LiveGpuCapture;
 #endif
         scene.view={Camera,Yaw,Pitch,ViewEyeHeight(),RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX};
-        scene.town=leveltype==DTYPE_TOWN;
+        scene.town=leveltype==DTYPE_TOWN||NativeBenchActive();
         scene.skyColor=scene.town?PAL16_BLUE+15:0;
         for(size_t n=0;n<scene.palette.size();++n) {
             const auto &c=system_palette[n];
@@ -3001,7 +3021,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
 
 uint64_t TerrainCaptureStamp(int x, int y)
 {
-    if(ActorWorkshopMode&&ArchitectureBlankActive())return uint64_t(1)<<62;
+    if(ActorCanvasGridActive()&&ArchitectureBlankActive())return uint64_t(1)<<62;
     if(ArchitectureBlankActive())return (uint64_t(1)<<63)|uint64_t(uint16_t(ResolveFloorArt(x,y)));
     if (!InDungeonBounds({ x, y }))
         return 0;
@@ -3034,7 +3054,7 @@ void FinishSceneCapture()
                 bool lightChanged = false;
                 for (auto &cell : scene.cells) {
                     if (!InDungeonBounds({ cell.x, cell.y })) continue;
-                    const int light = ActorWorkshopMode?0:dLight[cell.x][cell.y];
+                    const int light = ActorCanvasGridActive()?0:dLight[cell.x][cell.y];
                     lightChanged |= cell.nativeLight != light;
                     cell.nativeLight = light;
                 }
@@ -3069,7 +3089,7 @@ void FinishSceneCapture()
             SceneCell c{x,y,scene.floorFallback,{scene.wallFallback,scene.wallFallback},native,
                 !scene.town&&(!inside||invalid),false};
 
-            if(ActorWorkshopMode&&blank){
+            if(ActorCanvasGridActive()&&blank){
                 c.floor=scene.materials.Intern(ActorWorkshopFloor.data(),64,64,true);
                 c.nativeLight=0;c.solidWall=false;c.floorHole=false;scene.cells.push_back(c);continue;
             }
@@ -4125,6 +4145,7 @@ void FirstPersonResetLevel()
     PassiveLevelSurfaceMisses = 0;
     ReleaseDirectInput();InvalidateVulkanDirectScene();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
     QaSandboxMenuOpen=false;QaSandboxMonster=0;
+    NativeBenchMode=false;NativeBenchActors.clear();
     FinishGeometryLab("Geometry Lab partial: level transition");
     GeometryLabMenu=false;
 #endif
@@ -4432,7 +4453,7 @@ uint64_t PassiveUiMask()
     flag(8,IsPlayerInStore());flag(9,qtextflag);flag(10,InGameMenu());
     flag(11,PauseMode!=0);flag(12,AutomapActive);flag(13,MyPlayer&&!MyPlayer->HoldItem.isEmpty());
     flag(14,DropGoldFlag);flag(15,IsWithdrawGoldOpen);flag(16,HelpFlag);flag(17,ChatLogFlag);
-    flag(18,DoomFlag);flag(19,QaSandboxMenuOpen||QaSandboxSession);
+    flag(18,DoomFlag);flag(19,QaSandboxMenuOpen||QaSandboxSession);flag(20,NativeBenchActive());
     return mask?mask:1;
 }
 void PreparePassivePath()
@@ -5872,7 +5893,7 @@ Rectangle CompactDevRect(int width,int slot)
 constexpr int CompactDevSlots=16;
 void CompactSwitchView(bool legacy)
 {
-    if(ActorWorkshopMode||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
+    if(ActorWorkshopMode||NativeBenchActive()||NativeBenchPending||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
     if(legacy)FirstPersonToggleLegacyView();else FirstPersonToggleView();
     QaSandboxMenuOpen=false;GeometryLabMenu=false;QaMode=false;CursorReleased=false;
     ArchitectureMapFingerActive=false;CompactDevOpen=false;
@@ -6236,6 +6257,127 @@ void WorkshopExportRecipe()
     else {trace.Reject("jni_unavailable");WorkshopStatus("EXPORT ERROR");}
 }
 constexpr int WorkshopCatalogSlots=16;
+// Native runtime preview uses the existing QA level/type table. It cannot
+// silently load arbitrary monster types into the engine's fixed type slots.
+struct NativeBenchTrace {
+    WorkshopAction action;
+    uint64_t start=SDL_GetTicks();
+    WorkshopOutcome outcome=WorkshopOutcome::Rejected;
+    const char *reason="uncompleted";
+    ~NativeBenchTrace(){
+        const auto us=uint64_t(SDL_GetTicks()-start)*1000;
+        PassiveDiagnostics.workshop.Add({action,outcome,us,0,0,0,0,0});
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("ACTOR_BENCH action=")+WorkshopActionNames[unsigned(action)]
+            +" outcome="+WorkshopOutcomeNames[unsigned(outcome)]+" reason="+reason
+            +" us="+std::to_string(us)+" profile=native tracked="+std::to_string(NativeBenchActors.size())
+            +" active="+std::to_string(ActiveMonsterCount)+" loaded_types="+std::to_string(LevelMonsterTypeCount)
+            +" selected="+std::to_string(SandboxMonsterType(QaSandboxMonster))+" cells=0 faces=0 cache=none");
+    }
+    void Ok(const char *why="ok"){outcome=WorkshopOutcome::Ok;reason=why;}
+    void Reject(const char *why){reason=why;QaSandboxMessage=why;if(ActorWorkshopMode)WorkshopStatus(why);}
+    void Deferred(const char *why){outcome=WorkshopOutcome::Deferred;reason=why;}
+};
+void NativeBenchFocus(Point pos)
+{
+    const Vec2 target{pos.x+.5,pos.y+.5};
+    ArchitectureBlankCamera=ClampArchitecturePoint(target-Forward(Yaw)*3.,MAXDUNX,MAXDUNY);
+    ArchitectureBlankCameraReady=true;
+    const auto aim=target-ArchitectureBlankCamera;
+    Yaw=std::atan2(aim.y,aim.x);Pitch=0;
+}
+void NativeBenchEnter()
+{
+    NativeBenchTrace trace{WorkshopAction::NativeEnter};
+    if(!FirstPersonEnabled()||gbIsMultiplayer||AutoQaSession||GeometryLabRunning||GeometryLabPending||WorkshopBusy()){
+        trace.Reject("LIVE BENCH: FPS / SINGLE PLAYER");return;
+    }
+    if(ActorWorkshopMode&&ActorWorkshopDirty&&ActorWorkshopStatus!="LIVE BENCH AGAIN"){
+        trace.Deferred("confirm_discard");WorkshopStatus("LIVE BENCH AGAIN");return;
+    }
+    if(!QaSandboxSession){
+        if(leveltype!=DTYPE_TOWN){trace.Reject("START LIVE BENCH IN TOWN");return;}
+        StartSandbox();
+        if(!QaSandboxSession){trace.Reject("ISOLATION FAILED");return;}
+    }
+    if(!SandboxReady()){trace.Reject("STAND STILL IN LAB");return;}
+    // Only after isolation succeeds discard the original/authorized sculpt preview.
+    if(ActorWorkshopMode){
+        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();ActorWorkshopHistory.reset();
+        ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();ActorWorkshopDirty=false;
+        Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
+    }
+    ArchitectureBlankMode=false;ArchitectureEditorOpen=false;ArchitectureBlankCameraReady=false;
+    QaSandboxMenuOpen=false;QaSandboxPause.Reset();QaSandboxGod=true;PauseMode=0;
+    if(leveltype==DTYPE_TOWN){
+        NativeBenchPending=true;CompactDevOpen=false;
+        QaSandboxLevel=1;StartNewLvl(*MyPlayer,WM_DIABNEXTLVL,QaSandboxLevel);
+        trace.Deferred("loading_native_level");return;
+    }
+    NativeBenchPending=false;NativeBenchMode=true;NativeBenchActors.clear();
+    QaSandboxMonster=SandboxMonsterType(0);QaSandboxLevel=currlevel;
+    NativeBenchFocus(MyPlayer->position.tile);
+    CompactMenuOpen=true;CompactDevOpen=true;CompactHud=true;
+    QaSandboxMessage="LIVE: SELECT / SPAWN";
+    LastScene.reset();InvalidateVulkanDirectScene();trace.Ok();RedrawEverything();
+}
+void NativeBenchButton(int slot)
+{
+    const auto action=slot==0||slot==1?WorkshopAction::NativeSelect:slot==2?WorkshopAction::NativeSpawn:
+        slot==3?WorkshopAction::NativeFocus:slot==4?WorkshopAction::NativeReport:slot==5?WorkshopAction::NativeShot:
+        slot==6||slot==7?WorkshopAction::NativePlayback:slot>=8&&slot<=10?WorkshopAction::NativeLevel:WorkshopAction::NativeExit;
+    NativeBenchTrace trace{action};
+    if(!NativeBenchActive()){trace.Reject("BENCH NOT ACTIVE");return;}
+    if(slot==0||slot==1){
+        const size_t count=LevelMonsterTypeCount;
+        if(!count||SandboxMonsterType(0)>=count){trace.Reject("NO LOADED MONSTERS");return;}
+        if(slot==0){
+            for(size_t n=1;n<=count;++n){
+                const size_t i=(QaSandboxMonster+count-n)%count;
+                if(LevelMonsterTypes[i].type!=MT_GOLEM){QaSandboxMonster=i;break;}
+            }
+        }else QaSandboxMonster=SandboxMonsterType(QaSandboxMonster+1);
+        trace.Ok();QaSandboxMessage="SELECTED";
+    }else if(slot==2){
+        if(!SandboxReady()||!MyPlayer->isLevelOwnedByLocalClient()){trace.Reject("PLAYER BUSY");return;}
+        const auto type=SandboxMonsterType(QaSandboxMonster);
+        const auto point=SandboxSpawnPoint(false);
+        if(type>=LevelMonsterTypeCount){trace.Reject("NO LOADED MONSTERS");return;}
+        if(!point||ActiveMonsterCount>=MaxMonsters){trace.Reject("NO FREE SPAWN TILE");return;}
+        if(NativeBenchActors.size()>=16){trace.Reject("16 SPAWNS: CHANGE LEVEL");return;}
+        const size_t count=ActiveMonsterCount;
+        const size_t id=ActiveMonsters[count];
+        SpawnMonster(*point,MyPlayer->_pdir,type);
+        if(ActiveMonsterCount<=count){trace.Reject("NATIVE SPAWN REJECTED");return;}
+        NativeBenchActors.push_back({id,Monsters[id].rndItemSeed,type});
+        NativeBenchFocus(*point);QaSandboxMessage="NATIVE SPAWN OK";trace.Ok();CompactDevOpen=false;
+    }else if(slot==3){
+        bool focused=false;
+        for(auto it=NativeBenchActors.rbegin();it!=NativeBenchActors.rend();++it)
+            if(NativeBenchContains(it->index)){NativeBenchFocus(Monsters[it->index].position.tile);focused=true;break;}
+        if(!focused){trace.Reject("SPAWN FIRST");return;}
+        trace.Ok();CompactDevOpen=false;
+    }else if(slot==4){trace.Ok("report_queued");ExportPassiveReport();}
+    else if(slot==5){trace.Ok("shot_queued");RequestInGameScreenshot();}
+    else if(slot==6){QaSandboxPause.ToggleActors();trace.Ok(QaSandboxPause.mode==QaPauseMode::Actors?"frozen":"running");CompactDevOpen=false;}
+    else if(slot==7){QaSandboxPause.StepActors();trace.Ok("one_native_tick");CompactDevOpen=false;}
+    else if(slot==8||slot==10){
+        const int max=SandboxLastLevel();
+        QaSandboxLevel=slot==8?std::max(1,QaSandboxLevel-1):std::min(max,QaSandboxLevel+1);
+        trace.Ok("level_selected");
+    }else if(slot==9){
+        if(!SandboxReady()||QaSandboxLevel==currlevel){trace.Reject("CHOOSE ANOTHER LEVEL");return;}
+        QaSandboxPause.Reset();NativeBenchMode=false;NativeBenchActors.clear();NativeBenchPending=true;
+        ArchitectureBlankCameraReady=false;CompactDevOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
+        StartNewLvl(*MyPlayer,WM_DIABNEXTLVL,QaSandboxLevel);trace.Deferred("loading_native_level");
+    }else if(slot==11){CompactDevOpen=false;trace.Ok("hide_controls");}
+    else if(slot==14){
+        NativeBenchMode=false;NativeBenchPending=false;NativeBenchActors.clear();QaSandboxPause.Reset();
+        ArchitectureBlankCameraReady=false;CompactDevOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
+        QaSandboxMessage="ISOLATED LAB: RESTART TO EXIT";trace.Ok("restore_native_view");
+    }else {trace.Reject("UNUSED CONTROL");return;}
+    RedrawEverything();
+}
+
 void WorkshopCatalogButton(int slot)
 {
     if(ActorWorkshopCatalog.empty())WorkshopRefreshCatalog();
@@ -6267,7 +6409,7 @@ void WorkshopCatalogButton(int slot)
     case 12:{WorkshopTrace trace(WorkshopAction::Report);trace.Ok("queued");ExportPassiveReport();break;}
     case 13:WorkshopGenerateAll();break;
     case 14:WorkshopCancelQueue();break;
-    case 15:break;
+    case 15:NativeBenchEnter();break;
     default:break;
     }
     RedrawEverything();
@@ -6334,6 +6476,7 @@ void WorkshopButton(int slot)
 void CompactDevButton(int slot)
 {
     const bool threeD=FirstPersonEnabled();
+    if(NativeBenchActive()){NativeBenchButton(slot);return;}
     if(ActorWorkshopMode){WorkshopButton(slot);return;}
     switch(slot) {
     case 0:
@@ -6417,7 +6560,7 @@ void CompactDevButton(int slot)
         ArchitectureBlankCameraReady=true;Pitch=0;
         CompactDevOpen=true;QaSandboxMenuOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
         RedrawEverything();break;}
-    case 15:break;
+    case 15:NativeBenchEnter();break;
     default:break;
     }
 }
@@ -6457,7 +6600,6 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
     }
     if(CompactDevOpen) {
         for(int i=0;i<CompactDevSlots;++i)if(CompactDevRect(width,i).contains(point)) {
-            if(ActorWorkshopMode&&ActorWorkshopCatalogOpen&&i>=15)continue;
             CompactDevButton(i);return hit();
         }
     }
@@ -6502,19 +6644,33 @@ void DrawCompactMenu(const Surface &out)
         DrawHalfTransparentRectTo(out,rect.position.x,rect.position.y,rect.size.width,rect.size.height);
         DrawString(out,text,rect,{.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
     };
-    draw(CompactTopRect(out.w(),0),ActorWorkshopMode?"ACTOR LAB":ArchitectureBlankActive()?"BLANK MENU":"MENU");
+    draw(CompactTopRect(out.w(),0),NativeBenchActive()?"LIVE BENCH":ActorWorkshopMode?"ACTOR LAB":ArchitectureBlankActive()?"BLANK MENU":"MENU");
     if(CompactMenuOpen) {
         const bool isoAllowed=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,GeometryLabRunning||GeometryLabPending);
         const bool active3D=Enabled||IsoWorldRequested;
         const bool preferIso=active3D?IsoWorldRequested:PreferredIso3D;
-        draw(CompactTopRect(out.w(),1),(!isoAllowed&&!IsoWorldRequested)?"CAM FPS":active3D?(preferIso?"GO FPS":"GO ISO"):(preferIso?"CAM ISO":"CAM FPS"));
-        draw(CompactTopRect(out.w(),2),active3D?"GO 2D":"GO 3D");
+        if(!NativeBenchActive()){
+            draw(CompactTopRect(out.w(),1),(!isoAllowed&&!IsoWorldRequested)?"CAM FPS":active3D?(preferIso?"GO FPS":"GO ISO"):(preferIso?"CAM ISO":"CAM FPS"));
+            draw(CompactTopRect(out.w(),2),active3D?"GO 2D":"GO 3D");
+        }
         draw(CompactTopRect(out.w(),3),LiveGpuRequested()?"GPU":"CPU");
         draw(CompactTopRect(out.w(),4),CompactDevOpen?"DEV CLOSE":"DEV");
     }
-    if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopCatalogOpen&&!ActorWorkshopCatalog.empty()) {
+    if(CompactDevOpen&&NativeBenchActive()) {
+        const auto selected=SandboxMonsterType(QaSandboxMonster);
+        const std::string name=selected<LevelMonsterTypeCount?std::string(LevelMonsterTypes[selected].data().name):"NO MONSTERS";
+        size_t eligible=0,ordinal=0;
+        for(size_t i=0;i<LevelMonsterTypeCount;++i)if(LevelMonsterTypes[i].type!=MT_GOLEM){
+            ++eligible;if(i==selected)ordinal=eligible;
+        }
+        const std::array<std::string,CompactDevSlots> controls{"PREV","NEXT","SPAWN","FOCUS","REPORT","SHOT",
+            QaSandboxPause.mode==QaPauseMode::Actors?"RUN":"FREEZE","STEP","L -","GO L "+std::to_string(QaSandboxLevel),"L +","BACK","","","EXIT BENCH",""};
+        for(int i=0;i<CompactDevSlots;++i)if(!controls[i].empty())draw(CompactDevRect(out.w(),i),controls[i]);
+        draw(Rectangle{{8,194},{std::min(480,out.w()-16),24}},std::to_string(ordinal)+"/"+std::to_string(eligible)+" "+name+" | "+std::to_string(NativeBenchActors.size())+"/16 SPAWNS");
+        draw(Rectangle{{8,218},{std::min(480,out.w()-16),24}},QaSandboxMessage);
+    } else if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopCatalogOpen&&!ActorWorkshopCatalog.empty()) {
         const std::array<std::string,WorkshopCatalogSlots> buttons{"PREV","NEXT","IMPORT","REFRESH","GENERATE","NEW","SAVE RECIPE","BACK",
-            (ActorWorkshopProfile?"QUALITY "+std::to_string(ActorWorkshopProfile):"QUALITY AUTO"),"RECIPE IN","APPLY IMPORT","RECIPE OUT","REPORT","GEN ALL","CANCEL",""};
+            (ActorWorkshopProfile?"QUALITY "+std::to_string(ActorWorkshopProfile):"QUALITY AUTO"),"RECIPE IN","APPLY IMPORT","RECIPE OUT","REPORT","GEN ALL","CANCEL","LIVE BENCH"};
         for(int i=0;i<WorkshopCatalogSlots;++i)if(!buttons[i].empty())draw(CompactDevRect(out.w(),i),buttons[i]);
         draw(Rectangle{{8,194},{std::min(480,out.w()-16),24}},
             std::to_string(ActorWorkshopSelected+1)+"/"+std::to_string(ActorWorkshopCatalog.size())+" "+ActorWorkshopCatalog[ActorWorkshopSelected].name);
@@ -6535,7 +6691,7 @@ void DrawCompactMenu(const Surface &out)
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
             QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF",
-            ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):""};
+            ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
             if(!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
@@ -6544,6 +6700,19 @@ void DrawCompactMenu(const Surface &out)
                 {.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     } else if(QaSandboxMenuOpen)DrawSandboxMenu(out);
     else DrawArchitectureEditor(out);
+    if(NativeBenchActive()&&!CompactDevOpen&&!QaSandboxMenuOpen){
+        std::string info=QaSandboxPause.mode==QaPauseMode::Actors?"FROZEN":"LIVE";
+        for(auto it=NativeBenchActors.rbegin();it!=NativeBenchActors.rend();++it)if(NativeBenchContains(it->index)){
+            const auto &m=Monsters[it->index];
+            info+=" | "+std::string(LevelMonsterTypes[m.levelType].data().name);
+            info+=" MODE "+std::to_string(unsigned(m.mode))+" FRAME "+std::to_string(int(m.animInfo.currentFrame)+1)+"/"+std::to_string(int(m.animInfo.numberOfFrames));
+            break;
+        }
+        draw(Rectangle{{8,44},{std::min(480,out.w()-16),24}},info);
+        if(const double gap=PassiveDiagnostics.LatestIntervalForMask(uint64_t(1)<<20);gap>0){
+            draw(Rectangle{{8,68},{std::min(480,out.w()-16),20}},"FRAME GAP "+std::to_string(int(gap+.5))+" MS");
+        }
+    }
 }
 
 void DrawAutoQaStatus(const Surface &out)
@@ -7466,7 +7635,7 @@ void SyncFacingTransition(bool fromFps,bool toFps)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 void SwitchViewControl(bool legacy)
 {
-    if(ActorWorkshopMode||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
+    if(ActorWorkshopMode||NativeBenchActive()||NativeBenchPending||GeometryLabRunning||GeometryLabPending||AutoQaSession)return;
     const bool allowIso=QaIsoAllowed(LiveGpuRequested(),gbIsMultiplayer,AutoQaSession,false);
     const ViewSelection current{Enabled,IsoWorldRequested,PreferredIso3D};
     const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
@@ -7932,6 +8101,26 @@ void FirstPersonDiagnosticTick()
     }
 #ifdef __ANDROID__
     WorkshopPollQueue();
+    if(NativeBenchPending&&leveltype!=DTYPE_TOWN&&SandboxReady()){
+        NativeBenchPending=false;
+        NativeBenchEnter();
+    }
+    if(NativeBenchActive()){
+        // Sample native phase alongside the existing per-frame timing stream.
+        // The event ring is bounded; frame aggregates are separate; no pixel data.
+        static uint64_t lastSample=0;
+        const auto now=SDL_GetTicks();
+        if(now-lastSample>=1000){
+            lastSample=now;
+            for(const auto &actor:NativeBenchActors)if(NativeBenchContains(actor.index)){
+                const auto &m=Monsters[actor.index];
+                PassiveDiagnostics.Event(now,currlevel,uint64_t(1)<<20,"ACTOR_BENCH sample id="+std::to_string(actor.index)
+                    +" type="+std::to_string(actor.type)+" mode="+std::to_string(unsigned(m.mode))
+                    +" frame="+std::to_string(int(m.animInfo.currentFrame))+" frames="+std::to_string(int(m.animInfo.numberOfFrames))
+                    +" frozen="+std::to_string(FirstPersonQaSandboxActorsFrozen()));
+            }
+        }
+    }
     if (AutoQaSession) { TickAutoQa(); return; }
     if(QaSandboxSession) {
         if(MyPlayer!=nullptr&&!gbIsMultiplayer&&gbRunGame) {
@@ -8211,27 +8400,28 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 	} else {
 		for (size_t i = 0; !GeometryReview() && i < ActiveMonsterCount; ++i) {
 			const Monster &monster = Monsters[ActiveMonsters[i]];
-			if (!monster.animInfo.sprites || (monster.flags & MFLAG_HIDDEN) || !IsTileLit(monster.position.tile))
+            if(NativeBenchActive()&&!NativeBenchContains(ActiveMonsters[i]))continue;
+			if (!monster.animInfo.sprites || (monster.flags & MFLAG_HIDDEN) || (!NativeBenchActive()&&!IsTileLit(monster.position.tile)))
 				continue;
 			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking(),!FirstPersonQaSandboxActorsFrozen());
 			const Projection p = Project(Camera, Yaw, position, width);
 			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
-            const bool requestWarp=!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
+            const bool requestWarp=!NativeBenchActive()&&!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
             std::optional<ClxSprite> neighbor;double weight=0;
             const auto sprite=IsoCapture?(*monster.animInfo.sprites)[monster.animInfo.getFrameToUseForRendering(!FirstPersonQaSandboxActorsFrozen())]:MonsterSprite(monster,position,requestWarp,&neighbor,&weight);
-            sprites.push_back({position,sprite,trn,LightAt(monster.position.tile.x,monster.position.tile.y,p.depth),1.8,0,false,
+            sprites.push_back({position,sprite,trn,NativeBenchActive()?0:LightAt(monster.position.tile.x,monster.position.tile.y,p.depth),1.8,0,false,
                 {SceneEntityKind::Monster,unsigned(ActiveMonsters[i])},requestWarp,neighbor,weight});
 		}
-		for (int i = 0; i < ActiveObjectCount; ++i) {
+		for (int i = 0; !NativeBenchActive()&&i < ActiveObjectCount; ++i) {
 			const Object &object = Objects[ActiveObjects[i]];
 			if (!object._oAnimData || object._oDelFlag) continue;
             AddSprite(sprites, object.position, object.currentSprite(), object._oDoorFlag ? 2.5 : 1.7, 0, nullptr,
                 object._oDoorFlag || object.IsChest() || object.IsBarrel() || object._otype == OBJ_SARC || object._otype == OBJ_L5SARC,
                 { SceneEntityKind::Object, unsigned(ActiveObjects[i]), uint64_t(object._otype) });
 		}
-		for (int x = std::max(0, Tile(Camera.x) - 16); x < std::min(MAXDUNX, Tile(Camera.x) + 17); ++x) {
+		for (int x = std::max(0, Tile(Camera.x) - 16); !NativeBenchActive()&&x < std::min(MAXDUNX, Tile(Camera.x) + 17); ++x) {
 			for (int y = std::max(0, Tile(Camera.y) - 16); y < std::min(MAXDUNY, Tile(Camera.y) + 17); ++y) {
 				const uint8_t data = static_cast<uint8_t>(dCorpse[x][y]);
 				if ((data & 31) == 0 || !IsTileLit({ x, y }))
@@ -8244,7 +8434,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 		}
 	}
 	for (const Player &player : Players) {
-		if ((&player != MyPlayer || IsoCapture) && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites) {
+		if (!NativeBenchActive()&&(&player != MyPlayer || IsoCapture) && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites) {
             if(IsoCapture) {
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
                 sprites.push_back({position,player.currentSprite(),nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),
@@ -8253,13 +8443,14 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
         }
 	}
-	for (int i = 0; i < ActiveItemCount; ++i) {
+	for (int i = 0; !NativeBenchActive()&&i < ActiveItemCount; ++i) {
 		const Item &item = Items[ActiveItems[i]];
 		if (item.AnimInfo.sprites)
 			AddSprite(sprites, item.position, item.AnimInfo.currentSprite(), 0.85, 0, nullptr, true,
                 { SceneEntityKind::Item, unsigned(ActiveItems[i]), item._iSeed });
 	}
 	for (const Missile &missile : Missiles) {
+        if(NativeBenchActive()&&(missile._micaster!=TARGET_PLAYERS||missile._misource<0||!NativeBenchContains(size_t(missile._misource))))continue;
 		if (!missile._miDrawFlag || !missile._miAnimData || missile._miAnimFrame < 1 || missile._miAnimFrame > static_cast<int>(missile._miAnimData->numSprites()))
 			continue;
 		const Vec2 position = Vec2 { missile.position.tile.x + 0.5, missile.position.tile.y + 0.5 }
@@ -8630,6 +8821,7 @@ void DrawFirstPerson(const Surface &output)
     pixelDepths.resize(static_cast<size_t>(width)*out.h());
     BeginSceneCapture(width,height,focal,horizon);
     const bool blank=ArchitectureBlankActive();
+    const bool openSky=leveltype==DTYPE_TOWN||NativeBenchActive();
 
 	// Floor and ceiling casting: square textures recovered directly from every active Diablo tileset.
 	for (int y = 0; y < out.h(); ++y) {
@@ -8646,9 +8838,9 @@ void DrawFirstPerson(const Surface &output)
 		const Texture *cellTexture = nullptr;
 		const Texture *fallback = nullptr;
 		for (int x = 0; x < width; ++x, point = point + step) {
-			pixelDepths[y * width + x] = static_cast<float>(!floor && leveltype == DTYPE_TOWN ? FarPlane : distance);
-			if (distance >= FarPlane || (!floor && leveltype == DTYPE_TOWN)) {
-				out[{ x, y }] = leveltype == DTYPE_TOWN && !floor ? PAL16_BLUE + 15 : 0;
+			pixelDepths[y * width + x] = static_cast<float>(!floor && openSky ? FarPlane : distance);
+			if (distance >= FarPlane || (!floor && openSky)) {
+				out[{ x, y }] = openSky && !floor ? PAL16_BLUE + 15 : 0;
 				continue;
 			}
 			const int tx = Tile(point.x);
@@ -8668,14 +8860,14 @@ void DrawFirstPerson(const Surface &output)
 			}
 			const int u = std::clamp(static_cast<int>((point.x - tx) * 64), 0, 63);
 			const int v = std::clamp(static_cast<int>((point.y - ty) * 64), 0, 63);
-			uint8_t color = floor ? (ActorWorkshopMode?ActorWorkshopFloor[v*64+u]:cellTexture->floor[v * 64 + u]) : CeilingMaterial[v * 64 + u];
-            if(!ActorWorkshopMode&&(cellSurface==SurfaceType::Water||cellSurface==SurfaceType::Bridge))
+			uint8_t color = floor ? (ActorCanvasGridActive()?ActorWorkshopFloor[v*64+u]:cellTexture->floor[v * 64 + u]) : CeilingMaterial[v * 64 + u];
+            if(!ActorCanvasGridActive()&&(cellSurface==SurfaceType::Water||cellSurface==SurfaceType::Bridge))
                 color=SurfaceMaterial(cellSurface)[v*64+u];
 			if (color == 0) {
 				if (fallback == nullptr) fallback = &GetTexture(FloorPiece);
 				color = fallback->floor[v * 64 + u];
 			}
-			out[{ x, y }] = Shade(color, ActorWorkshopMode?0:cellLight);
+			out[{ x, y }] = Shade(color, ActorCanvasGridActive()?0:cellLight);
 		}
 	}
 	if(!blank)for (int x = 0; x < width; ++x) {
