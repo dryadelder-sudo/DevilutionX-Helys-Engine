@@ -31,9 +31,13 @@ ARM64 versionName 0.9.10, versionCode 19; original permanent identity unchanged.
   contract tests (JDK 21 compiler module), source attribution and exact
   fresh materialization passed. Full native Android compile, sign/relink,
   physical class menu, movement, idle, scaling and saved-game tests pending.
-- CI: exact source pin in main manifest/workflow, one owner-dispatched job
-  with build + clean LGPL relink + permanent sign. No CI success/run/artifact
-  claimed in this checkpoint; link recorded after dispatch or manual handoff.
+- CI: main commit `6e6ea5c67f9e329287abd981796f2d463c93d786`, owner-dispatched
+  [run #6](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51952308298)
+  confirmed queued at 14:09 CET. Build + independent LGPL relink + permanent
+  sign in one job; no successful completion or artifact verified. Do not monitor.
+- Complete recovery archive verified on Drive: [0.9.10 movement checkpoint](https://drive.google.com/file/d/1qXNDU5yZhSQU18UmkBONmdwr3zqPhvHf/view),
+  SHA256 `b7415f1cbc21f58431a7f58ef990c5945b71ed51e936d26d990784355481f85c`.
+  New chat start: [pokračuj.md](pokračuj.md).
 - Next: use a fresh disposable Marine save, compare Warrior and Hellfire,
   2D/ISO3D/FPS movement eight directions, hold/release, pause/resume,
   switch camera, save/reload; use REPORT to export automatic diagnostics.

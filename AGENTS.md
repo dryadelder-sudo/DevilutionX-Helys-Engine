@@ -1,5 +1,8 @@
 # DevX – Helys Engine: project continuity
 
+**New chat handoff:** start with [pokračuj.md](pokračuj.md) for the exact
+current source, run link, backup and next steps; then read the required docs.
+
 This repository is the authoritative source of project memory for the public
 DevX – Helys Engine development line. At the start of every session, read
 [PROJECT_STATE.md](PROJECT_STATE.md), [BUILD.md](BUILD.md),
