@@ -1,5 +1,8 @@
 # Roadmap
 
+## Future Psionic Marine talents (design only)
+Dual pistols at STR 50; dual snipers at STR 100 + DEX 100; dual Gatlings at STR 200 + MAG 200. Two independent weapon slots, controls, damage, reload/cadence and Gatling spin state. Feasibility and save/equipment/input testing after basic weapon handset QA; see TWO_FRONTS.md. No build authorized for this stage yet.
+
 ## Current 0.9.12 test gate
 
 NEW Marine test save, verify all 15 fit/equip/drop/reload; every tier compared in 2D/ISO/FPS, airborne shots, obstruction, crosshair aiming, zoom and held release, Gatling spin-up and decay, mana/damage/regeneration, REPORT. Armor tiers, flight, unique/enchanted bow affixes, sounds and special effects remain deferred.

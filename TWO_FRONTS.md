@@ -1,5 +1,15 @@
 # Two Fronts — Helys integration roadmap
 
+## Planned Psionic Marine dual-wield talents — 2026-12-26
+
+Maintainer's design request, subject to native equipment/input feasibility; not implemented. Stat gates are in-game attributes:
+- STR ≥ 50: Dual Pistol Wield. Equipped left and right pistols shoot independently. Each uses its own weapon damage; no averaged/shared or automatically doubled damage.
+- STR ≥ 100 AND DEX ≥ 100: Dual Sniper Wield. Independent rifle fire and reload/cooldown; the other rifle may shoot while the first is reloading.
+- STR ≥ 200 AND MAG ≥ 200: Dual Gatling Wield. Independent Gatlings, each with its own firing button, cadence and spin-up/decay.
+- Design goal: left/right fire controls individually address the corresponding equipped weapon (touch, then keyboard/controller bindings); separate per-hand timing and mana debit, hold-to-fire and reload. Preserve each item's tier, affixes, damage, hitscan/Gravity effects and individual diagnostics; no automatic double shot from one trigger unless explicitly approved. Dual-model foreground positions and shield/two-handed equipment conflicts need design/test.
+- Clarify talent unlock persistence, base vs gear-adjusted stats, mixed-family pairing and save/load behavior before implementation. At first keep single-weapon controls unchanged; prototype only after 0.9.14 handset gates and standard weapons are stable. Do not start a build for this documentation.
+
+
 ## 0.9.12 — five-tier standard firearm test candidate (2026-12-26)
 Source `3ad327673f36c90d9c897ebebe5a37c5756ddec1`, tree `34e80a71e37216bc5248327042fa42ce74ba9b32`.
 Prepared 1691 files, canonical SHA256 `ffc5e53d372114b86a1ebadc47d8d787a986e67fffd6e32571acc1fc169e6709`.

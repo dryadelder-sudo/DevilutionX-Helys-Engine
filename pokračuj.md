@@ -33,6 +33,10 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 - Společný hitscan všech 15 zbraní; FPS camera DDA, 2D/ISO nativní tile trace, nativní BreakObject, Gravity jediná 3×3 od zásahu (okolí provizorně poloviční damage, bez přímého self-damage, nativní výbuch barelu nezměněn). Energetické efekty zatím stojící krátký kosmetický sprite, žádné letící střely. Conventional efekt a finální art později. Schema 15. 12 C++ + 4 Python + 2 Java + notice a fresh manifest prošly, Android compile/sign/relink a telefon teprve ověřit.
 - 0.9.13 hotfix potvrzen na telefonu (106 FPS přibližně); historické výsledky, zdroje, backupy a limitace v PROJECT_STATE.md. Staré savy a stabilní ID zachovány.
 
+- [Build #10](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51991109969) dispatch potvrzen; [ověřený restricted checkpoint](https://drive.google.com/file/d/1vb2th5Pm24UwgrET3MPdoMmcuGoApIod/view). Nepollovat.
+- Budoucí talent dual wield (zatím pouze návrh): STR 50 dual pistole; STR 100 + DEX 100 dual sniperky (druhá může střílet při reloadu první); STR 200 + MAG 200 dual Gatlingy. Každá ruka vlastní tlačítko a damage, samostatné cooldowny/spin-up/reload podle zbraně; viz TWO_FRONTS.md.
+
+
 ## 3. Další kroky
 
 1. Po jediném autorizovaném buildu 0.9.14 neposílat další CI ani nepollovat. Na požádání ověř build/artefakt a dodej APK. Telefon: zkontrolovat low-poly zbraně, rotaci Gatlingu, zoom, barrel/crux hit, řetěz, Gravity 3×3, hitscan v FPS/ISO/2D, REPORT, save/load, inventář.

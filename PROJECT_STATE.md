@@ -9,6 +9,13 @@ VersionName 0.9.14 / versionCode 23, prepared 1706 files, canonical SHA256 `e93b
 - Diagnostics schema 15: weapon model frames/fallback, per-weapon object hits (including splash objects), splash victims and cosmetic impacts; projectiles expected zero. Host 12 C++17 contracts including actual shipped HWM parsing/projection/rotation/CPU raster and grid/ray classification/9-cell footprint and native TSV tokenizer, 4 Python package tests, 2 Java tests, notice verifier passed. Fresh baseline re-materialization verified exact 1706 files. No native Android compilation, signing/relink or device QA claim yet.
 - Maintainer explicitly authorized one Android build. Keep permanent signer, no polling after one dispatch. NEXT: verify on handset model framing, spinner, zoom, touch crosshair on monsters/barrels/cruxes, native chain, Gravity adjacent targets, all views, current REPORT schema 15. Final textures, effect details, conventional hit visual, sounds, uniques and armor remain later.
 
+- Build #10 dispatched once: [Android CI](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51991109969) from main `ad68b985961f579d5d326fa0559de32558336618`; queued at dispatch, not polled. [Verified private source checkpoint](https://drive.google.com/file/d/1vb2th5Pm24UwgrET3MPdoMmcuGoApIod/view), SHA256 `f92e53b42d1c829d74f52663b4a5b6fedb6488c928b60850652635478fc31dda`.
+
+## Future feature — dual wield talents (2026-12-26)
+
+Maintainer requested STR 50 dual pistols, STR 100 + DEX 100 dual snipers with alternating reload opportunities, and STR 200 + MAG 200 dual Gatlings, individual hand fire controls and individual per-weapon damage. Feasibility/design only; see TWO_FRONTS.md. No source/CI pin change, no extra build.
+
+
 ## Previous 0.9.13 firearm design/diagnosis (2026-12-26)
 
 Maintainer identified the red FPS object as the Gatling hand-sprite (not a stuck projectile), then requested impact-only visual effects instead of traveling weapon projectiles. Current approved design direction, not yet implemented:
