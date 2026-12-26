@@ -13,7 +13,7 @@ VersionName 0.9.14 / versionCode 23, prepared 1706 files, canonical SHA256 `e93b
 
 ## Future feature — dual wield talents (2026-12-26)
 
-Maintainer requested STR 50 dual pistols, STR 100 + DEX 100 dual snipers with alternating reload opportunities, and STR 200 + MAG 200 dual Gatlings, individual per-weapon damage and separate pistol/Gatling fire controls. Clarified: dual snipers use one shared fire button; each rifle independently applies its own Swiftness, cadence/reload and mana cost, fires as soon as ready while held, and never waits for the other rifle or strict alternation. Feasibility/design only; see TWO_FRONTS.md. No source/CI pin change, no extra build.
+Maintainer requested STR 50 dual pistols, STR 100 + DEX 100 dual snipers with alternating reload opportunities, and STR 200 + MAG 200 dual Gatlings, individual per-weapon damage and separate pistol fire controls. Updated Gatling design: shared fire for concurrent dual shots, second button for manual rotor wind-up without shooting; independent cadence/spin/mana/damage, with hold/release semantics to validate. Planned pistol visual recoil with upward kick and recovery per hand; original rotor-synchronized procedural/generated audio later, no unlicensed imported audio in distributed packages. Clarified: dual snipers use one shared fire button; each rifle independently applies its own Swiftness, cadence/reload and mana cost, fires as soon as ready while held, and never waits for the other rifle or strict alternation. Feasibility/design only; see TWO_FRONTS.md. No source/CI pin change, no extra build.
 
 
 ## Previous 0.9.13 firearm design/diagnosis (2026-12-26)

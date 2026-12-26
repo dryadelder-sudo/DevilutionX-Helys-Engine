@@ -34,7 +34,7 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 - 0.9.13 hotfix potvrzen na telefonu (106 FPS přibližně); historické výsledky, zdroje, backupy a limitace v PROJECT_STATE.md. Staré savy a stabilní ID zachovány.
 
 - [Build #10](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51991109969) dispatch potvrzen; [ověřený restricted checkpoint](https://drive.google.com/file/d/1vb2th5Pm24UwgrET3MPdoMmcuGoApIod/view). Nepollovat.
-- Budoucí talent dual wield (zatím pouze návrh): STR 50 dual pistole; STR 100 + DEX 100 dual sniperky (druhá může střílet při reloadu první); STR 200 + MAG 200 dual Gatlingy. Pistole/Gatlingy mají vlastní tlačítko pro každou ruku; dual sniper má pouze jedno společné tlačítko, obě pušky střílejí samostatně podle své připravenosti, Swiftness jedné nikdy nečeká na druhou ani na pevné střídání. Každá zbraň vlastní damage, mana, cooldown/spin-up/reload; viz TWO_FRONTS.md.
+- Budoucí talent dual wield (zatím pouze návrh): STR 50 dual pistole; STR 100 + DEX 100 dual sniperky (druhá může střílet při reloadu první); STR 200 + MAG 200 dual Gatlingy. Pistole mají vlastní tlačítko pro každou ruku; dual Gatling má společné FIRE (obě zbraně současně) a druhé ruční WIND-UP bez střelby, vlastní kadence/rotor každé zbraně; dual sniper má pouze jedno společné tlačítko, obě pušky střílejí samostatně podle své připravenosti, Swiftness jedné nikdy nečeká na druhou ani na pevné střídání. Každá zbraň vlastní damage, mana, cooldown/spin-up/reload; viz TWO_FRONTS.md. Pistole: FPS vizuální recoil, zvednutí modelu po výstřelu a plynulý návrat, u dual každá zvlášť. Zvuky později vlastní procedurální/generované, motor podle otáček, bez distribuce cizích neověřených zvuků.
 
 
 ## 3. Další kroky

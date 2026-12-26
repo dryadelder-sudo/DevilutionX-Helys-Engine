@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Future Psionic Marine talents (design only)
-Dual pistols at STR 50; dual snipers at STR 100 + DEX 100; dual Gatlings at STR 200 + MAG 200. Two independent weapon slots, damage, reload/cadence, item-specific Swiftness and Gatling spin state. Pistols/Gatlings use separate fire controls; dual snipers use one shared trigger with independent readiness and no forced alternation. Feasibility and save/equipment/input testing after basic weapon handset QA; see TWO_FRONTS.md. No build authorized for this stage yet.
+Dual pistols at STR 50; dual snipers at STR 100 + DEX 100; dual Gatlings at STR 200 + MAG 200. Two independent weapon slots, damage, reload/cadence, item-specific Swiftness and Gatling spin state. Dual pistols use separate fire controls; dual snipers use one shared trigger with independent readiness and no forced alternation. Dual Gatlings use shared fire (both concurrently) and a separate manual wind-up button. Planned FPS pistol model recoil (upward kick/recovery) and original rotor-synchronized procedural audio. Feasibility and save/equipment/input testing after basic weapon handset QA; see TWO_FRONTS.md. No build authorized for this stage yet.
 
 ## Current 0.9.12 test gate
 
