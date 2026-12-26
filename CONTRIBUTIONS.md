@@ -36,3 +36,5 @@ contributions, including source and binary distributions, alongside the
 applicable licenses and modification notices. Do not remove the credits of
 any upstream or third-party contributor. This file does not change any
 license terms or claim rights over an independent upstream build.
+
+0.9.14 low-poly foreground weapon art: Minigun by SebastL (CC BY 3.0), sniper rifle by blenderuser.hp (CC BY 3.0), Desert Eagle [High Poly] by NewlyNewNewbie (CC BY 4.0). See the corresponding source-branch notices and packaged `two_fronts/models/CREDITS.txt` for source URLs, licenses and modifications.

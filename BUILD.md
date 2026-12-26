@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.14 Android weapon models and hitscan test
+VersionName 0.9.14 / versionCode 23; same package ID and permanent signing key. One maintainer-authorized workflow dispatch. Includes portable HWM/ray checks and byte-for-byte packaged model/credit asset verification. Compile, independently relink, sign, verify; no polling. No public promotion before gates.
+
 ## 0.9.13 startup hotfix Android test
 VersionName 0.9.13 / versionCode 22, same permanent application/signing identity.
 One owner-dispatched job only, using the exact reviewed source/manifest. Native

@@ -1,5 +1,8 @@
 # Development and release workflow
 
+## 0.9.14 foreground model and hit contract
+Run the existing native/portable checks and `two_fronts_weapon_model_test` from the exact prepared root. The test reads all three shipped HWM1 assets, validates bounds/role/count/rotor pivot, projects and software-rasterizes visible faces, and rejects malformed records. `two_fronts_firearm_trace_test` now tests first object/wall/monster priority, camera DDA, corner/range and unique 3×3 offsets. HWM1 is decoded with a bounded nonfatal asset loader; fall back to the existing hand sprite if invalid/missing. The packer lives in `overlay/tools/pack_two_fronts_viewmodel.py`; keep private Blender source and authorized CC BY credits. This is a foreground geometry layer, not actor replacement. CI verifies asset bytes and permanent package/signing identity. No change to native table format.
+
 ## 0.9.13 native missile TSV regression
 From the prepared tree, before Android build:
 ```sh
