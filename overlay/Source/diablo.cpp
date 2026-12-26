@@ -52,6 +52,7 @@
 #include "engine/random.hpp"
 #include "engine/render/clx_render.hpp"
 #include "engine/sound.h"
+#include "player.h"
 #include "game_mode.hpp"
 #include "gamemenu.h"
 #include "gmenu.h"
@@ -900,7 +901,12 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 
 	while (gbRunGame) {
-		FirstPersonDiagnosticTick();
+        const auto firearm=MyPlayer->EquippedSonoWeapon();
+        UpdateTwoFrontsMotor(two_fronts::AudioTier(firearm),
+            gbActive && PauseMode==0 && !gmenu_is_active() && !gbIsMultiplayer && leveltype!=DTYPE_TOWN
+            && !MyPlayer->hasNoLife() && !MyPlayer->_pLvlChanging && two_fronts::IsGatling(firearm)
+            ? MyPlayer->firearmClock.SpinFor(firearm) : 0);
+        FirstPersonDiagnosticTick();
 
 #ifdef _DEBUG
 		if (!gbGameLoopStartup && !DebugCmdsFromCommandLine.empty()) {
@@ -961,6 +967,7 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 	}
 
+	UpdateTwoFrontsMotor(5,0);
 	demo::NotifyGameLoopEnd();
 
 	if (gbIsMultiplayer) {

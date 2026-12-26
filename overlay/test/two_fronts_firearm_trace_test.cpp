@@ -35,6 +35,8 @@ int main()
         return ImpactKind::None;
     };
     assert(TraceRayImpact(ray,behind).kind==ImpactKind::Wall);
+    assert(TraceTileImpact(0,0,5,0,behind).x==2);
+    assert(AudioTier(StarterItem::Pistol)==1&&AudioTier(StarterItem::ConventionalGatling)==0&&AudioTier(StarterItem::GravitySniper)==4);
     AimRay shortRay=ray;shortRay.maxDepth=1;
     assert(TraceRayImpact(shortRay,classify).kind==ImpactKind::None);
     const AimRay offsetRay{0.25,0.9,1,0,1.0,0,true};

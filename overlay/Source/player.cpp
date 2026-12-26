@@ -31,6 +31,8 @@
 #include "engine/render/first_person.hpp"
 #include "engine/trn.hpp"
 #include "engine/world_tile.hpp"
+#include "engine/sound.h"
+#include "engine/sound_position.hpp"
 #include "game_mode.hpp"
 #include "gamemenu.h"
 #include "headless_mode.hpp"
@@ -229,8 +231,8 @@ bool TrySonoShot(Player &player, Point target)
     using two_fronts::ImpactKind;
     auto classify=[&](int x,int y) {
         const Point tile{x,y};
+        if(weapon->maxRangeTiles&&from.WalkingDistance(tile)>weapon->maxRangeTiles)return ImpactKind::Range;
         if(!InDungeonBounds(tile)||TileHasAny(tile,TileProperties::BlockMissile))return ImpactKind::Wall;
-        if(weapon->maxRangeTiles&&from.WalkingDistance(tile)>weapon->maxRangeTiles)return ImpactKind::Wall;
         if(tile==from)return ImpactKind::None;
         const bool aimed=aim.Allows(x+.5,y+.5);
         if(auto *obj=FindObjectAtPosition(tile)){
@@ -251,8 +253,30 @@ bool TrySonoShot(Player &player, Point target)
     const int oldMana=player._pMana;
     const bool fired=player.firearmClock.Tick(0,false,true,id,distance>weapon->maxRangeTiles&&weapon->maxRangeTiles?weapon->maxRangeTiles:distance,true,player._pMana,
         [&](const auto &definition){
-        if(impact.kind==ImpactKind::Wall){++totals.blocked;++totals.misses;return true;}
-        if(impact.kind==ImpactKind::None){++totals.misses;return true;}
+        PlayTwoFrontsSound(two_fronts::AudioTier(id),0);
+        const auto impactAudio=[&](unsigned event,Point p){
+            int volume=0,pan=0;
+            if(CalculateSoundPosition(p,&volume,&pan))PlayTwoFrontsSound(two_fronts::AudioTier(id),event,volume,pan);
+        };
+        const auto impactVisual=[&](Point p){
+            if(!InDungeonBounds(p))return;
+            const int tier=two_fronts::ProjectileTier(id);
+            const auto type=tier<0?MissileID::TfConventional:
+                static_cast<MissileID>(static_cast<int>(MissileID::TfLaser)+tier);
+            if(AddMissile(p,p,GetDirection(from,p),type,TARGET_MONSTERS,player,0,static_cast<int>(id)))++totals.impacts;
+        };
+        if(impact.kind==ImpactKind::Wall){
+            ++totals.blocked;++totals.misses;
+            const Point wall{impact.x,impact.y};
+            impactAudio(2,wall);
+            // Put decal/billboard on the visible side of the solid cell.
+            const int dx=(from.x>wall.x)-(from.x<wall.x),dy=(from.y>wall.y)-(from.y<wall.y);
+            for(const Point p:{Point{wall.x+dx,wall.y+dy},Point{wall.x+dx,wall.y},Point{wall.x,wall.y+dy}}){
+                if(InDungeonBounds(p)&&!TileHasAny(p,TileProperties::BlockMissile)){impactVisual(p);break;}
+            }
+            return true;
+        }
+        if(impact.kind==ImpactKind::None||impact.kind==ImpactKind::Range){++totals.misses;return true;}
         const Point center{impact.x,impact.y};
         Monster *victim=impact.kind==ImpactKind::Monster?FindMonsterAtPosition(center):nullptr;
         Object *object=impact.kind==ImpactKind::Object?FindObjectAtPosition(center):nullptr;
@@ -313,18 +337,15 @@ bool TrySonoShot(Player &player, Point target)
             BreakObject(player,*splashObjects[i]);++totals.objects;
         }
         ++totals.hits;
+        impactAudio(victim?1:2,center);
         // Energy impact visual is stationary and strictly cosmetic. The old
         // native missile IDs remain stable, but never launch traveling shots.
-        const int tier=two_fronts::ProjectileTier(id);
-        if(tier>=0){
-            const auto type=static_cast<MissileID>(static_cast<int>(MissileID::TfLaser)+tier);
-            if(AddMissile(center,center,GetDirection(from,center),type,TARGET_MONSTERS,player,0,static_cast<int>(id)))
-                ++totals.impacts;
-        }
+        impactVisual(center);
         return true;
     });
     if(fired){
         ++totals.fired;totals.manaSpent+=weapon->manaCost;
+        if(two_fronts::Family(id)==0){two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;}
         player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
         RedrawComponent(PanelDrawComponent::Mana);
     }

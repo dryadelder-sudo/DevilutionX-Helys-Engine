@@ -1,0 +1,1 @@
+Original Helys procedural audio, approved by maintainer 2026-12-26. Fire/impact WAVs are exact approved 48 kHz mono samples. Motor loops derived from approved synthesized steady segment with overlap crossfade and three pitch bands. No third-party recordings. See tools/synth_helys_combat.py and tools/synth_helys_motor.py for source synthesis.

@@ -1529,7 +1529,8 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
             const uint8_t c=art.pixels[(y0+y)*art.width+x0+x];
             if(c==0)continue;
             const uint8_t shaded=Shade(c,light);
-            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(shieldPose&&shaded==0?c:shaded,0,0);
+            const auto color=system_palette[shieldPose&&shaded==0?c:shaded];
+            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(color.r,color.g,color.b);
         }
         DirectInput.weapons.push_back(std::move(q));
         return;
@@ -1580,8 +1581,10 @@ bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,b
     const uint32_t now=SDL_GetTicks();
     const double dt=std::min(.10,double(now-last)/1000.0);
     last=now;
-    if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->firearmClock.SpinMs()/500.0,2*Pi);
-    auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom);
+    if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->firearmClock.SpinFor(id)/500.0,2*Pi);
+    const double elapsed=two_fronts::HasPistolShot?double(now-two_fronts::LastPistolShotTick):1000.;
+    const double recoil=family==0&&elapsed<180?.19*std::sin(Pi*std::pow(elapsed/180.,.45)):0.;
+    auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom,recoil);
     if(faces.empty())return false;
     // Placeholder high-contrast palette. Final Two Fronts textures are a later art pass.
     const std::array<std::array<int,3>,5> base{{{{92,135,150}},{{124,128,134}},{{91,163,116}},{{162,120,183}},{{84,102,183}}}};
@@ -1602,8 +1605,8 @@ bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,b
         const auto color=palette[face.role][face.shade];
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
         if(DirectPrepared){
-            const auto v=system_palette[color];
-            const auto rgba=DirectRgba(v.r,v.g,v.b);
+            const double k=.44+.10*face.shade;
+            const auto rgba=DirectRgba(uint8_t(tint[0]*k),uint8_t(tint[1]*k),uint8_t(tint[2]*k));
             DirectInput.weaponTriangles.push_back({face.points,{rgba,rgba,rgba},unsigned(out.h())});
             continue;
         }
@@ -8658,10 +8661,10 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			const auto list = data.spritesForDirection(static_cast<Direction16>(group));
 			if (list && missile._miAnimFrame <= static_cast<int>(list->numSprites())) frame = (*list)[missile._miAnimFrame - 1];
 		}
-		const bool tf = missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfGravity;
+		const bool tf = missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfConventional;
         const double bulletElevation = tf && missile.var7 ? std::clamp(missile.var5 / 1000.0 + missile.var6 / 1000.0 *
             ((position.x-missile.var1/1000.0)*missile.var3/1000.0+(position.y-missile.var2/1000.0)*missile.var4/1000.0),0.0,RoomHeight) : 1.0;
-        sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : tf ? 0.24 : 0.55, portal || guardian ? 0.0 : bulletElevation, guardian,
+        sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : tf ? 0.8 : 0.55, portal || guardian ? 0.0 : bulletElevation, guardian,
             { SceneEntityKind::Missile, reinterpret_cast<uintptr_t>(&missile), uint64_t(missile._mitype) } });
 	}
 	std::sort(sprites.begin(), sprites.end(), [&](const Billboard &a, const Billboard &b) {

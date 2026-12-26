@@ -48,7 +48,7 @@ inline WeaponPoint SpinWeaponPoint(WeaponPoint p,WeaponPoint pivot,double angle)
     return {pivot.x+x*c+z*s,p.y,pivot.z+z*c-x*s};
 }
 inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model,unsigned family,
-    int width,int height,double bob,double spin,bool zoom)
+    int width,int height,double bob,double spin,bool zoom,double recoil=0)
 {
     std::vector<WeaponScreenFace> result;
     if(family>2||width<=0||height<=0)return result;
@@ -65,6 +65,7 @@ inline std::vector<WeaponScreenFace> ProjectWeaponModel(const WeaponModel &model
         for(unsigned i=0;i<3;++i){
             auto v=face.points[i];
             if(face.role==1)v=SpinWeaponPoint(v,model.pivot,spin);
+            if(family==0){const double c=std::cos(recoil),s=std::sin(recoil);v={v.x,v.y*c-v.z*s,v.y*s+v.z*c};}
             p[i]={offsetX+scale*(v.x*c+v.y*s),offsetY+scale*(v.y*c-v.x*s),offsetZ+scale*v.z};
             if(p[i].y<=0.12){valid=false;break;}
             f.points[i]={float(width*.5+focal*p[i].x/p[i].y),float(height*.5-focal*p[i].z/p[i].y+bob)};

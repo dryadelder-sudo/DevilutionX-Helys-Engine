@@ -18,6 +18,11 @@ constexpr int ProjectileTier(StarterItem item) {
     const unsigned i = static_cast<unsigned>(item);
     return i < 3 ? 0 : i < 6 ? -1 : int(i / 3) - 1;
 }
+// Stable item IDs use Laser first; audio assets use conventional first.
+constexpr unsigned AudioTier(StarterItem item) {
+    const unsigned i=static_cast<unsigned>(item)/3;
+    return i==0?1:i==1?0:i;
+}
 inline constexpr std::array<StarterItem, 16> MarineStartingInventory {
     StarterItem::WarriorBuckler, StarterItem::Pistol, StarterItem::Sniper, StarterItem::Gatling, StarterItem::ConventionalPistol, StarterItem::ConventionalSniper, StarterItem::ConventionalGatling, StarterItem::PlasmaPistol, StarterItem::PlasmaSniper, StarterItem::PlasmaGatling, StarterItem::ResonancePistol, StarterItem::ResonanceSniper, StarterItem::ResonanceGatling, StarterItem::GravityPistol, StarterItem::GravitySniper, StarterItem::GravityGatling
 };
@@ -85,6 +90,7 @@ public:
         return spinMs_ >= 500;
     }
     unsigned SpinMs() const { return spinMs_; }
+    unsigned SpinFor(StarterItem item) const { return item==spinItem_ ? spinMs_ : 0; }
 	// Native callers may advance time once independently of attack requests.
 	// Keep sub-tick carry only on the tick a cooldown expires.
 	void Advance(uint32_t elapsedMs)

@@ -96,6 +96,7 @@ enum class MissileGraphicID : uint8_t {
 	TfPlasma,
 	TfResonance,
 	TfGravity,
+	TfConventional,
 	None,
 };
 

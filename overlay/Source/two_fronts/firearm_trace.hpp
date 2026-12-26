@@ -41,16 +41,16 @@ TraceResult TraceShot(int x, int y, int endX, int endY, Blocked blocked, Hit hit
 }
 // Hard walls take precedence over occupants. Native callers classify
 // intact breakables separately from ordinary solid objects.
-enum class ImpactKind { None, Wall, Object, Monster };
+enum class ImpactKind { None, Wall, Object, Monster, Range };
 struct Impact { ImpactKind kind=ImpactKind::None; int x=0,y=0; };
 template<class Classify>
 Impact TraceTileImpact(int x,int y,int endX,int endY,Classify classify)
 {
-    Impact result;
+    Impact result,blocked;
     const auto trace=TraceShot(x,y,endX,endY,
-        [&](int tx,int ty){return classify(tx,ty)==ImpactKind::Wall;},
+        [&](int tx,int ty){if(classify(tx,ty)==ImpactKind::Wall){blocked={ImpactKind::Wall,tx,ty};return true;}return false;},
         [&](int tx,int ty){const auto k=classify(tx,ty);if(k==ImpactKind::Object||k==ImpactKind::Monster){result={k,tx,ty};return true;}return false;});
-    if(trace==TraceResult::Blocked)result.kind=ImpactKind::Wall;
+    if(trace==TraceResult::Blocked)result=blocked;
     return result;
 }
 template<class Classify>
@@ -95,12 +95,17 @@ inline std::array<uint64_t, 6> MarineVisualChanges{};
 inline uint64_t MarineStarterInventories = 0;
 inline std::array<uint64_t,3> WeaponModelFrames{};
 inline uint64_t WeaponModelFallbacks=0;
+inline uint32_t LastPistolShotTick=0;
+inline bool HasPistolShot=false;
+inline std::array<uint64_t,3> AudioEvents{};
+inline uint64_t AudioLoadFailures=0,MotorStarts=0,MotorStops=0;
 inline void WriteSonoShots(std::ostream &o)
 {
     o << "MARINE_SCALE source=32x40 rendered=64x80 nearest=2 starter_inventories=" << MarineStarterInventories << '\n';
     for (size_t i=0;i<MarineVisualChanges.size();++i)
         o << "MARINE_VISUAL id=" << i << " changes=" << MarineVisualChanges[i] << '\n';
     o<<"WEAPON_MODELS pistol="<<WeaponModelFrames[0]<<" sniper="<<WeaponModelFrames[1]<<" gatling="<<WeaponModelFrames[2]<<" fallback="<<WeaponModelFallbacks<<'\n';
+    o<<"WEAPON_AUDIO fire="<<AudioEvents[0]<<" enemy="<<AudioEvents[1]<<" wall="<<AudioEvents[2]<<" load_fail="<<AudioLoadFailures<<" motor_voice_starts="<<MotorStarts<<" motor_stops="<<MotorStops<<'\n';
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired

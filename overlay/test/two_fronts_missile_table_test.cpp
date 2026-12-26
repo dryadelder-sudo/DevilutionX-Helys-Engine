@@ -44,15 +44,15 @@ void CheckTable(const std::string &path, const Row &header, size_t stockRows, bo
             + " expected " + std::to_string(header.size()) + " columns, found " + std::to_string(row.size()));
         rows.push_back(std::move(row));
     }
-    Require(rows.size() == 1 + stockRows + 4, path + ": unexpected row count");
+    Require(rows.size() == 1 + stockRows + 5, path + ": unexpected row count");
     Require(rows.front() == header, path + ": unexpected columns");
-    constexpr std::array<std::string_view, 4> Ids { "TfLaser", "TfPlasma", "TfResonance", "TfGravity" };
+    constexpr std::array<std::string_view, 5> Ids { "TfLaser", "TfPlasma", "TfResonance", "TfGravity", "TfConventional" };
     for (size_t i = 0; i < Ids.size(); ++i) {
         const auto &row = rows[stockRows + 1 + i];
         Require(row[0] == Ids[i], path + ": unstable projectile order");
         if (sprites) {
-            Require(row[3] == "tf_projectile" + std::to_string(i), path + ": wrong sprite mapping");
-            Require(row[4] == "1" && row[5] == "NotAnimated", path + ": invalid sprite metadata");
+            Require(row[3] == "tf_impact" + std::to_string(i), path + ": wrong sprite mapping");
+            Require(row[4] == "1" && row[5].empty(), path + ": invalid sprite metadata");
         } else {
             Require(row[1] == "AddArrow" && row[2] == "ProcessArrow" && row[3].empty() && row[4].empty()
                     && row[5] == Ids[i] && row[6] == "Physical,Arrow" && row[7] == "Blockable",

@@ -74,6 +74,7 @@ std::expected<MissileGraphicID, std::string> ParseMissileGraphicID(std::string_v
 	if (value == "TfPlasma") return MissileGraphicID::TfPlasma;
 	if (value == "TfResonance") return MissileGraphicID::TfResonance;
 	if (value == "TfGravity") return MissileGraphicID::TfGravity;
+    if (value == "TfConventional") return MissileGraphicID::TfConventional;
 
 	if (value == "Fireball") return MissileGraphicID::Fireball;
 	if (value == "Guardian") return MissileGraphicID::Guardian;
@@ -387,7 +388,7 @@ void LoadMisdat()
 	MissilesData.reserve(dataFile.numRecords());
 	for (DataFileRecord record : dataFile) {
 		RecordReader reader { record, filename };
-		if (dataFile.numRecords() == static_cast<size_t>(MissileID::LastDiablo) + 5
+		if (dataFile.numRecords() == static_cast<size_t>(MissileID::LastDiablo) + 6
             && MissilesData.size() == static_cast<size_t>(MissileID::LastDiablo) + 1)
             MissilesData.resize(static_cast<size_t>(MissileID::TfLaser));
         MissileData &item = MissilesData.emplace_back();
@@ -426,15 +427,15 @@ std::expected<void, std::string> MissileFileData::LoadGFX()
 
 	if (name[0] == '\0')
         return {};
-    if (name.starts_with("tf_projectile")) {
-        const auto path = StrCat("two_fronts\\sono_laser\\projectile", name.substr(13), ".clx");
+    if (name.starts_with("tf_impact")) {
+        const auto path = StrCat("two_fronts\\sono_laser\\impact", name.substr(9), ".clx");
         auto custom = LoadClxListOrSheetWithStatus(path.c_str());
         if (!custom) return std::unexpected(custom.error());
         auto &list = *custom;
         // CLX contains a single list of direction frames.
         if (list.isSheet()) return std::unexpected("Invalid Two Fronts projectile sprite");
         auto owned = list.list().clone();
-        two_fronts::TranslateSonoLaser(owned);
+        two_fronts::TranslateSonoLaser(owned,true);
         sprites.emplace(OwnedClxSpriteListOrSheet { std::move(owned) });
         return {};
     }

@@ -23,11 +23,11 @@ void TranslateMk1Motion(Sprite &sprite)
 
 // The source palette is separate from the MK1 body palette.
 template <class Sprite>
-void TranslateSonoLaser(Sprite &sprite)
+void TranslateSonoLaser(Sprite &sprite,bool impact=false)
 {
 	std::array<uint8_t, 768> rgb {};
 	size_t size;
-	auto handle = OpenAsset(R"(two_fronts\sono_laser\palette.rgb)", size);
+	auto handle = OpenAsset(impact?R"(two_fronts\sono_laser\impact_palette.rgb)":R"(two_fronts\sono_laser\palette.rgb)", size);
 	if (!handle.ok() || size != rgb.size() || !handle.read(rgb.data(), rgb.size()))
 		app_fatal("Invalid SonoLaser palette");
 	const auto translation = Mk1PaletteTranslation(rgb, logical_palette);

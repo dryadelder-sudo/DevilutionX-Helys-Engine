@@ -1771,8 +1771,8 @@ void AddElementalArrow(Missile &missile, AddMissileParameter &parameter)
 
 void AddArrow(Missile &missile, AddMissileParameter &parameter)
 {
-    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfGravity){
-        missile.duration=5;
+    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfConventional){
+        missile.duration=missile._miAnimLen+1;
         missile.position.velocity={};
         missile._miAnimFrame=1;
         return;
@@ -2939,7 +2939,7 @@ void ProcessElementalArrow(Missile &missile)
 
 void ProcessArrow(Missile &missile)
 {
-    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfGravity){
+    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfConventional){
         if(--missile.duration<=0)missile._miDelFlag=true;
         else PutMissile(missile);
         return;

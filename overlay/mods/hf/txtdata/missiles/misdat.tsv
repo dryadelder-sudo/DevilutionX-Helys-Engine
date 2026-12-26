@@ -111,3 +111,4 @@ TfLaser	AddArrow	ProcessArrow			TfLaser	Physical,Arrow	Blockable
 TfPlasma	AddArrow	ProcessArrow			TfPlasma	Physical,Arrow	Blockable
 TfResonance	AddArrow	ProcessArrow			TfResonance	Physical,Arrow	Blockable
 TfGravity	AddArrow	ProcessArrow			TfGravity	Physical,Arrow	Blockable
+TfConventional	AddArrow	ProcessArrow			TfConventional	Physical,Arrow	Blockable

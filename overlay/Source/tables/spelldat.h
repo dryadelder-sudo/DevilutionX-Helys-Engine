@@ -211,7 +211,8 @@ enum class MissileID : int8_t {
 	TfPlasma,
 	TfResonance,
 	TfGravity,
-	LAST = TfGravity,
+	TfConventional,
+	LAST = TfConventional,
 	Null = -1,
 	// clang-format on
 };
