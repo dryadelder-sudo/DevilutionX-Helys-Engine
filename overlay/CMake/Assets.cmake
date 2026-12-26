@@ -110,6 +110,43 @@ set(devilutionx_assets
   two_fronts/sono_laser/projectile2.clx
   two_fronts/sono_laser/projectile3.clx
   two_fronts/sono_laser/pulse.clx
+  two_fronts/audio/0_0.wav
+  two_fronts/audio/0_1.wav
+  two_fronts/audio/0_2.wav
+  two_fronts/audio/0_motor0.wav
+  two_fronts/audio/0_motor1.wav
+  two_fronts/audio/0_motor2.wav
+  two_fronts/audio/1_0.wav
+  two_fronts/audio/1_1.wav
+  two_fronts/audio/1_2.wav
+  two_fronts/audio/1_motor0.wav
+  two_fronts/audio/1_motor1.wav
+  two_fronts/audio/1_motor2.wav
+  two_fronts/audio/2_0.wav
+  two_fronts/audio/2_1.wav
+  two_fronts/audio/2_2.wav
+  two_fronts/audio/2_motor0.wav
+  two_fronts/audio/2_motor1.wav
+  two_fronts/audio/2_motor2.wav
+  two_fronts/audio/3_0.wav
+  two_fronts/audio/3_1.wav
+  two_fronts/audio/3_2.wav
+  two_fronts/audio/3_motor0.wav
+  two_fronts/audio/3_motor1.wav
+  two_fronts/audio/3_motor2.wav
+  two_fronts/audio/4_0.wav
+  two_fronts/audio/4_1.wav
+  two_fronts/audio/4_2.wav
+  two_fronts/audio/4_motor0.wav
+  two_fronts/audio/4_motor1.wav
+  two_fronts/audio/4_motor2.wav
+  two_fronts/audio/NOTICE.txt
+  two_fronts/sono_laser/impact0.clx
+  two_fronts/sono_laser/impact1.clx
+  two_fronts/sono_laser/impact2.clx
+  two_fronts/sono_laser/impact3.clx
+  two_fronts/sono_laser/impact4.clx
+  two_fronts/sono_laser/impact_palette.rgb
   txtdata/classes/two_fronts_marine/animations.tsv
   txtdata/classes/two_fronts_marine/attributes.tsv
   txtdata/classes/two_fronts_marine/sounds.tsv
