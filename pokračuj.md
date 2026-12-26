@@ -28,6 +28,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
+- Aktuální [build #11](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52018296430), spuštěn jednou, fronta 23:29 CET; [ověřený restricted checkpoint](https://drive.google.com/file/d/1fsvRaTF565VmuXExjXunLYPz3_uF0Qhi/view). CI main e99f7c2da8e799350a39a7019c078ee44750a951; hodinová kontrola pouze pro tento build.
+
 - Marine: automatický růst 30 → 200 všech statů v lvl 50 (+3/+4, bez dalších volných bodů), cap 250, nevyužité max 255, elixíry nad 200. Každých 50 základní VIT zdvojnásobí regen, VIT 200 x16, VIT 250 x32. Talent DEX 200 + VIT 200 umožňuje sniper/Gatling a štít všech tierů. Staré savy dorovnají minimum při příštím level-upu; dual a manual wind-up stále plán.
 
 - Aktuální 0.9.15 / versionCode 24: zdroj `c2fa2cee12112e27fff54b55ae126085aeefee5e`, 1747 souborů, hash `d0bf206811b5bd516c1eeeaf21633ab3a6fe8e3593f2f1726ff2a82edf245654`. Schválené originální zvuky (15 fire/impact WAV + 5 motor návrhů, 15 odvozených smyček), tři pitch pásma navázaná na spin clock; původní Two Fronts impact animace, wall feedback, RGB fix a vizuální recoil. Host testy prošly, telefon/Android compile/sign/relink teprve ověřit. Dual a samostatný WIND-UP stále plán. Schválený build s hodinovou kontrolou do úspěchu; neopakovat běžící build. Níže starší stav 0.9.14.

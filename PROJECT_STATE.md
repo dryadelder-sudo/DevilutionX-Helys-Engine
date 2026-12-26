@@ -8,6 +8,7 @@ Source `c2fa2cee12112e27fff54b55ae126085aeefee5e` tree `238e509da01f5f2a48ce9d7e
 - Passive MP regen = Magic/25 MP/s × 2^floor(base VIT/50), multiplier capped at 32; 200 VIT is x16. Existing NoMana/pause/full pool gates retained. Test boundaries and full pool on device. Existing dual wield and manual wind-up designs still pending.
 - Maintainer requests one build now and hourly checks until this candidate succeeds; diagnose actual failed logs, update source pin, run tests and verified Drive backup before each corrective dispatch; no duplicate builds while queued/running, stop on success or access/signing blocker and provide verified APK or Actions link. This is specific authorization for 0.9.15 only.
 
+- Build #11 dispatched once, [run 52018296430](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52018296430), job 160836459130, main e99f7c2da8e799350a39a7019c078ee44750a951, queued as of 2026-12-26 23:29 CET. [Owner-only verified checkpoint](https://drive.google.com/file/d/1fsvRaTF565VmuXExjXunLYPz3_uF0Qhi/view) SHA256 `6e735c60f8b0527b2a99509b90a03a369859251316b78b0acc919726b46aae26`. Hourly build-only watch authorized and created; no duplicate dispatch.
 
 ## 0.9.15 — combat audio and impact feedback (2026-12-26)
 Source `6f47005846072fc0937ebb4ce30f7862a4552bc6` tree `b972f094a2ae31f6399e5923ae77fcdc39225170`. VersionName 0.9.15 / versionCode 24; prepared 1747 files, SHA256 `b12fb4d34bf52404846329f57a3aecb8ee5aa0aff4ecdfeea5fafcb52b92943c`.
