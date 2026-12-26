@@ -1,5 +1,13 @@
 # Current project state — DevX – Helys Engine
 
+## Next firearm pass — universal hitscan and breakable targets (2026-12-26)
+
+Maintainer identified the red FPS object as the Gatling hand-sprite (not a stuck projectile), then requested impact-only visual effects instead of traveling weapon projectiles. Current approved design direction, not yet implemented:
+- All 15 standard firearms use one immediate native gameplay-space hitscan path. Preserve cadence, mana, range, hold-to-fire, Gatling pre-rotation and sniper zoom. FPS uses the actual crosshair ray, with native 2D/ISO targeting preserved.
+- Conventional, SonoLaser, SonoPlasma and SonoResonance have single-target damage and visual-only impact effects. Gravity alone is intended to have a 3×3 tile footprint centered on the hit, like an explosive barrel; exact damage/falloff and self/friendly-damage semantics still to settle. Impact art should not be a moving projectile or apply damage on its own. Sounds and additional armor/unique/enchanted tiers remain deferred.
+- Maintainer reports barrels cannot be targeted by FPS attacks. Source inspection of 0.9.13: firearm Attack() sends RATTACKXY before the ObjectUnderCursor breakable-object branch; TrySonoShot's trace only considers monsters and IsMissileBlockedByTile returns true for intact missile-blocking barrels. Energy projectile branch also stops before object collision, and native BreakObjectMissile only breaks cruxes. Thus merely enlarging aim or enabling lock-on cannot fix barrels. Fix with a shared first-impact classification distinguishing hard walls, intact breakables and eligible enemies; use native BreakObject for a directly hit barrel/crux, preserving barrel loot and chain/explosion behavior. Do not bypass targeting/occlusion or change protected interactions.
+- NEXT: implement/test the common hitscan and valid breakable targets (including wall/door obstruction, hit vs miss and FPS camera-relative ray); then Gravity area validation (map bounds, unique victims, no double hit, occlusion), visual-only impact presentation and diagnostic counters. Current 0.9.13 code and CI pin unchanged; this is a design/diagnostic documentation checkpoint, not a new APK or native QA result. No build authorized for this non-blocking change.
+
 ## 0.9.13 — startup-blocking missile TSV hotfix (2026-12-26)
 Source `d62a7c378b42d6a5ac9d7f53e63bc1aa4733fd78`, tree `36c998656a8195404df1e2307de0cf110b190d68`.
 VersionName 0.9.13 / versionCode 22; prepared 1692 files, canonical SHA256 `f5cb1e3cc5e8b3df8cfab1372b78a4de8c4c4fe058c425be420ac69397681bcb`.

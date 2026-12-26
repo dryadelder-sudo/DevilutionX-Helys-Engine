@@ -36,7 +36,7 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 3. Další kroky
 
-1. Start a vstup do hry u 0.9.13 potvrzeny na telefonu. Vyjasnit červený objekt vpravo ve FPS a zda uživatel mířil na nepřátele; poté kontrolovaný test všech 15 zbraní ve všech pohledech, projektily/kolize, FPS crosshair, zoom, spin-up, mana, inventář/drop/save/reload a REPORT. Žádný nový build bez souhlasu.
+1. Start a vstup do hry u 0.9.13 potvrzeny. Červený objekt je Gatling (dočasný hand-sprite). Nová specifikace: všech 15 zbraní hitscan, efekty pouze na zásahu, výjimka Gravity plocha 3×3 u místa zásahu; parametry plošného poškození ještě doladit. FPS barely nyní nefungují jako cíl: trace hledá jen monstra a barel je posuzován jako překážka. Implementovat společnou klasifikaci prvního zásahu (zeď, rozbitný objekt, monstrum), nativní BreakObject, Gravity 3×3 a vizuály. Pak kontrolované testy ve všech pohledech, FPS crosshair, zoom, spin-up, mana, inventář/drop/save/reload a REPORT. Kód/CI pin zatím beze změny. Žádný nový build bez souhlasu.
 2. Potom unikátní a očarované zbraně (bow affixy), další tier brnění, efekty, zvuky a létání časem. 3D weapon art zatím samostatná příprava.
 3. **Výjimka z no-auto-build:** potvrzená chyba, která nepustí uživatele do hry, znamená po opravě, testech a backupu automaticky přesně jeden opravený build; nemusíš žádat další souhlas. Ostatní buildy jen na výslovný pokyn. Po dispatchi žádný polling ani smyčky.
 4. GitHub = ověřená owner-only Drive záloha.
