@@ -86,7 +86,7 @@ planned work and untested behavior. Reconcile conflicting documents at each
 checkpoint and keep historical evidence intact. Never record secret values.
 
 Current priority: finish the Actor work under the existing 0.9 roadmap,
-validate the existing 0.9.6 candidate and complete the applicable Actor
+validate the 0.9.8 Live Actor Bench candidate and complete the applicable Actor
 acceptance gates before any Two Fronts integration. Two Fronts remains
 blocked and separately archived until the maintainer accepts the Actor
 checkpoint and authorizes continuation. Do not start a build or change code

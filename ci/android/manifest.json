@@ -1398,6 +1398,6 @@
   "baseline_archive_sha256": "c229272a1ce9deea873c6e35d51638d9d2b5be8c10dfe840a2bcd5ab8a820651",
   "baseline_archive_url": "https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/download/v0.8/DevX-Helys-Engine-0.8-source.zip",
   "prepared_files": 1609,
-  "prepared_tree_sha256": "5bba5a9a9c700af3236a11727a6f7c36a2f14b46848a636a5cec21f7935a008a",
-  "public_commit": "f6e96df5ac4beb5c4eedd623e1a5c49dac602d08"
+  "prepared_tree_sha256": "ccf5e7a71f036c8aad5e29cd2f986a8ca6a569ab15729f2e519a56808678b842",
+  "public_commit": "284dceb2d1fe9296316fb982a8bed44a430c2dfa"
 }

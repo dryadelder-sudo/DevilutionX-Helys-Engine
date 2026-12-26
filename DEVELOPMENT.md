@@ -356,3 +356,20 @@ Canvas test policy: preview geometry is temporary, separated from future gamepla
 ### CI migration: Helys only
 
 The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink job is mandatory and runs before the isolated protected signing job. No credentials in the build/relink jobs, no PR/push signing triggers, no checkout of legacy CI, and no public unencrypted production-signed APK before acceptance. Refer to BUILD.md for the protected environment and encrypted delivery.
+
+
+### Live native actor bench acceptance
+
+0.9.8 candidate: the separate native QA bench links the Actor Workshop
+catalog to actual sandbox spawn/playback and draws only tracked actors and
+their native effects over a presentation-only grid. See ACTOR_WORKSHOP.md
+for entry, controls, isolation, limits, and acceptance procedure. Source:
+`overlay/Source/engine/render/first_person.cpp`, diagnostics schema 11 in
+`first_person_auto_diagnostics.hpp` and `first_person_workshop_diagnostics.hpp`.
+Native spawn identity uses active slot + drop seed + level type to avoid
+showing unrelated recycled slots. Camera controls must not move the ordinary
+player; existing QA isolation and native collision remain authoritative.
+Monitor completed frame gap and native mode/frame, not just average FPS.
+Regression contract in `overlay/test/first_person_world_probe_test.cpp`
+checks isolated frame totals and native operation counters across event
+rollover. Android compile and physical device acceptance remain separate gates.

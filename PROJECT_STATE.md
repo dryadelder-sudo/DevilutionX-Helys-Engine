@@ -2,6 +2,23 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.8 candidate — live native actor bench
+
+Maintainer reports empty native catalog and clarifies live animation and
+performance testing are required. Added LIVE BENCH in Actor Lab catalog and
+compact DEV menu; existing isolated QA native level spawn, loaded-level
+catalog, detached grid presentation, native actor-only freeze/step/run,
+mode/frame and frame-gap HUD, schema 11 native operation and frame diagnostics.
+No asset generation/export for native actors, no ordinary save mutation,
+no Two Fronts changes. Three portable contracts passed after updating the
+schema regression test; Android compile and real-device acceptance unverified.
+Candidate uses native loaded types per level, not whole database. Invisible
+native dungeon geometry still controls AI/collision. See ACTOR_WORKSHOP.md.
+
+- Exact public source `284dceb2d1fe9296316fb982a8bed44a430c2dfa`, tree `1a49159d3cd7b0dde8d593b4a4eb113c7e5a5385`, 1609 prepared files, canonical SHA-256 `ccf5e7a71f036c8aad5e29cd2f986a8ca6a569ab15729f2e519a56808678b842`. Version 0.9.8/versionCode 17; package/signing identity unchanged. Helys-native CI pin updated in this candidate; no Android compile/sign/relink result asserted. Java tests could not run locally (javac unavailable); unchanged Java contracts run in CI before compilation. Host full native syntax check was blocked by missing external SheenBidi header, not a reported source error.
+- [Restricted checkpoint folder](https://drive.google.com/drive/folders/1Zkwj-XksUlpA_AjP8nkxpcPjKuCgh9vC); checkpoint is not closed until exact history, docs, manifest and prepared source files are uploaded and verified. Do not monitor repeated CI checks; record the actual run URL after dispatch. Scope limitation: level-scoped native type selection; not a new fully flat AI map, not reconstructed models.
+
+
 ## 0.9.7 — generic Actor candidate; Helys-native CI migration
 
 - Candidate exact public code pin `f6e96df5ac4beb5c4eedd623e1a5c49dac602d08`; historical legacy CI candidate `a0f36e6091c4d460022517b15cf683d761adb5f2` (not run; retired). Prepared 1,609 files, canonical SHA-256 `5bba5a9a9c700af3236a11727a6f7c36a2f14b46848a636a5cec21f7935a008a`. [Restricted checkpoint folder](https://drive.google.com/drive/folders/1Yoxnr2MDW3YbdX6SGLppwfsKozvW8I6n). Build not yet verified; no repeated polling.

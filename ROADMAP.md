@@ -240,3 +240,15 @@ Implemented for candidate: original test inputs, authorized custom eight-view ma
 
 - [x] Isolated temporary Actor Lab preview cache reset on next entry.
 - [ ] Native Canvas spawned actor bench and isolated production gameplay cache/acceptance.
+
+
+### Live test bench gate before Two Fronts
+
+Maintainer clarification for 0.9.8: Actor Lab / Blank Canvas must be usable as
+a live test bench, including a real spawn catalog, real-time native
+animation/AI, free camera, actor-only freeze/step/resume, and automatic
+performance/phase evidence. Candidate uses the existing isolated native QA
+runtime, current-level loaded types, and a presentation-only grid. Full
+cross-level catalog, flat simulation arena, and generic custom asset animation
+playback remain follow-up work. Do not treat static authoring/import results or
+successful signing as live Actor acceptance. No Two Fronts integration yet.

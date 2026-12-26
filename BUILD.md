@@ -232,3 +232,10 @@ Use this public repository's Actions workflow `.github/workflows/android-public.
 Jobs: `build` (tests, actual ARM64 compile, source/recipient kit/notices and package verification), independent `relink` (offline rebuild of modified LGPL libraries and both embedded markers), then `sign` (owner-only `main`, protected `helys-signing` environment, only after both previous jobs succeed). `HELYS_SIGNING_P12_B64` and `HELYS_SIGNING_PASSWORD` are environment secrets; never put values in Git or logs. The key certificate and signed APK certificate must match the permanent fingerprint above. Public Actions artifacts are visible: the build candidate is NOT a production-signed APK; the signed internal artifact is an authenticated GPG-encrypted envelope with a domain-separated passphrase derived from the permanent recovery password. Recover/decrypt locally with the existing owner-controlled recovery material, verify hashes and signature, and deliver privately as the exact standalone APK. Do not upload decrypted APK publicly until release acceptance.
 
 No build, signature or relink result is inferred from creating the workflow. Verify actual run and preserve exact CI pin/Drive checkpoint.
+
+
+## 0.9.8 candidate
+
+Helys native Android workflow uses source pin `284dceb2d1fe9296316fb982a8bed44a430c2dfa`, versionCode 17,
+versionName 0.9.8; permanent certificate, application ID, protected sign
+environment and mandatory independent LGPL relink are unchanged.
