@@ -48,7 +48,7 @@ bounded in-flight work may finish and cache. Queue pauses at thermal/memory
 pressure >=4; >=3 forces 32. Editor catalog operations are locked while busy
 except REPORT and CANCEL. The original model remains until selected generation
 succeeds; failed/cancelled candidates do not replace it. Cache under private
-config actor-workshop-cache contains bounded AWCACHE1 geometry files, keyed by
+config actor-workshop-preview-cache contains bounded AWCACHE1 geometry files, keyed by
 seed, canonical recipe, profile and generator version. Cache validates header,
 key, payload SHA-256, cell count, coordinate bounds, rectangle/winding; corrupt
 entry regenerates. Max 64 files; oldest write evicted. Editor still replays
@@ -72,3 +72,5 @@ temporal geometry, native actor/action binding, texture blends/occlusion,
 background first-encounter generation and native 3D runtime playback remain
 open; existing native actor paths are unchanged. No completed Actor milestone
 or Two Fronts activation is claimed by this candidate.
+
+Canvas/Actor Lab preview cache is isolated and reset at the next Actor Lab entry after the worker drains; reports persist. Never use preview cache as production game cache. The future in-game on-demand actor pipeline must independently validate and persist production models.

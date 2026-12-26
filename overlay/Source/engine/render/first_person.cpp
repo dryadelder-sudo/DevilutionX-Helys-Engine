@@ -6139,7 +6139,7 @@ void WorkshopPollQueue()
     auto job=std::move(WorkshopJobs.front());WorkshopJobs.erase(WorkshopJobs.begin());
     WorkshopWorkerApply=job.apply;WorkshopWorkerFresh=job.fresh;WorkshopWorkerCancelled=false;
     const auto root=paths::ConfigPath();
-    const auto folder=root.empty()?fs::path{}:fs::path(root)/"actor-workshop-cache";
+    const auto folder=root.empty()?fs::path{}:fs::path(root)/"actor-workshop-preview-cache";
     const int profile=pressure>=3?32:WorkshopQueueProfile;
     try{
         WorkshopWorker=std::async(std::launch::async,[job=std::move(job),profile,pressure,folder]() mutable {
@@ -6395,6 +6395,17 @@ void CompactDevButton(int slot)
         WorkshopTrace trace(WorkshopAction::Enter,64);
         if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||WorkshopBusy()||
             GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen){trace.Reject("context");break;}
+        // Preview cache is not the future production gameplay cache. Start
+        // a fresh canvas session only after its previous worker has drained.
+        // Leave the previous session available until the next entry for QA.
+        const auto previewRoot=paths::ConfigPath();
+        if(!previewRoot.empty()){
+            std::error_code previewError;
+            fs::remove_all(fs::path(previewRoot)/"actor-workshop-preview-cache",previewError);
+            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,previewError?
+                "ACTOR WORKSHOP preview cache reset error":"ACTOR WORKSHOP preview cache reset");
+            if(previewError){trace.Reject("preview_cache_reset");WorkshopStatus("PREVIEW CACHE ERROR");break;}
+        }
         ActorWorkshopTextureSeed.clear();ActorWorkshopProfile=0;ActorWorkshopHistory.emplace();ActorWorkshopCatalogOpen=false;ActorWorkshopSelected=0;ActorWorkshopCatalog.clear();
         if(!WorkshopCommit(*ActorWorkshopHistory,"ENTER 64",false)){ActorWorkshopHistory.reset();trace.Reject("mesh_limit");break;}
         trace.Ok();

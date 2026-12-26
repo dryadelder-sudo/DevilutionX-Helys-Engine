@@ -350,3 +350,5 @@ including cache hit/miss/corruption/key/profile and color mask projection,
 schema 10 aggregate/event checks; Java ExportIdentityTest and new
 ActorWorkshopInputTest (calibrated row order, invalid views, RGBA sidecar).
 CI also compiles actual Android Java/C++ and signs via permanent key.
+
+Canvas test policy: preview geometry is temporary, separated from future gameplay cache. Retain the report for correction; reset preview cache on next Actor Lab entry after worker completion. Production first-encounter generation/replay and native Canvas spawned actor benchmark are not yet bound.

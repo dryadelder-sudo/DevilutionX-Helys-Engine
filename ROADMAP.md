@@ -237,3 +237,6 @@ Implemented for candidate: original test inputs, authorized custom eight-view ma
 - [ ] Runtime on-demand queue for supported local actor inputs, texture visibility
       and blending, animation/LOD and 256 feasibility.
 - [ ] Maintainer acceptance of Actor before Two Fronts.
+
+- [x] Isolated temporary Actor Lab preview cache reset on next entry.
+- [ ] Native Canvas spawned actor bench and isolated production gameplay cache/acceptance.
