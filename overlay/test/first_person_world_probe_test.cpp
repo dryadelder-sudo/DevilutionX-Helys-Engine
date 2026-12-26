@@ -18,6 +18,8 @@
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_visual_hull.hpp"
 #include "engine/render/first_person_actor_workshop.hpp"
+#include "engine/render/first_person_workshop_cache.hpp"
+#include "engine/render/first_person_workshop_texture.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/first_person_indexed_ui_reference.hpp"
 #include "engine/render/indexed_video_frame.hpp"
@@ -68,6 +70,42 @@ int main()
             if(n==64)assert(one->Cells()==edited);
         }
         assert(history.Load(*decoded)&&history.Volume().Cells()==edited);
+    }
+    { // Private local cache: exact key, bounded payload, validation, replay and corruption.
+        const auto seed=WorkshopTestSeed();
+        const auto root=std::filesystem::temp_directory_path()/("helys-workshop-test-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        auto first=WorkshopRunJob(seed,{},32,0,root);
+        assert(first.mesh&&first.history&&first.cache=="miss_saved");
+        const auto key=WorkshopCacheKey(seed,{},32);
+        assert(key.size()==64&&WorkshopCacheKey(seed,{},64)!=key);
+        auto second=WorkshopRunJob(seed,{},32,0,root);
+        assert(second.mesh&&second.cache=="hit");
+        const auto encoded=WorkshopEncodeCache(key,*first.mesh);
+        assert(encoded&&WorkshopEncodeCache(key,*second.mesh)==encoded);
+        assert(!WorkshopDecodeCache(*encoded,key,64,first.mesh->cells));
+        assert(!WorkshopDecodeCache(*encoded,std::string(64,'x'),32,first.mesh->cells));
+        auto corrupt=*encoded;corrupt.back()^=1;
+        assert(!WorkshopDecodeCache(corrupt,key,32,first.mesh->cells));
+        {std::ofstream out(root/(key+".awcache"),std::ios::binary|std::ios::trunc);out<<corrupt;}
+        auto repaired=WorkshopRunJob(seed,{},32,0,root);
+        assert(repaired.mesh&&repaired.cache=="invalid_saved");
+        assert(WorkshopRunJob(seed,{},32,0,root).cache=="hit");
+        assert(WorkshopAutoProfile(5,20,0)==128&&WorkshopAutoProfile(20,50,0)==64);
+        assert(WorkshopAutoProfile(5,20,3)==32&&WorkshopAutoProfile(75,50,0)==32);
+        assert(WorkshopAutoProfile(5,20,-1)==64);
+        std::filesystem::remove_all(root);
+    }
+    { // Local color sidecar: alpha identity, stable projection, opaque cut surfaces.
+        auto seed=WorkshopTestSeed();
+        std::string bytes="AWCOLOR1\n";
+        for(uint8_t bit:seed.masks){bytes.push_back(char(255));bytes.push_back(0);bytes.push_back(0);bytes.push_back(bit?char(255):0);}
+        auto rgba=WorkshopDecodeColors(bytes,seed);assert(rgba);
+        WorkshopPalette palette{};palette[7]={255,0,0};
+        auto tex=WorkshopBakeIndexed(*rgba,palette);
+        for(const auto &view:tex)for(auto color:view)assert(color==7);
+        bytes.back()^=char(255);assert(!WorkshopDecodeColors(bytes,seed));
+        assert(WorkshopVerticalView(0)==6&&WorkshopVerticalView(2)==0&&WorkshopVerticalView(4)==-1);
+        auto uv=WorkshopProjectedUv({.25f,0,.5f},0);assert(uv[0]==.75&&uv[1]==.5);
     }
     { // Actor Workshop: original fixture, shared recipe at independent resolutions.
         WorkshopHistory history;
@@ -982,7 +1020,12 @@ int main()
     diag.presentationIo.Add(true, PresentationIoKind::VulkanDirect);
     assert(PresentationPayload(640, 480, 4) == 1228800);
     assert(PresentationPayload(-1, 480, 4) == 0);
+    for(unsigned i=0;i<300;++i)diag.workshop.Add({WorkshopAction::Generate,WorkshopOutcome::Ok,10,20,30,40,2,64});
+    diag.workshop.Add({WorkshopAction::Generate,WorkshopOutcome::Rejected,80,0,0,0,0,128});
+    diag.workshopAndroidIo="seq=2 last=recipe_exported";
     diag.Write(diagnosticsText,rbNow);
+    assert(diagnosticsText.str().find("ACTOR_WORKSHOP_OP action=generate ok=300 rejected=1 deferred=0 partial=0 total_us=3080 max_us=80 bytes=6000 peak_cells=30 peak_faces=40 peak_strokes=2 last_resolution=128")!=std::string::npos);
+    assert(diagnosticsText.str().find("ACTOR_WORKSHOP_ANDROID seq=2 last=recipe_exported")!=std::string::npos);
     assert(diagnosticsText.str().find("PRESENT_IO requested=vulkan operation=sdl_frame_upload calls=2 payload_bytes=6144") != std::string::npos);
     assert(diagnosticsText.str().find("PRESENT_IO requested=cpu operation=sdl_frame_upload calls=1 payload_bytes=1024") != std::string::npos);
     assert(diagnosticsText.str().find("PRESENT_IO requested=vulkan operation=vulkan_direct calls=1 payload_bytes=0") != std::string::npos);
@@ -1102,7 +1145,7 @@ int main()
     assert(diagnosticsText.str().find("BACKEND VK_DIRECT") != std::string::npos);
     const auto immutable = WorldDirtyRanges(next.data(), next.size(), previous, 4096, 8192);
     assert(immutable.size() == 1 && immutable.front().offset == 8192);
-    assert(diagnosticsText.str().find("schema=9 version=") != std::string::npos);
+    assert(diagnosticsText.str().find("schema=10 version=") != std::string::npos);
 
     const auto floor=WorldProbeProject(scene.view,{{1,.5},0,0,0},1);
     assert(floor.y>0);

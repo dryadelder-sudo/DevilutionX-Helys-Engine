@@ -21,6 +21,7 @@
 #endif
 #include "engine/render/first_person_visual_replacement.hpp"
 #include "engine/render/first_person_actor_presentation.hpp"
+#include "engine/render/first_person_workshop_diagnostics.hpp"
 
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/presentation_io.hpp"
@@ -333,6 +334,8 @@ public:
     void RecordActorRelief(const ActorReliefEvidence &e) {
         if(e.captured&&unsigned(e.mode)<4)reliefTotals[unsigned(e.mode)+4*unsigned(e.iso)].Add(e);
     }
+    WorkshopDiagnostics workshop;
+    std::string workshopAndroidIo;
     DiagAggregate total{};
     std::array<DiagAggregate,DiagUiNames.size()> ui{};
     std::array<DiagAggregate,DiagBackendNames.size()> backend{};
@@ -393,7 +396,7 @@ public:
     }
     void Write(std::ostream &o,const ReadbackTotals &process)const {
         o<<std::fixed<<std::setprecision(3);
-        o<<"HELYS AUTODIAGNOSTICS schema=9 version="<<DiagnosticsBuildVersion<<"\n"
+        o<<"HELYS AUTODIAGNOSTICS schema=10 version="<<DiagnosticsBuildVersion<<"\n"
          <<"V86.1 samples include all observed draw/interval stutters >=25 ms until bounded retention rolls over; STATIC PREWARM events measure load-time cache preparation.\n"
          <<"Local process report. UI coverage means observed flags, not visual parity.\n"
          <<"Readbacks count submitted Vulkan image-to-host-buffer copies (not SDL screenshots).\n"
@@ -414,6 +417,8 @@ public:
              <<" submitted_triangles="<<r.triangles<<" gpu_budget="<<r.gpuBudget<<" culled="<<r.culled
              <<" warp_eligible="<<r.warpEligible<<" warp_accepted="<<r.warpAccepted<<" warp_rejected="<<r.warpRejected<<" warp_submitted="<<r.warpSubmitted<<"\n";
         }
+        workshop.Write(o);
+        if(!workshopAndroidIo.empty())o<<"ACTOR_WORKSHOP_ANDROID "<<workshopAndroidIo<<'\n';
         o<<"OVERLAY_FRAMES off="<<overlayFrames[0]<<" minimal="<<overlayFrames[1]<<" debug="<<overlayFrames[2]<<"\n";
         o<<"VULKAN_RETRY errors="<<VulkanErrors<<"\n";
         o<<"RENDER_ROUTE cpu_manual="<<renderRoutes[0]<<" cpu_unported="<<renderRoutes[1]

@@ -39,14 +39,6 @@ ownership; do not introduce backend-specific duplicated world construction.
 ISO 3D V1 has a fixed orthographic view; exact roof occlusion and elevated
 surface picking remain planned rather than asserted complete.
 
-### 0.9 actor presentation checkpoint
-
-See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md) for the current prototype, renderer ownership and ordered continuation. Keep actor presentation separate from native simulation and collision; keep the relief toggle off until validated. The optional replacement selector does not imply animated GLB support is implemented.
-
-For relief QA, use the four-mode DEV cycle and REPORT; ACTOR_RELIEF aggregates successful direct submissions by view and mode, not distinct actors or visible fragments. The GRID debug witness is palette-indexed and alpha-masked; do not treat it as full mesh reconstruction.
-
-0.9.2 WARP is geometry-only on compatible FPS directional frames and preserves artist source UV/alpha, native anim phase and feet. Keep profile cache bounded and copy data before cache eviction. WARP diagnostics and handset acceptance do not imply texture blending or complete reconstructed models.
-
 ## 3. Host validation
 
 With a C++17 compiler and assertions enabled, from the prepared source tree:
@@ -269,3 +261,92 @@ This is not ramp physics or stacked floors; near ledges the visual feet can
 briefly differ from the physical foot datum during the easing. Physical runtime
 acceptance and route around the NPC remain pending. Host tests are not a native
 Android build or handset test.
+
+## Actor Workshop — deterministic recipe reconstruction (approved 2026-12-20)
+
+Status: planned architecture, not implemented in 0.9.4. Carve once, save the recipe and local model, share only the recipe, reproduce locally on each user's installation.
+
+- Author selects a native actor/action and calibrated sprite views from their own lawful local game data (or licensed external inputs). Workshop records ordered carving, volume edits, smoothing, remeshing, scale/anchor, texture projection and later rig/animation operations as a versioned declarative recipe. Preview and save the generated model locally; replay the recipe from clean inputs to verify it reproduces the authored result.
+- Distribute only reviewed operation parameters, stable actor/action IDs, input fingerprints, generator/schema version and deterministic seed. No embedded sprites, textures, complete mesh/vertex dumps or encoded model payloads. Recipes require separate provenance/licensing review; this architecture is not a legal clearance.
+- At first encounter in supported 3D presentation, resolve the matching recipe and input fingerprints, deduplicate a bounded asynchronous generation job, continue rendering the native sprite while processing, then publish the validated local mesh on a safe render boundary. Preserve native actor identity, simulation, collision, action/frame timing and legacy 2D. Missing, invalid or mismatched recipes/inputs, cancellation, budget exhaustion or generation failure retain sprite fallback.
+- Persist generated models locally (GLB or validated internal cache); key by actor/action, input hash, recipe hash, generator version and output settings. Atomic writes, bounded storage, validation and targeted invalidation on recipe/input/version changes. No automatic upload of generated assets. Same inputs and version must reproduce canonical geometry; cross-platform determinism must be tested rather than assumed.
+- Recipe parser uses allowlisted operations, strict schema and numeric/resource limits; no executable scripts or arbitrary file/network access. Keep GPU uploads on the render-safe path. Generic synthetic fixtures for public tests.
+- Implementation order: actor catalog and calibrated pose extraction; operation recorder/replay and local model save; deterministic refinement and recipe validation; first-encounter asynchronous cache integration; texture projection; rigging/animation and native phase mapping. Test replay equivalence, cache hit/invalidation, corrupted inputs, concurrent encounters, fallback, frame pacing and both 3D views. Rigging and complete animation are later gates, not existing capabilities.
+
+## 0.9.5 Actor Workshop — staged implementation and recovery checklist
+
+Approved workflow: an author sculpts once in the Workshop with original or appropriately authorized input; the engine records the procedure automatically. The author and other players run the same generic generator. The recipe is the source of truth; preview meshes/caches are derivable and local only. Do not hand-author game-specific reconstruction recipes or bundle third-party models/sprites. Use synthetic fixtures for all public tests.
+
+1. **Portable sculpt core:** bounded 3D scalar field, normalized stroke centers and radius, CARVE / ADD / SMOOTH, fine/medium/large reference radii 1/3/6 voxels at 64 cubed, strengths 25/50/100%. Start with 64 cubed; deterministic replay, undo/redo via the active stroke prefix, clear/reset, strict versioned declarative format. Fixed-point parameter quantization; resolution-specific output is allowed to differ. Check order, branch-after-undo, invalid inputs, deterministic output at the same profile and equivalent coarse shapes at different profiles.
+2. **Workshop interface:** detached lab camera, select tool, size/strength, aim at a surface, apply one stroke at a time; update geometry on edits only. Undo/redo and reset. Save recipe to a local controlled path, reload and verify replay; preserve scene restoration. A synthetic calibration form is the first fixture; generic external asset import/calibration and texture/rigging have separate later gates. No edits to native actor state or assets.
+3. **Runtime generation:** load validated recipe/input fingerprints, use one shared evaluator for preview and runtime, queue off render thread and deduplicate, keep native/original fallback until valid custom result; atomic versioned local cache keyed by input, recipe, generator and settings. Clamp memory/CPU work; no executable recipe operations. Test failures and cache invalidation before runtime bindings.
+4. **Quality selector:** 32/64/128/256 cubed candidate presets, benchmark memory, build/remesh time and render budget, choose a bounded supported resolution automatically or allow manual override. 256 cubed is a later feasibility gate, not promised on Android. Output independent polygon/LOD budget. Same profile reproducibility, cross-platform tests; different profiles approximate the same authored proportions, not bit-identical meshes. No per-frame regeneration; no online download. Use conservative settings and background generation with fallback.
+5. **Internal release:** test portable C++ and Java, exact source pin and notice verification, package identity / permanent signing, CI and restricted backups. VersionCode 14 only for actual 0.9.5 candidate. Send Actions link once and end turn; do not monitor. Independent relink before public promotion. Record completed phases, unfinished items and exact resume point in PROJECT_STATE.md after each checkpoint.
+
+## 0.9.6 Actor Catalog procedure
+
+Generate a single original abstract input using eight calibrated views, edit and SAVE RECIPE. GENERATE replays the matching per-input recipe, NEW starts fresh. Android SAF imports bounded AWINPUT1 masks; the native parser validates canonical fingerprint and all views. Portable tests cover seed identity, cross-resolution replay, wrong-seed rejection and AW1 compatibility. Three C++ portable tests, notice verifier and Java export identity checks passed; native Android compile/sign and handset interaction remain pending. Do not equate static hull generation with an animation working set or runtime actor binding.
+
+## GitHub = Drive backup: repeatable recovery procedure (2026-12-26)
+
+For every declared coherent GitHub checkpoint, mirror it into the maintainer's
+restricted Google Drive backup directory. GitHub checkpoint = Drive backup.
+Document progress continuously, but do not make a new Drive backup for every
+intermediate edit or experimental commit. At the checkpoint record the exact
+commit and verify its corresponding backup before closing the milestone. If
+source, CI and release artifacts are unchanged, reference their exact hashes
+and previously verified, immutable Drive files in the new checkpoint manifest;
+archive the new Git history and documentation rather than duplicating bytes. Capture a full-history Git bundle (all heads and tags),
+exact ref list, checked-out documentation, and the prepared source archive with
+its canonical per-file SHA-256 manifest. Keep the corresponding private CI
+workflow/materialization manifest as a separate owner-only recovery package;
+exclude all credential values and private signing files. Store the encrypted
+permanent signing key and its recovery material separately. Archive existing
+release artifacts along with their checksums, and preserve the prior package.
+Do not treat a partial, local or uncommitted source tree as a release: archive
+WIP separately with its base SHA and a clear statement of which tests ran.
+
+Before marking the backup complete, verify the Git bundle can restore refs,
+extract the source to a clean directory, compare every file to the CI manifest,
+check archive integrity and SHA-256, then confirm the uploaded bytes and
+owner-only access using Drive metadata. Restore the signing key independently
+and check the certificate and a test signature. If a backup is unavailable,
+report it explicitly rather than assuming it exists, and withhold promotion.
+Record source SHA, CI pin, relevant version/build and backup filenames in the
+handoff. Never run CI just to synchronize documentation or backups.
+
+## External-memory handoff and current gate (2026-12-26)
+
+Before every handoff, reconcile main documentation and capture decisions,
+implementation details and locations, reproducible commands, known failures,
+separate host/CI/device verification with evidence, unfinished work, and the
+next concrete action; identify ambiguities rather than guessing. Restore the
+current state from these documents and exact source pins even in a fresh AI
+session. Finish and validate Actor under the existing ROADMAP before applying
+Two Fronts. Its archived WIP is not approved to merge or build. This gate
+changes sequence only, not the existing Actor technical scope.
+
+## 0.9.7 Actor generic conversion checkpoint
+
+Files: first_person_workshop_cache.hpp (bounded private geometry cache and
+worker benchmark), first_person_workshop_texture.hpp (local color sidecar
+validation and static indexed cardinal UV projection), first_person_workshop_diagnostics.hpp
+(cumulative operation/outcome totals), first_person.cpp (Android catalog queue
+and render-thread result publication), ActorWorkshopInput.java and
+DevilutionXSDLActivity.java (bounded SAF transport). Keep worker isolated from
+native simulation, SDL/JNI and renderer; publish completed selected meshes only
+on the main thread. All generated shapes stay local. Use the same input schema
+and retain AW1/AW2 replay compatibility.
+
+Animation follow-up: collect the entire set of authorized frame inputs before
+generation, common calibration and anchor, stable action/frame mapping with
+native timings, bounded queue and per-frame cache, validate correspondence or
+shared topology before runtime playback; missing/failed sequence keeps native
+billboards. Do not equate independent frame hulls with a coherent animation.
+Do not start Two Fronts before accepted Actor milestone.
+
+Tests: existing three C++17 host contracts with -O2 -Wall -Wextra -Werror,
+including cache hit/miss/corruption/key/profile and color mask projection,
+schema 10 aggregate/event checks; Java ExportIdentityTest and new
+ActorWorkshopInputTest (calibrated row order, invalid views, RGBA sidecar).
+CI also compiles actual Android Java/C++ and signs via permanent key.

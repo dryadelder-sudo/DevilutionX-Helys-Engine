@@ -84,6 +84,8 @@
 #include "engine/render/first_person_direct_contract.hpp"
 #include "engine/render/first_person_visual_hull.hpp"
 #include "engine/render/first_person_actor_workshop.hpp"
+#include "engine/render/first_person_workshop_cache.hpp"
+#include "engine/render/first_person_workshop_texture.hpp"
 #include "engine/render/first_person_native_ui.hpp"
 #include "engine/render/indexed_video_frame.hpp"
 #include "engine/render/first_person_geometry_lab.hpp"
@@ -605,6 +607,7 @@ const std::array<uint8_t,64*64> ActorWorkshopFloor=[] {
     return pixels;
 }();
 VisualHull ActorWorkshopHull;
+std::optional<WorkshopIndexedViews> ActorWorkshopTexture;
 #ifdef __ANDROID__
 std::optional<WorkshopHistory> ActorWorkshopHistory;
 WorkshopOp ActorWorkshopTool=WorkshopOp::Carve;
@@ -613,7 +616,9 @@ std::string ActorWorkshopStatus;
 bool ActorWorkshopDirty=false;
 bool ActorWorkshopCatalogOpen=false;
 size_t ActorWorkshopSelected=0;
-struct WorkshopCatalogEntry {std::string name;WorkshopSeed seed;};
+int ActorWorkshopProfile=0;
+struct WorkshopCatalogEntry {std::string name;WorkshopSeed seed;std::optional<WorkshopColorViews> colors{};};
+std::string ActorWorkshopTextureSeed;
 std::vector<WorkshopCatalogEntry> ActorWorkshopCatalog;
 #endif
 Vec2 ArchitectureBlankCamera{};
@@ -2629,7 +2634,15 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
             for(int i=0;i<4;++i)v[i]={ActorWorkshopRoot+Vec2{2.*f.vertices[i][0],2.*f.vertices[i][1]},
                 2.5*f.vertices[i][2],.01+.98*uv[i][0],.01+.98*uv[i][1]};
             const auto &material=materials[f.direction+(ActorWorkshopGrid?6:0)];
-            EmitWorldQuad(WorldQuad{v,{material.data(),16,16,0}},[&](const WorldTriangle &t){
+            IndexedMaterialView selected{material.data(),16,16,0};
+            const int direction=WorkshopVerticalView(f.direction);
+            if(ActorWorkshopTexture&&!ActorWorkshopGrid&&direction>=0) {
+                for(unsigned i=0;i<4;++i){
+                    const auto p=WorkshopProjectedUv(f.vertices[i],direction);v[i].u=p[0];v[i].v=p[1];
+                }
+                selected={(*ActorWorkshopTexture)[direction].data(),WorkshopMaskSide,WorkshopMaskSide,0};
+            }
+            EmitWorldQuad(WorldQuad{v,selected},[&](const WorldTriangle &t){
                 SubmitSceneTriangle(out,depths,view,t);
             });
         }
@@ -4126,9 +4139,9 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    ActorWorkshopMode=false;ActorWorkshopHull={};
+    ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
-    ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();ActorWorkshopSelected=0;
+    ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();ActorWorkshopSelected=0;ActorWorkshopProfile=0;ActorWorkshopTextureSeed.clear();
 #endif
     ArchitectureEditorOpen=false;ArchitectureSelectedId=0;ArchitectureSelectedOwner=0;ArchitectureBlankCameraReady=false;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -4507,6 +4520,23 @@ void ServicePassiveReport(uint32_t tick, bool outsideGameplay = false)
     if (!PassivePathReady || (!PassiveExportQueued && ((!PassiveFrameActive && !outsideGameplay)
             || (PassiveLastFlush && tick-PassiveLastFlush<15000)))) return;
     const bool exporting=PassiveExportQueued;
+#ifdef __ANDROID__
+    // Collect Java SAF outcomes at every automatic or explicit report boundary.
+    // The JNI call takes a synchronized scalar snapshot, not any input contents.
+    GeometryLabActivity("actorWorkshopIoEvidence","()Ljava/lang/String;",[](JNIEnv *env,jobject activity,jmethodID method){
+        auto value=static_cast<jstring>(env->CallObjectMethod(activity,method));
+        if(!value||env->ExceptionCheck())return;
+        const char *chars=env->GetStringUTFChars(value,nullptr);
+        if(chars){
+            std::string report(chars);env->ReleaseStringUTFChars(value,chars);
+            if(report!=PassiveDiagnostics.workshopAndroidIo){
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR WORKSHOP ANDROID IO updated");
+                PassiveDiagnostics.workshopAndroidIo=std::move(report);
+            }
+        }
+        env->DeleteLocalRef(value);
+    });
+#endif
     try {
         PassiveWrite=std::async(std::launch::async,
             [snapshot=std::make_unique<AutoDiagnostics>(PassiveDiagnostics),readbacks=RenderReadbacks,
@@ -5863,50 +5893,100 @@ std::string ActorWorkshopPath(const WorkshopSeed &seed,std::string_view suffix)
     if(root.back()!='/'&&root.back()!='\\')root+='/';
     return root+(seed.masks.empty()?"actor-workshop-calibration-v1":"actor-workshop-"+seed.id)+std::string(suffix);
 }
+// Each action has an outcome, elapsed wall time and numeric state in the
+// existing passive report. Counters survive its bounded event ring.
+struct WorkshopTrace {
+    WorkshopAction action;
+    std::chrono::steady_clock::time_point start=std::chrono::steady_clock::now();
+    WorkshopOutcome outcome=WorkshopOutcome::Rejected;
+    std::string reason="uncompleted";
+    uint64_t bytes=0;
+    unsigned attemptedProfile=0;
+    explicit WorkshopTrace(WorkshopAction a,unsigned p=0):action(a),attemptedProfile(p){}
+    void Set(WorkshopOutcome result,std::string why,uint64_t size=0){
+        outcome=result;reason=std::move(why);bytes=size;
+    }
+    void Ok(std::string why="ok",uint64_t size=0){Set(WorkshopOutcome::Ok,std::move(why),size);}
+    void Deferred(std::string why){Set(WorkshopOutcome::Deferred,std::move(why));}
+    void Reject(std::string why){Set(WorkshopOutcome::Rejected,std::move(why));}
+    ~WorkshopTrace(){
+        const auto us=std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now()-start).count();
+        WorkshopMeasurement m{action,outcome,uint64_t(std::max<int64_t>(0,us)),bytes,
+            ActorWorkshopHull.cells,ActorWorkshopHull.faces.size(),
+            ActorWorkshopHistory?ActorWorkshopHistory->Count():0,
+            attemptedProfile?attemptedProfile:unsigned(ActorWorkshopHistory?ActorWorkshopHistory->Volume().Resolution():0)};
+        PassiveDiagnostics.workshop.Add(m);
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("ACTOR_WORKSHOP action=")+WorkshopActionNames[unsigned(action)]
+            +" outcome="+WorkshopOutcomeNames[unsigned(outcome)]+" reason="+reason
+            +" us="+std::to_string(m.elapsedUs)+" profile="+std::to_string(m.resolution)
+            +" cells="+std::to_string(m.cells)+" faces="+std::to_string(m.faces)
+            +" strokes="+std::to_string(m.strokes)+" bytes="+std::to_string(bytes)
+            +" dirty="+std::to_string(ActorWorkshopDirty));
+    }
+};
 void WorkshopStatus(std::string message)
 {
     ActorWorkshopStatus=std::move(message);
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR WORKSHOP "+ActorWorkshopStatus);
     RedrawEverything();
 }
+void WorkshopSetColors(const WorkshopSeed &seed,bool force=false)
+{
+    if(!force&&ActorWorkshopTextureSeed==seed.id)return;
+    WorkshopTrace trace(WorkshopAction::Texture);
+    ActorWorkshopTextureSeed=seed.id;ActorWorkshopTexture.reset();
+    for(const auto &entry:ActorWorkshopCatalog)if(entry.seed.id==seed.id&&entry.colors){
+        WorkshopPalette palette{};
+        for(unsigned i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+        ActorWorkshopTexture=WorkshopBakeIndexed(*entry.colors,palette);
+        trace.Ok("directional_projection",entry.colors->size());return;
+    }
+    trace.Deferred("no_color_input_fallback");
+}
 bool WorkshopCommit(WorkshopHistory candidate,const char *label,bool dirty)
 {
+    WorkshopTrace trace(WorkshopAction::Mesh,unsigned(candidate.Volume().Resolution()));
     auto mesh=WorkshopMesh(candidate.Volume());
-    if(!mesh){WorkshopStatus("MESH LIMIT");return false;}
+    if(!mesh){trace.Reject("mesh_limit_or_invalid");WorkshopStatus("MESH LIMIT");return false;}
     ActorWorkshopHistory=std::move(candidate);ActorWorkshopHull=std::move(*mesh);
+    WorkshopSetColors(ActorWorkshopHistory->Seed());
     ActorWorkshopDirty=dirty;
     LastScene.reset();InvalidateVulkanDirectScene();
-    WorkshopStatus(label);return true;
+    trace.Ok();WorkshopStatus(label);return true;
 }
 void WorkshopApply()
 {
-    if(!ActorWorkshopHistory)return;
+    WorkshopTrace trace(WorkshopAction::Edit);
+    if(!ActorWorkshopHistory){trace.Reject("no_history");return;}
     const auto camera=ArchitectureBlankCamera;
     const auto direction=Forward(Yaw);
     const auto hit=WorkshopPick(ActorWorkshopHistory->Volume(),
         {(camera.x-ActorWorkshopRoot.x)/2.+.5,(camera.y-ActorWorkshopRoot.y)/2.+.5,ViewEyeHeight()/2.5},
         {direction.x/2.,direction.y/2.,Pitch/2.5});
-    if(!hit){WorkshopStatus("AIM AT MODEL");return;}
+    if(!hit){trace.Reject("ray_miss");WorkshopStatus("AIM AT MODEL");return;}
     WorkshopHistory candidate=*ActorWorkshopHistory;
     if(!candidate.Edit({ActorWorkshopTool,*hit,WorkshopRadius[ActorWorkshopSize],WorkshopStrength[ActorWorkshopStrength]})){
-        WorkshopStatus("STROKE LIMIT");return;
+        trace.Reject("stroke_limit");WorkshopStatus("STROKE LIMIT");return;
     }
-    WorkshopCommit(std::move(candidate),"EDIT OK",true);
+    if(WorkshopCommit(std::move(candidate),"EDIT OK",true))
+        trace.Ok("tool_"+std::to_string(unsigned(ActorWorkshopTool))+"_radius_"+std::to_string(WorkshopRadius[ActorWorkshopSize])+"_strength_"+std::to_string(WorkshopStrength[ActorWorkshopStrength]));
+    else trace.Reject("mesh_limit");
 }
 void WorkshopSave()
 {
-    if(!ActorWorkshopHistory)return;
+    WorkshopTrace trace(WorkshopAction::Save);
+    if(!ActorWorkshopHistory){trace.Reject("no_history");return;}
     const auto recipe=EncodeWorkshopRecipe(ActorWorkshopHistory->Recipe(),ActorWorkshopHistory->Seed());
     const auto path=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".recipe");
     if(path.empty()||!recipe||!WriteDiagnosticReportAtomically(path,[&](std::ostream &out){out<<*recipe;})){
-        WorkshopStatus("SAVE ERROR");return;
+        trace.Reject("recipe_write");WorkshopStatus("SAVE ERROR");return;
     }
     ActorWorkshopDirty=false;
     const auto obj=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".obj");
     // Save derived mesh locally, not in the distributed recipe or native save.
     const bool saved=WriteDiagnosticReportAtomically(obj,[&](std::ostream &out){
         out.imbue(std::locale::classic());
-        out<<"# Local derived abstract Actor Workshop preview\n";
+        out<<"# Local derived Actor Workshop preview\n";
         size_t first=1;
         for(const auto &face:ActorWorkshopHull.faces){
             for(const auto &v:face.vertices)out<<"v "<<v[0]<<' '<<v[1]<<' '<<v[2]<<'\n';
@@ -5914,25 +5994,37 @@ void WorkshopSave()
             first+=4;
         }
     });
+    trace.Set(saved?WorkshopOutcome::Ok:WorkshopOutcome::Partial,saved?"recipe_obj_saved":"obj_write_failed",recipe->size());
     WorkshopStatus(saved?"SAVED RECIPE + OBJ":"RECIPE OK OBJ ERR");
 }
-void WorkshopLoad()
+// Bounded read distinguishes missing/unreadable content and input limit.
+std::optional<std::string> WorkshopReadRecipe(const std::string &path,std::string &error)
 {
-    const auto path=ActorWorkshopPath(ActorWorkshopHistory->Seed(),".recipe");
-    if(path.empty()){WorkshopStatus("LOAD ERROR");return;}
+    if(path.empty()){error="config_error";return std::nullopt;}
     std::ifstream in(path,std::ios::binary);
-    if(!in){WorkshopStatus("NO RECIPE");return;}
+    if(!in){error=FileExists(path)?"read_failed":"missing_recipe";return std::nullopt;}
     std::string bytes(WorkshopMaxRecipeBytes+1,'\0');
     in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));
     bytes.resize(static_cast<size_t>(in.gcount()));
-    if(in.bad()||bytes.size()>WorkshopMaxRecipeBytes){WorkshopStatus("INVALID RECIPE");return;}
-    const auto recipe=DecodeWorkshopRecipe(bytes,ActorWorkshopHistory->Seed());
-    WorkshopHistory candidate(64,ActorWorkshopHistory->Seed());
-    if(!recipe||!candidate.Load(*recipe)){WorkshopStatus("INVALID RECIPE");return;}
-    WorkshopCommit(std::move(candidate),"REPLAY OK",false);
+    if(in.bad()||bytes.size()>WorkshopMaxRecipeBytes){error="recipe_limit_or_io";return std::nullopt;}
+    return bytes;
+}
+void WorkshopLoad()
+{
+    WorkshopTrace trace(WorkshopAction::Load);
+    if(!ActorWorkshopHistory){trace.Reject("no_history");return;}
+    std::string error;
+    const auto bytes=WorkshopReadRecipe(ActorWorkshopPath(ActorWorkshopHistory->Seed(),".recipe"),error);
+    if(!bytes){trace.Reject(error);WorkshopStatus(error=="missing_recipe"?"NO RECIPE":"LOAD ERROR");return;}
+    const auto recipe=DecodeWorkshopRecipe(*bytes,ActorWorkshopHistory->Seed());
+    WorkshopHistory candidate(ActorWorkshopHistory->Volume().Resolution(),ActorWorkshopHistory->Seed());
+    if(!recipe||!candidate.Load(*recipe)){trace.Reject("invalid_or_wrong_seed");WorkshopStatus("INVALID RECIPE");return;}
+    if(WorkshopCommit(std::move(candidate),"REPLAY OK",false))trace.Ok("replay",bytes->size());
+    else trace.Reject("mesh_limit");
 }
 void WorkshopRefreshCatalog()
 {
+    WorkshopTrace trace(WorkshopAction::Catalog);
     std::string selected;
     if(ActorWorkshopSelected<ActorWorkshopCatalog.size())selected=ActorWorkshopCatalog[ActorWorkshopSelected].seed.id;
     ActorWorkshopCatalog={{"Calibration",WorkshopSeed{}},{"Original Capsule",WorkshopTestSeed()}};
@@ -5940,63 +6032,242 @@ void WorkshopRefreshCatalog()
     std::error_code ec;
     std::vector<fs::path> paths;
     size_t visited=0;
-    if(!folder.empty())for(fs::directory_iterator it(folder,ec),end;!ec&&it!=end&&visited++<256;it.increment(ec))
+    if(!folder.empty())for(fs::directory_iterator it(folder,ec),end;!ec&&it!=end&&visited<256;it.increment(ec)){
+        ++visited;
         if(it->path().extension()==".awactor"&&it->is_regular_file(ec)&&!it->is_symlink(ec))paths.push_back(it->path());
+    }
     std::sort(paths.begin(),paths.end());
-    unsigned rejected=0;
+    unsigned rejected=0,duplicates=0,limited=0,colorAccepted=0,colorRejected=0;
+    uint64_t readBytes=0;
     for(const auto &path:paths){
-        if(ActorWorkshopCatalog.size()>=34)break;
+        if(ActorWorkshopCatalog.size()>=34){++limited;continue;}
         std::ifstream in(path,std::ios::binary);
         if(!in){++rejected;continue;}
         std::string bytes(WorkshopInputMaxBytes+1,'\0');
         in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));bytes.resize(size_t(in.gcount()));
+        readBytes+=bytes.size();
         auto seed=in.bad()?std::optional<WorkshopSeed>{}:DecodeWorkshopInput(bytes);
         if(!seed){++rejected;continue;}
-        if(std::any_of(ActorWorkshopCatalog.begin(),ActorWorkshopCatalog.end(),[&](const auto &entry){return entry.seed.id==seed->id;}))continue;
-        ActorWorkshopCatalog.push_back({ModelDisplayName(path).substr(0,24),std::move(*seed)});
+        if(std::any_of(ActorWorkshopCatalog.begin(),ActorWorkshopCatalog.end(),[&](const auto &entry){return entry.seed.id==seed->id;})){++duplicates;continue;}
+        auto colorPath=path;colorPath+=".awcolor";
+        std::optional<WorkshopColorViews> colors;
+        std::error_code colorError;
+        if(fs::is_regular_file(colorPath,colorError)&&!fs::is_symlink(colorPath,colorError)){
+            std::ifstream colorIn(colorPath,std::ios::binary);
+            if(colorIn){
+                std::string pixels(WorkshopColorBytes+10,'\0');
+                colorIn.read(pixels.data(),static_cast<std::streamsize>(pixels.size()));pixels.resize(size_t(colorIn.gcount()));
+                if(!colorIn.bad())colors=WorkshopDecodeColors(pixels,*seed);
+            }
+            if(colors)++colorAccepted;else ++colorRejected;
+        }
+        ActorWorkshopCatalog.push_back({ModelDisplayName(path).substr(0,24),std::move(*seed),std::move(colors)});
     }
     ActorWorkshopSelected=0;
     for(size_t i=0;i<ActorWorkshopCatalog.size();++i)if(ActorWorkshopCatalog[i].seed.id==selected)ActorWorkshopSelected=i;
+    const std::string detail="entries_"+std::to_string(ActorWorkshopCatalog.size())+"_rejected_"+std::to_string(rejected)
+        +"_duplicates_"+std::to_string(duplicates)+"_limited_"+std::to_string(limited)+"_visited_"+std::to_string(visited)+"_colors_"+std::to_string(colorAccepted)+"_color_bad_"+std::to_string(colorRejected)
+        +(ec?"_scan_error":"")+(visited==256?"_scan_cap":"");
+    trace.Set(rejected||limited||colorRejected||ec||visited==256?WorkshopOutcome::Partial:WorkshopOutcome::Ok,detail,readBytes);
     WorkshopStatus("CATALOG "+std::to_string(ActorWorkshopCatalog.size())+" BAD "+std::to_string(rejected));
+}
+struct WorkshopQueuedJob {
+    WorkshopSeed seed;
+    WorkshopRecipe recipe;
+    bool apply=false,fresh=false;
+};
+std::vector<WorkshopQueuedJob> WorkshopJobs;
+std::future<WorkshopJobResult> WorkshopWorker;
+bool WorkshopWorkerApply=false,WorkshopWorkerFresh=false,WorkshopWorkerCancelled=false;
+int WorkshopQueueProfile=0;
+uint32_t WorkshopNextPressureCheck=0;
+bool WorkshopPressurePaused=false;
+bool WorkshopBusy(){return WorkshopWorker.valid()||!WorkshopJobs.empty();}
+void WorkshopCancelQueue()
+{
+    const bool running=WorkshopBusy();
+    WorkshopJobs.clear();WorkshopWorkerCancelled=true;
+    WorkshopPressurePaused=false;
+    if(running) {
+        WorkshopTrace trace(WorkshopAction::Generate);trace.Deferred("queue_cancel_requested");
+        if(ActorWorkshopMode)WorkshopStatus("QUEUE CANCELLED");
+    }
+}
+void WorkshopPollQueue()
+{
+    if(!ActorWorkshopMode&&WorkshopBusy()&&!WorkshopWorkerCancelled)WorkshopCancelQueue();
+    if(WorkshopWorker.valid()){
+        if(WorkshopWorker.wait_for(std::chrono::seconds(0))!=std::future_status::ready)return;
+        WorkshopJobResult result;
+        try {result=WorkshopWorker.get();}catch(const std::exception &){result.reason="worker_exception";}
+        const bool ok=result.history.has_value()&&result.mesh.has_value();
+        const bool cancelled=WorkshopWorkerCancelled||!ActorWorkshopMode;
+        WorkshopMeasurement m{WorkshopWorkerFresh?WorkshopAction::NewBase:WorkshopAction::Generate,
+            cancelled?WorkshopOutcome::Deferred:ok?WorkshopOutcome::Ok:WorkshopOutcome::Rejected,
+            result.elapsedUs,result.cacheBytes,result.mesh?result.mesh->cells:0,result.mesh?result.mesh->faces.size():0,
+            result.history?result.history->Count():0,unsigned(std::max(0,result.resolution))};
+        PassiveDiagnostics.workshop.Add(m);
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR_WORKSHOP worker result="+result.reason+" cache="+result.cache
+            +" profile="+std::to_string(result.resolution)+" us="+std::to_string(result.elapsedUs)
+            +" cells="+std::to_string(m.cells)+" faces="+std::to_string(m.faces)+" strokes="+std::to_string(m.strokes)
+            +" cache_bytes="+std::to_string(result.cacheBytes)+" bench32_ms="+std::to_string(result.bench32Ms)
+            +" bench64_ms="+std::to_string(result.bench64Ms)+" cancelled="+std::to_string(cancelled));
+        if(!cancelled&&ok){
+            if(WorkshopQueueProfile==0)WorkshopQueueProfile=result.resolution; // one benchmark per queue
+            if(WorkshopWorkerApply){
+                ActorWorkshopHistory=std::move(result.history);ActorWorkshopHull=std::move(*result.mesh);
+                WorkshopSetColors(ActorWorkshopHistory->Seed(),true);
+                ActorWorkshopDirty=WorkshopWorkerFresh;ActorWorkshopCatalogOpen=false;
+                LastScene.reset();InvalidateVulkanDirectScene();
+                WorkshopStatus(WorkshopWorkerFresh?"NEW BASE":"GENERATE OK");
+            }else WorkshopStatus("CACHED "+std::to_string(WorkshopJobs.size())+" LEFT");
+        }else if(!cancelled)WorkshopStatus("GENERATION ERROR");
+    }
+    if(WorkshopJobs.empty()||!ActorWorkshopMode)return;
+    const auto now=SDL_GetTicks();
+    if(WorkshopPressurePaused&&static_cast<int32_t>(now-WorkshopNextPressureCheck)<0)return;
+    ReadGeometryLabPressure();
+    const int pressure=GeometryLabThermal;
+    if(pressure>=4){
+        if(!WorkshopPressurePaused) {
+            WorkshopTrace trace(WorkshopAction::Generate);trace.Deferred("device_pressure_"+std::to_string(pressure));
+            WorkshopStatus("QUEUE PAUSED PRESSURE");
+        }
+        WorkshopPressurePaused=true;WorkshopNextPressureCheck=now+1000;return;
+    }
+    WorkshopPressurePaused=false;
+    auto job=std::move(WorkshopJobs.front());WorkshopJobs.erase(WorkshopJobs.begin());
+    WorkshopWorkerApply=job.apply;WorkshopWorkerFresh=job.fresh;WorkshopWorkerCancelled=false;
+    const auto root=paths::ConfigPath();
+    const auto folder=root.empty()?fs::path{}:fs::path(root)/"actor-workshop-cache";
+    const int profile=pressure>=3?32:WorkshopQueueProfile;
+    try{
+        WorkshopWorker=std::async(std::launch::async,[job=std::move(job),profile,pressure,folder]() mutable {
+            return WorkshopRunJob(std::move(job.seed),std::move(job.recipe),profile,pressure,folder);
+        });
+    }catch(const std::exception &){WorkshopTrace trace(WorkshopAction::Generate);trace.Reject("worker_start");WorkshopStatus("WORKER ERROR");}
 }
 void WorkshopGenerate(bool fresh)
 {
-    if(ActorWorkshopSelected>=ActorWorkshopCatalog.size())return;
+    WorkshopTrace trace(fresh?WorkshopAction::NewBase:WorkshopAction::Generate,unsigned(ActorWorkshopProfile));
+    if(WorkshopBusy()){trace.Deferred("queue_busy");return;}
+    if(ActorWorkshopSelected>=ActorWorkshopCatalog.size()){trace.Reject("no_selection");return;}
     if(ActorWorkshopDirty&&ActorWorkshopStatus!=(fresh?"NEW AGAIN":"GENERATE AGAIN")){
-        WorkshopStatus(fresh?"NEW AGAIN":"GENERATE AGAIN");return;
+        trace.Deferred("confirm_discard");WorkshopStatus(fresh?"NEW AGAIN":"GENERATE AGAIN");return;
     }
     const auto &seed=ActorWorkshopCatalog[ActorWorkshopSelected].seed;
-    WorkshopHistory candidate(64,seed);
-    if(std::none_of(candidate.Volume().Cells().begin(),candidate.Volume().Cells().end(),[](uint8_t v){return v>=128;})){WorkshopStatus("EMPTY INPUT");return;}
+    WorkshopRecipe recipe;
+    uint64_t bytesRead=0;
     if(!fresh){
-        const auto path=ActorWorkshopPath(seed,".recipe");
-        if(path.empty()){WorkshopStatus("CONFIG ERROR");return;}
-        std::ifstream in(path,std::ios::binary);
-        if(in){
-            std::string bytes(WorkshopMaxRecipeBytes+1,'\0');
-            in.read(bytes.data(),static_cast<std::streamsize>(bytes.size()));bytes.resize(size_t(in.gcount()));
-            const auto recipe=in.bad()?std::optional<WorkshopRecipe>{}:DecodeWorkshopRecipe(bytes,seed);
-            if(!recipe||!candidate.Load(*recipe)){WorkshopStatus("INVALID RECIPE");return;}
-        }else if(FileExists(path)){WorkshopStatus("LOAD ERROR");return;}
+        std::string error;
+        const auto bytes=WorkshopReadRecipe(ActorWorkshopPath(seed,".recipe"),error);
+        if(bytes){
+            bytesRead=bytes->size();auto decoded=DecodeWorkshopRecipe(*bytes,seed);
+            if(!decoded){trace.Reject("invalid_or_wrong_seed");WorkshopStatus("INVALID RECIPE");return;}
+            recipe=std::move(*decoded);
+        }else if(error!="missing_recipe"){trace.Reject(error);WorkshopStatus("LOAD ERROR");return;}
     }
-    if(!WorkshopCommit(std::move(candidate),fresh?"NEW BASE":"GENERATE OK",fresh))return;
-    ActorWorkshopCatalogOpen=false;
+    WorkshopQueueProfile=ActorWorkshopProfile;WorkshopJobs.push_back({seed,std::move(recipe),true,fresh});
+    trace.Set(WorkshopOutcome::Deferred,"queued",bytesRead);WorkshopStatus("GENERATING");
+    WorkshopPollQueue();
 }
+void WorkshopGenerateAll()
+{
+    WorkshopTrace trace(WorkshopAction::Generate,unsigned(ActorWorkshopProfile));
+    if(WorkshopBusy()){trace.Deferred("queue_busy");return;}
+    unsigned rejected=0;
+    for(const auto &entry:ActorWorkshopCatalog){
+        std::string error;WorkshopRecipe recipe;
+        const auto bytes=WorkshopReadRecipe(ActorWorkshopPath(entry.seed,".recipe"),error);
+        if(bytes){
+            auto decoded=DecodeWorkshopRecipe(*bytes,entry.seed);
+            if(!decoded){++rejected;continue;}
+            recipe=std::move(*decoded);
+        }else if(error!="missing_recipe"){++rejected;continue;}
+        WorkshopJobs.push_back({entry.seed,std::move(recipe),false,false});
+    }
+    WorkshopQueueProfile=ActorWorkshopProfile;
+    trace.Set(WorkshopOutcome::Deferred,"batch_queued_"+std::to_string(WorkshopJobs.size())+"_rejected_"+std::to_string(rejected));
+    WorkshopStatus("QUEUE "+std::to_string(WorkshopJobs.size())+" BAD "+std::to_string(rejected));
+    WorkshopPollQueue();
+}
+void WorkshopImportedRecipe()
+{
+    WorkshopTrace trace(WorkshopAction::ImportRecipe,unsigned(ActorWorkshopProfile));
+    if(ActorWorkshopSelected>=ActorWorkshopCatalog.size()){trace.Reject("no_selection");return;}
+    if(ActorWorkshopDirty&&ActorWorkshopStatus!="IMPORT AGAIN"){
+        trace.Deferred("confirm_discard");WorkshopStatus("IMPORT AGAIN");return;
+    }
+    const auto &seed=ActorWorkshopCatalog[ActorWorkshopSelected].seed;
+    const auto folder=CustomModelSourceDirectory();
+    std::string error;
+    const auto bytes=WorkshopReadRecipe(folder.empty()?std::string{}:(fs::path(folder)/"actor-import.recipe").string(),error);
+    if(!bytes){trace.Reject(error);WorkshopStatus("NO IMPORT RECIPE");return;}
+    const auto recipe=DecodeWorkshopRecipe(*bytes,seed);
+    WorkshopHistory candidate(ActorWorkshopProfile?ActorWorkshopProfile:64,seed);
+    if(!recipe||!candidate.Load(*recipe)){trace.Reject("invalid_or_wrong_seed");WorkshopStatus("WRONG OR BAD RECIPE");return;}
+    if(!WorkshopCommit(std::move(candidate),"IMPORT REPLAY OK",true)){trace.Reject("mesh_limit");return;}
+    // No implicit persistence: explicit SAVE RECIPE commits this local slot.
+    ActorWorkshopCatalogOpen=false;trace.Ok("import_replay",bytes->size());
+}
+void WorkshopOpenPicker(bool recipe)
+{
+    WorkshopTrace trace(recipe?WorkshopAction::ImportRecipePicker:WorkshopAction::ImportPicker);
+    bool called=false;
+    GeometryLabActivity(recipe?"actorWorkshopImportRecipe":"actorWorkshopImportInputs","()V",[&](JNIEnv *env,jobject activity,jmethodID method){
+        env->CallVoidMethod(activity,method);called=!env->ExceptionCheck();
+    });
+    if(called){trace.Deferred("await_android_result");WorkshopStatus("PICKER REQUESTED");}
+    else {trace.Reject("jni_unavailable");WorkshopStatus("PICKER ERROR");}
+}
+void WorkshopExportRecipe()
+{
+    WorkshopTrace trace(WorkshopAction::ExportRecipe);
+    if(!ActorWorkshopHistory){trace.Reject("no_history");return;}
+    const auto recipe=EncodeWorkshopRecipe(ActorWorkshopHistory->Recipe(),ActorWorkshopHistory->Seed());
+    if(!recipe){trace.Reject("invalid_recipe");WorkshopStatus("EXPORT ERROR");return;}
+    bool called=false;
+    GeometryLabActivity("actorWorkshopExportRecipe","(Ljava/lang/String;)V",[&](JNIEnv *env,jobject activity,jmethodID method){
+        auto text=env->NewStringUTF(recipe->c_str());
+        if(text&&!env->ExceptionCheck()){env->CallVoidMethod(activity,method,text);called=!env->ExceptionCheck();}
+        if(text)env->DeleteLocalRef(text);
+    });
+    if(called){trace.Set(WorkshopOutcome::Deferred,"await_android_export",recipe->size());WorkshopStatus("EXPORT REQUESTED");}
+    else {trace.Reject("jni_unavailable");WorkshopStatus("EXPORT ERROR");}
+}
+constexpr int WorkshopCatalogSlots=16;
 void WorkshopCatalogButton(int slot)
 {
     if(ActorWorkshopCatalog.empty())WorkshopRefreshCatalog();
+    if(WorkshopBusy()&&slot!=12&&slot!=14){WorkshopStatus("QUEUE BUSY - CANCEL OR WAIT");return;}
     switch(slot){
-    case 0:ActorWorkshopSelected=(ActorWorkshopSelected+ActorWorkshopCatalog.size()-1)%ActorWorkshopCatalog.size();WorkshopStatus("SELECTED");break;
-    case 1:ActorWorkshopSelected=(ActorWorkshopSelected+1)%ActorWorkshopCatalog.size();WorkshopStatus("SELECTED");break;
-    case 2:GeometryLabActivity("actorWorkshopImportInputs","()V",[](JNIEnv *env,jobject activity,jmethodID method){env->CallVoidMethod(activity,method);});break;
+    case 0:case 1:{
+        WorkshopTrace trace(WorkshopAction::Select);
+        ActorWorkshopSelected=(ActorWorkshopSelected+ActorWorkshopCatalog.size()+(slot==0?-1:1))%ActorWorkshopCatalog.size();
+        trace.Ok("index_"+std::to_string(ActorWorkshopSelected));WorkshopStatus("SELECTED");break;}
+    case 2:WorkshopOpenPicker(false);break;
     case 3:WorkshopRefreshCatalog();break;
     case 4:WorkshopGenerate(false);break;
     case 5:WorkshopGenerate(true);break;
     case 6:
         if(ActorWorkshopHistory&&ActorWorkshopCatalog[ActorWorkshopSelected].seed.id==ActorWorkshopHistory->Seed().id)WorkshopSave();
-        else WorkshopStatus("GENERATE FIRST");
+        else {WorkshopTrace trace(WorkshopAction::Save);trace.Reject("selected_not_active");WorkshopStatus("GENERATE FIRST");}
         break;
-    case 7:ActorWorkshopCatalogOpen=false;break;
+    case 7:{WorkshopTrace trace(WorkshopAction::Back);ActorWorkshopCatalogOpen=false;trace.Ok();break;}
+    case 8:{
+        WorkshopTrace trace(WorkshopAction::Quality);
+        ActorWorkshopProfile=ActorWorkshopProfile==0?32:ActorWorkshopProfile==32?64:ActorWorkshopProfile==64?128:0;
+        trace.attemptedProfile=unsigned(ActorWorkshopProfile);trace.Ok("next_generate");WorkshopStatus(ActorWorkshopProfile?"QUALITY "+std::to_string(ActorWorkshopProfile):"QUALITY AUTO");break;}
+    case 9:WorkshopOpenPicker(true);break;
+    case 10:WorkshopImportedRecipe();break;
+    case 11:
+        if(ActorWorkshopHistory&&ActorWorkshopCatalog[ActorWorkshopSelected].seed.id==ActorWorkshopHistory->Seed().id)WorkshopExportRecipe();
+        else {WorkshopTrace trace(WorkshopAction::ExportRecipe);trace.Reject("selected_not_active");WorkshopStatus("GENERATE FIRST");}
+        break;
+    case 12:{WorkshopTrace trace(WorkshopAction::Report);trace.Ok("queued");ExportPassiveReport();break;}
+    case 13:WorkshopGenerateAll();break;
+    case 14:WorkshopCancelQueue();break;
+    case 15:break;
     default:break;
     }
     RedrawEverything();
@@ -6006,48 +6277,53 @@ void WorkshopButton(int slot)
     if(!ActorWorkshopHistory)return;
     if(ActorWorkshopCatalogOpen){WorkshopCatalogButton(slot);return;}
     switch(slot){
-    case 0:
+    case 0:{
+        WorkshopTrace trace(WorkshopAction::Focus);
         ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
-        ArchitectureBlankCameraReady=true;Pitch=0;CompactDevOpen=false;RedrawEverything();break;
-    case 1:ActorWorkshopTool=static_cast<WorkshopOp>((unsigned(ActorWorkshopTool)+1)%3);break;
-    case 2:ActorWorkshopSize=(ActorWorkshopSize+1)%3;break;
-    case 3:ActorWorkshopStrength=(ActorWorkshopStrength+1)%3;break;
-    case 4:ExportPassiveReport();break;
-    case 5:RequestInGameScreenshot();break;
+        ArchitectureBlankCameraReady=true;Pitch=0;CompactDevOpen=false;trace.Ok();RedrawEverything();break;}
+    case 1:{WorkshopTrace trace(WorkshopAction::Tool);ActorWorkshopTool=static_cast<WorkshopOp>((unsigned(ActorWorkshopTool)+1)%3);trace.Ok("tool_"+std::to_string(unsigned(ActorWorkshopTool)));break;}
+    case 2:{WorkshopTrace trace(WorkshopAction::Size);ActorWorkshopSize=(ActorWorkshopSize+1)%3;trace.Ok("radius_"+std::to_string(WorkshopRadius[ActorWorkshopSize]));break;}
+    case 3:{WorkshopTrace trace(WorkshopAction::Strength);ActorWorkshopStrength=(ActorWorkshopStrength+1)%3;trace.Ok("strength_"+std::to_string(WorkshopStrength[ActorWorkshopStrength]));break;}
+    case 4:{WorkshopTrace trace(WorkshopAction::Report);trace.Ok("queued");ExportPassiveReport();break;}
+    case 5:{WorkshopTrace trace(WorkshopAction::Shot);trace.Ok("queued");RequestInGameScreenshot();break;}
     case 6:WorkshopApply();break;
     case 7:{
+        WorkshopTrace trace(WorkshopAction::Undo);
         WorkshopHistory candidate=*ActorWorkshopHistory;
-        if(candidate.Undo())WorkshopCommit(std::move(candidate),"UNDO OK",true);
-        else WorkshopStatus("NOTHING TO UNDO");
-        break;
-    }
+        if(!candidate.Undo()){trace.Reject("empty_history");WorkshopStatus("NOTHING TO UNDO");}
+        else if(WorkshopCommit(std::move(candidate),"UNDO OK",true))trace.Ok();else trace.Reject("mesh_limit");
+        break;}
     case 8:{
+        WorkshopTrace trace(WorkshopAction::Redo);
         WorkshopHistory candidate=*ActorWorkshopHistory;
-        if(candidate.Redo())WorkshopCommit(std::move(candidate),"REDO OK",true);
-        else WorkshopStatus("NOTHING TO REDO");
-        break;
-    }
+        if(!candidate.Redo()){trace.Reject("empty_redo");WorkshopStatus("NOTHING TO REDO");}
+        else if(WorkshopCommit(std::move(candidate),"REDO OK",true))trace.Ok();else trace.Reject("mesh_limit");
+        break;}
     case 9:WorkshopSave();break;
     case 10:
-        // Deliberate second press required before discarding unsaved progress.
-        if(ActorWorkshopDirty&&ActorWorkshopStatus!="LOAD AGAIN")WorkshopStatus("LOAD AGAIN");
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="LOAD AGAIN"){
+            WorkshopTrace trace(WorkshopAction::Load);trace.Deferred("confirm_discard");WorkshopStatus("LOAD AGAIN");}
         else WorkshopLoad();
         break;
-    case 11:CompactDevOpen=false;break;
-    case 12:
-        if(ActorWorkshopDirty&&ActorWorkshopStatus!="RESET AGAIN")WorkshopStatus("RESET AGAIN");
-        else WorkshopCommit(WorkshopHistory(64,ActorWorkshopHistory->Seed()),"RESET OK",true);
-        break;
+    case 11:{WorkshopTrace trace(WorkshopAction::Back);CompactDevOpen=false;trace.Ok();break;}
+    case 12:{
+        WorkshopTrace trace(WorkshopAction::Reset);
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="RESET AGAIN"){trace.Deferred("confirm_discard");WorkshopStatus("RESET AGAIN");}
+        else if(WorkshopCommit(WorkshopHistory(ActorWorkshopHistory->Volume().Resolution(),ActorWorkshopHistory->Seed()),"RESET OK",true))trace.Ok();
+        else trace.Reject("mesh_limit");
+        break;}
     case 13:
         ActorWorkshopCatalogOpen=true;WorkshopRefreshCatalog();break;
-    case 14:
-        if(ActorWorkshopDirty&&ActorWorkshopStatus!="EXIT AGAIN"){WorkshopStatus("EXIT AGAIN");break;}
-        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopHistory.reset();ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();
+    case 14:{
+        WorkshopTrace trace(WorkshopAction::Exit);
+        if(ActorWorkshopDirty&&ActorWorkshopStatus!="EXIT AGAIN"){trace.Deferred("confirm_discard");WorkshopStatus("EXIT AGAIN");break;}
+        ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();ActorWorkshopHistory.reset();ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();
         ArchitectureBlankCameraReady=false;Yaw=ActorWorkshopOriginalYaw;Pitch=ActorWorkshopOriginalPitch;
         CompactDevOpen=false;QaSandboxMenuOpen=false;ActorWorkshopDirty=false;
-        LastScene.reset();InvalidateVulkanDirectScene();WorkshopStatus("EXIT");break;
-    case 15:
-        ActorWorkshopGrid=!ActorWorkshopGrid;LastScene.reset();InvalidateVulkanDirectScene();break;
+        LastScene.reset();InvalidateVulkanDirectScene();trace.Ok();WorkshopStatus("EXIT");break;}
+    case 15:{
+        WorkshopTrace trace(WorkshopAction::Grid);
+        ActorWorkshopGrid=!ActorWorkshopGrid;LastScene.reset();InvalidateVulkanDirectScene();trace.Ok(ActorWorkshopGrid?"on":"off");break;}
     default:break;
     }
     // A different action disarms the discard-confirmation buttons.
@@ -6115,11 +6391,13 @@ void CompactDevButton(int slot)
         ActorWarpEnabled=!ActorWarpEnabled;
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
-    case 14:
-        if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||
-            GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen)break;
-        ActorWorkshopHistory.emplace();ActorWorkshopCatalogOpen=false;ActorWorkshopSelected=0;ActorWorkshopCatalog.clear();
-        if(!WorkshopCommit(*ActorWorkshopHistory,"ENTER 64",false)){ActorWorkshopHistory.reset();break;}
+    case 14:{
+        WorkshopTrace trace(WorkshopAction::Enter,64);
+        if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||WorkshopBusy()||
+            GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen){trace.Reject("context");break;}
+        ActorWorkshopTextureSeed.clear();ActorWorkshopProfile=0;ActorWorkshopHistory.emplace();ActorWorkshopCatalogOpen=false;ActorWorkshopSelected=0;ActorWorkshopCatalog.clear();
+        if(!WorkshopCommit(*ActorWorkshopHistory,"ENTER 64",false)){ActorWorkshopHistory.reset();trace.Reject("mesh_limit");break;}
+        trace.Ok();
         ActorWorkshopMode=true;ActorWorkshopGrid=false;
         ActorWorkshopTool=WorkshopOp::Carve;ActorWorkshopSize=1;ActorWorkshopStrength=2;
         ActorWorkshopOriginalYaw=Yaw;ActorWorkshopOriginalPitch=Pitch;
@@ -6127,7 +6405,7 @@ void CompactDevButton(int slot)
         ArchitectureBlankCamera=ActorWorkshopRoot-Forward(Yaw)*4.;
         ArchitectureBlankCameraReady=true;Pitch=0;
         CompactDevOpen=true;QaSandboxMenuOpen=false;LastScene.reset();InvalidateVulkanDirectScene();
-        RedrawEverything();break;
+        RedrawEverything();break;}
     case 15:break;
     default:break;
     }
@@ -6168,7 +6446,7 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
     }
     if(CompactDevOpen) {
         for(int i=0;i<CompactDevSlots;++i)if(CompactDevRect(width,i).contains(point)) {
-            if(ActorWorkshopMode&&ActorWorkshopCatalogOpen&&i>=8)continue;
+            if(ActorWorkshopMode&&ActorWorkshopCatalogOpen&&i>=15)continue;
             CompactDevButton(i);return hit();
         }
     }
@@ -6224,11 +6502,12 @@ void DrawCompactMenu(const Surface &out)
         draw(CompactTopRect(out.w(),4),CompactDevOpen?"DEV CLOSE":"DEV");
     }
     if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopCatalogOpen&&!ActorWorkshopCatalog.empty()) {
-        const std::array<std::string,8> buttons{"PREV","NEXT","IMPORT","REFRESH","GENERATE","NEW","SAVE RECIPE","BACK"};
-        for(int i=0;i<8;++i)draw(CompactDevRect(out.w(),i),buttons[i]);
-        draw(Rectangle{{8,135},{std::min(480,out.w()-16),24}},
+        const std::array<std::string,WorkshopCatalogSlots> buttons{"PREV","NEXT","IMPORT","REFRESH","GENERATE","NEW","SAVE RECIPE","BACK",
+            (ActorWorkshopProfile?"QUALITY "+std::to_string(ActorWorkshopProfile):"QUALITY AUTO"),"RECIPE IN","APPLY IMPORT","RECIPE OUT","REPORT","GEN ALL","CANCEL",""};
+        for(int i=0;i<WorkshopCatalogSlots;++i)if(!buttons[i].empty())draw(CompactDevRect(out.w(),i),buttons[i]);
+        draw(Rectangle{{8,194},{std::min(480,out.w()-16),24}},
             std::to_string(ActorWorkshopSelected+1)+"/"+std::to_string(ActorWorkshopCatalog.size())+" "+ActorWorkshopCatalog[ActorWorkshopSelected].name);
-        draw(Rectangle{{8,162},{std::min(480,out.w()-16),24}},ActorWorkshopStatus);
+        draw(Rectangle{{8,218},{std::min(480,out.w()-16),24}},ActorWorkshopStatus);
     } else if(CompactDevOpen&&ActorWorkshopMode&&ActorWorkshopHistory) {
         const std::array<std::string,CompactDevSlots> tools{
             "FOCUS",std::array<const char *,3>{"CARVE","ADD","SMOOTH"}[unsigned(ActorWorkshopTool)],
@@ -6238,7 +6517,7 @@ void DrawCompactMenu(const Surface &out)
             ActorWorkshopGrid?"GRID ON":"GRID OFF"};
         for(int i=0;i<CompactDevSlots;++i)if(!tools[i].empty())draw(CompactDevRect(out.w(),i),tools[i]);
         draw(Rectangle{{8,194},{std::min(480,out.w()-16),22}},ActorWorkshopStatus+" "+std::to_string(ActorWorkshopHistory->Count())+
-            "/"+std::to_string(WorkshopMaxStrokes)+(ActorWorkshopDirty?" *":""));
+            "/"+std::to_string(WorkshopMaxStrokes)+" Q"+std::to_string(ActorWorkshopHistory->Volume().Resolution())+(ActorWorkshopDirty?" *":""));
     } else if(CompactDevOpen) {
         const std::array<std::string,CompactDevSlots> names{
             ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
@@ -7641,6 +7920,7 @@ void FirstPersonDiagnosticTick()
         StopDirectPresentation();ResetVulkanWorldFrame();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
     }
 #ifdef __ANDROID__
+    WorkshopPollQueue();
     if (AutoQaSession) { TickAutoQa(); return; }
     if(QaSandboxSession) {
         if(MyPlayer!=nullptr&&!gbIsMultiplayer&&gbRunGame) {

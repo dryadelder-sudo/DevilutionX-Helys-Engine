@@ -59,6 +59,31 @@ public class DevilutionXSDLActivity extends SDLActivity {
     private static final int QA_SAVE_REQUEST = 0x5141;
     private static final int MODEL_IMPORT_REQUEST = 0x5142;
     private static final int ACTOR_IMPORT_REQUEST = 0x5143;
+    private static final int ACTOR_RECIPE_IMPORT_REQUEST = 0x5144;
+    private static final int ACTOR_RECIPE_EXPORT_REQUEST = 0x5145;
+    private String pendingActorRecipe;
+    private static final int ACTOR_PNG_MAX_BYTES = 4 * 1024 * 1024;
+    private final long[][] actorIo = new long[4][3];
+    private final long[] actorIoBytes = new long[4], actorIoMaxMs = new long[4];
+    private long actorIoSequence;
+    private String actorIoLast = "none";
+    // Outcome: 0 completed, 1 rejected/error, 2 cancelled/deferred.
+    private synchronized void actorIoRecord(int stage, int outcome, long bytes, long ms, String reason) {
+        ++actorIo[stage][outcome]; actorIoBytes[stage]+=bytes;
+        actorIoMaxMs[stage]=Math.max(actorIoMaxMs[stage],ms);
+        ++actorIoSequence; actorIoLast=reason;
+    }
+    // Render-thread polls this immutable snapshot. No URI, name, or payload.
+    public synchronized String actorWorkshopIoEvidence() {
+        String[] names={"picker","input","recipe_import","recipe_export"};
+        StringBuilder out=new StringBuilder("seq=").append(actorIoSequence).append(" last=").append(actorIoLast);
+        for(int i=0;i<names.length;++i)out.append(' ').append(names[i]).append("_ok=").append(actorIo[i][0])
+            .append(' ').append(names[i]).append("_error=").append(actorIo[i][1])
+            .append(' ').append(names[i]).append("_cancel=").append(actorIo[i][2])
+            .append(' ').append(names[i]).append("_bytes=").append(actorIoBytes[i])
+            .append(' ').append(names[i]).append("_max_ms=").append(actorIoMaxMs[i]);
+        return out.toString();
+    }
     private static final long MODEL_MAX_BYTES = 16L * 1024 * 1024;
     private final AtomicBoolean modelImportBusy = new AtomicBoolean(false);
 
@@ -74,7 +99,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
     public void actorWorkshopImportInputs() { openModelPicker(true); }
     private void openModelPicker(boolean actorInput) {
         runOnUiThread(() -> {
-            if (modelImportBusy.get()) { qaExportToast("Model import already running"); return; }
+            if (modelImportBusy.get()) { if(actorInput)actorIoRecord(0,2,0,0,"busy"); qaExportToast("Model import already running"); return; }
             Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             pick.addCategory(Intent.CATEGORY_OPENABLE);
             pick.setType("*/*");
@@ -84,8 +109,8 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 pick.putExtra(DocumentsContract.EXTRA_INITIAL_URI,
                     DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", actorInput ? "primary:Download/Models/Actors" : "primary:Download/Models"));
             }
-            try { startActivityForResult(pick, actorInput ? ACTOR_IMPORT_REQUEST : MODEL_IMPORT_REQUEST); }
-            catch (RuntimeException error) { qaExportToast("Cannot open model file picker"); }
+            try { startActivityForResult(pick, actorInput ? ACTOR_IMPORT_REQUEST : MODEL_IMPORT_REQUEST); if(actorInput)actorIoRecord(0,0,0,0,"input_picker"); }
+            catch (RuntimeException error) { if(actorInput)actorIoRecord(0,1,0,0,"picker_error"); qaExportToast("Cannot open model file picker"); }
         });
     }
 
@@ -135,12 +160,109 @@ public class DevilutionXSDLActivity extends SDLActivity {
         } finally { if (temp.exists()) temp.delete(); }
     }
 
+    private String actorDisplayName(Uri uri) {
+        try (Cursor cursor=getContentResolver().query(uri,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
+            return cursor!=null&&cursor.moveToFirst()&&!cursor.isNull(0)?cursor.getString(0):"";
+        }
+    }
+
+    private byte[] readActorBytes(Uri uri,int limit) throws IOException {
+        try(InputStream in=getContentResolver().openInputStream(uri);
+            ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+            if(in==null)throw new IOException("missing_input");
+            byte[] buf=new byte[16384];
+            for(int n;(n=in.read(buf))!=-1;) {
+                if(n==0){int one=in.read();if(one==-1)break;out.write(one);}
+                else out.write(buf,0,n);
+                if(out.size()>limit)throw new IOException("input_limit");
+            }
+            return out.toByteArray();
+        }
+    }
+    private boolean stageActorMasks(byte[] bytes,byte[] colors) throws Exception {
+        String place=worldEditorModelDirectory();
+        if(place.isEmpty())return false;
+        File dir=new File(place);
+        StringBuilder hash=new StringBuilder();
+        for(byte v:MessageDigest.getInstance("SHA-256").digest(bytes))hash.append(String.format(Locale.ROOT,"%02x",v&255));
+        File dest=new File(dir,hash+"_png-views.awactor");
+        File[] staged=dir.listFiles((d,n)->n.endsWith(".awactor"));
+        if(staged==null||(!dest.isFile()&&staged.length>=128))return false;
+        File temp=File.createTempFile("actor-",".tmp",dir);
+        try {
+            try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes);}
+            File colorTemp=File.createTempFile("color-",".tmp",dir);
+            try {
+                try(FileOutputStream out=new FileOutputStream(colorTemp)){out.write(colors);}
+                if(!colorTemp.renameTo(new File(dir,dest.getName()+".awcolor")))return false;
+                return dest.isFile()||temp.renameTo(dest);
+            } finally {if(colorTemp.exists())colorTemp.delete();}
+        } finally {if(temp.exists())temp.delete();}
+    }
+    private static String actorInputError(Exception error) {
+        String reason=error.getMessage();
+        if(reason!=null)for(String allowed:new String[]{"eight_views_required","view_name_or_duplicate","not_png","view_dimensions",
+            "png_decode","decoded_dimensions","empty_or_opaque_mask","dimensions","view_count","missing_view","mask_value",
+            "color_view","color_mask_mismatch","input_limit","missing_input","stage_failed","recipe_envelope","inbox_unavailable"})
+            if(allowed.equals(reason))return allowed;
+        return "provider_or_io_error";
+    }
+    private void stageActorPngViews(Uri[] uris) throws Exception {
+        if(uris.length!=8)throw new IllegalArgumentException("eight_views_required");
+        byte[][] masks=new byte[8][],colors=new byte[8][];
+        int side=0;
+        long bytes=0;
+        long start=android.os.SystemClock.elapsedRealtime();
+        for(Uri uri:uris) {
+            int index=ActorWorkshopInput.viewIndex(actorDisplayName(uri));
+            if(index<0||masks[index]!=null)throw new IllegalArgumentException("view_name_or_duplicate");
+            byte[] png=readActorBytes(uri,ACTOR_PNG_MAX_BYTES);bytes+=png.length;
+            byte[] sig={(byte)137,80,78,71,13,10,26,10};
+            if(png.length<sig.length||!Arrays.equals(sig,Arrays.copyOf(png,sig.length)))
+                throw new IllegalArgumentException("not_png");
+            BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;
+            BitmapFactory.decodeByteArray(png,0,png.length,bounds);
+            if(bounds.outWidth!=bounds.outHeight||bounds.outWidth<32||bounds.outWidth>ActorWorkshopInput.MAX_SIDE
+                ||(side!=0&&side!=bounds.outWidth))throw new IllegalArgumentException("view_dimensions");
+            side=bounds.outWidth;
+            BitmapFactory.Options opt=new BitmapFactory.Options();opt.inScaled=false;opt.inPreferredConfig=Bitmap.Config.ARGB_8888;
+            Bitmap bmp=BitmapFactory.decodeByteArray(png,0,png.length,opt);
+            if(bmp==null)throw new IllegalArgumentException("png_decode");
+            try {
+                if(bmp.getWidth()!=side||bmp.getHeight()!=side)throw new IllegalArgumentException("decoded_dimensions");
+                masks[index]=ActorWorkshopInput.normalize(side,side,(x,y)->bmp.getPixel(x,y)>>>24);
+                colors[index]=ActorWorkshopInput.normalizeColor(side,bmp::getPixel);
+            } finally {bmp.recycle();}
+        }
+        byte[] encoded=ActorWorkshopInput.encode(masks);
+        if(!stageActorMasks(encoded,ActorWorkshopInput.encodeColors(colors,masks)))throw new IOException("stage_failed");
+        actorIoRecord(1,0,bytes,android.os.SystemClock.elapsedRealtime()-start,"png_set_staged");
+    }
     private void receiveModels(int resultCode, Intent data, boolean actorInput) {
-        if (resultCode != RESULT_OK || data == null || !modelImportBusy.compareAndSet(false,true)) return;
+        if (resultCode != RESULT_OK || data == null || !modelImportBusy.compareAndSet(false,true)) {
+            if(actorInput)actorIoRecord(1,2,0,0,"input_cancel_or_busy");
+            return;
+        }
         new Thread(() -> {
             int ok=0, failed=0;
+            long start=android.os.SystemClock.elapsedRealtime();
             try {
                 ClipData clips=data.getClipData();
+                int count=clips!=null?clips.getItemCount():data.getData()!=null?1:0;
+                if(actorInput&&count<=32&&count>0) {
+                    Uri[] uris=new Uri[count];boolean png=false;
+                    for(int i=0;i<count;++i) {
+                        uris[i]=clips!=null?clips.getItemAt(i).getUri():data.getData();
+                        png|=actorDisplayName(uris[i]).toLowerCase(Locale.ROOT).endsWith(".png");
+                    }
+                    if(png) {
+                        try {stageActorPngViews(uris);ok=1;}
+                        catch(Exception error){failed=1;actorIoRecord(1,1,0,android.os.SystemClock.elapsedRealtime()-start,actorInputError(error));
+                            android.util.Log.w("ActorWorkshop","PNG set rejected",error);}
+                        qaExportToast(ok==1?"Eight views staged. Tap REFRESH.":"PNG set rejected. Select view0.png through view7.png, aligned square RGBA.");
+                        return;
+                    }
+                }
                 if (clips != null) {
                     for (int i=0;i<Math.min(32,clips.getItemCount());++i) {
                         try { if (stageModel(clips.getItemAt(i).getUri(),actorInput)) ++ok; else ++failed; }
@@ -151,9 +273,74 @@ public class DevilutionXSDLActivity extends SDLActivity {
                     try { if (stageModel(data.getData(),actorInput)) ++ok; else ++failed; }
                     catch (Exception error) { ++failed; }
                 }
+                if(actorInput){
+                    for(int i=0;i<ok;++i)actorIoRecord(1,0,0,android.os.SystemClock.elapsedRealtime()-start,"mask_staged");
+                    for(int i=0;i<failed;++i)actorIoRecord(1,1,0,android.os.SystemClock.elapsedRealtime()-start,"mask_rejected");
+                }
+            } catch(RuntimeException error) {
+                ++failed;if(actorInput)actorIoRecord(1,1,0,android.os.SystemClock.elapsedRealtime()-start,"provider_error");
             } finally { modelImportBusy.set(false); }
             qaExportToast("Selected "+ok+(actorInput?" actor inputs, ":" GLB, ")+failed+" rejected. Tap REFRESH.");
         }, "world-model-import").start();
+    }
+    public void actorWorkshopImportRecipe() {
+        runOnUiThread(()->{
+            Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("*/*");pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {startActivityForResult(pick,ACTOR_RECIPE_IMPORT_REQUEST);actorIoRecord(0,0,0,0,"recipe_picker");}
+            catch(RuntimeException error){actorIoRecord(0,1,0,0,"recipe_picker_error");qaExportToast("Cannot open recipe picker");}
+        });
+    }
+    private void receiveActorRecipe(int resultCode,Intent data) {
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){actorIoRecord(2,2,0,0,"recipe_import_cancel");return;}
+        if(!modelImportBusy.compareAndSet(false,true)){actorIoRecord(2,2,0,0,"recipe_import_busy");return;}
+        final Uri uri=data.getData();
+        new Thread(()->{
+            long start=android.os.SystemClock.elapsedRealtime();
+            long bytes=0;File temp=null;
+            try {
+                byte[] recipe=readActorBytes(uri,ActorWorkshopInput.MAX_RECIPE);bytes=recipe.length;
+                if(!ActorWorkshopInput.recipeEnvelope(recipe))throw new IOException("recipe_envelope");
+                String place=worldEditorModelDirectory();if(place.isEmpty())throw new IOException("inbox_unavailable");
+                File dir=new File(place);temp=File.createTempFile("recipe-",".tmp",dir);
+                try(FileOutputStream out=new FileOutputStream(temp)){out.write(recipe);}
+                if(!temp.renameTo(new File(dir,"actor-import.recipe")))throw new IOException("stage_failed");
+                actorIoRecord(2,0,bytes,android.os.SystemClock.elapsedRealtime()-start,"recipe_staged");
+                qaExportToast("Recipe staged. Select matching actor, then APPLY IMPORT.");
+            } catch(Exception error){
+                actorIoRecord(2,1,bytes,android.os.SystemClock.elapsedRealtime()-start,actorInputError(error));qaExportToast("Recipe import rejected.");
+            } finally {if(temp!=null&&temp.exists())temp.delete();modelImportBusy.set(false);}
+        },"actor-recipe-import").start();
+    }
+    public void actorWorkshopExportRecipe(String recipe) {
+        runOnUiThread(()->{
+            if(pendingActorRecipe!=null){actorIoRecord(3,2,0,0,"export_busy");return;}
+            if(recipe==null||!ActorWorkshopInput.recipeEnvelope(recipe.getBytes(java.nio.charset.StandardCharsets.US_ASCII))){
+                actorIoRecord(3,1,0,0,"export_invalid");return;
+            }
+            pendingActorRecipe=recipe;
+            Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            create.addCategory(Intent.CATEGORY_OPENABLE);create.setType("text/plain");
+            create.putExtra(Intent.EXTRA_TITLE,"helys-actor.recipe");
+            try{startActivityForResult(create,ACTOR_RECIPE_EXPORT_REQUEST);actorIoRecord(0,0,0,0,"export_picker");}
+            catch(RuntimeException error){pendingActorRecipe=null;actorIoRecord(3,1,0,0,"export_picker_error");qaExportToast("Cannot open export picker");}
+        });
+    }
+    private void receiveActorExport(int resultCode,Intent data) {
+        String text=pendingActorRecipe;pendingActorRecipe=null;
+        if(resultCode!=RESULT_OK||data==null||data.getData()==null){actorIoRecord(3,2,0,0,"export_cancel");return;}
+        if(text==null){actorIoRecord(3,1,0,0,"export_expired");return;}
+        final Uri uri=data.getData();
+        new Thread(()->{
+            long start=android.os.SystemClock.elapsedRealtime();
+            byte[] bytes=text.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            try(OutputStream out=getContentResolver().openOutputStream(uri,"w")){
+                if(out==null)throw new IOException("destination");
+                out.write(bytes);out.flush();
+            } catch(Exception error){actorIoRecord(3,1,0,android.os.SystemClock.elapsedRealtime()-start,"export_write_error");qaExportToast("Recipe export failed");return;}
+            actorIoRecord(3,0,bytes.length,android.os.SystemClock.elapsedRealtime()-start,"recipe_exported");
+            qaExportToast("Recipe exported; no assets included.");
+        },"actor-recipe-export").start();
     }
     public int geometryLabPressure() {
         ActivityManager manager=(ActivityManager)getSystemService(ACTIVITY_SERVICE);
@@ -349,6 +536,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
 		fileManager = new ExternalFilesManager(this);
         if (savedInstanceState != null) {
             pendingQaReport = savedInstanceState.getString("pendingQaReport");
+            pendingActorRecipe = savedInstanceState.getString("pendingActorRecipe");
         }
 
 		migrateSaveGames();
@@ -778,9 +966,12 @@ public class DevilutionXSDLActivity extends SDLActivity {
     public void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         if (pendingQaReport != null) state.putString("pendingQaReport", pendingQaReport);
+        if (pendingActorRecipe != null) state.putString("pendingActorRecipe", pendingActorRecipe);
     }
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == ACTOR_RECIPE_IMPORT_REQUEST) {receiveActorRecipe(resultCode,data);return;}
+        if (requestCode == ACTOR_RECIPE_EXPORT_REQUEST) {receiveActorExport(resultCode,data);return;}
         if (requestCode == MODEL_IMPORT_REQUEST || requestCode == ACTOR_IMPORT_REQUEST) { receiveModels(resultCode,data,requestCode == ACTOR_IMPORT_REQUEST); return; }
         if (requestCode != QA_SAVE_REQUEST) {
             super.onActivityResult(requestCode, resultCode, data);

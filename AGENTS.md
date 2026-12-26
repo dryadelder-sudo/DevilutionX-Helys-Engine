@@ -74,6 +74,25 @@ project is separate and its own documentation and workflow remain unchanged.
    delivery is unavailable, state that and provide the verified artifact
    location. Distinguish offered APKs from installed and device-tested APKs.
 
+## External AI handoff and development priority
+
+Main-branch documentation is the canonical external memory; branch copies
+may describe a historical checkpoint. Read main AGENTS, PROJECT_STATE,
+DEVELOPMENT, ROADMAP, BUILD, ACTOR_WORKSHOP and relevant feature documents
+before changing code. Do not rely on chat memory. Record decisions and their
+reason, exact paths, commands/procedures, source/CI pins, observed test/build
+results and evidence, unresolved failures, work in progress, and the precise
+next action while working. Separate verified results from assumptions,
+planned work and untested behavior. Reconcile conflicting documents at each
+checkpoint and keep historical evidence intact. Never record secret values.
+
+Current priority: finish the Actor work under the existing 0.9 roadmap,
+validate the existing 0.9.6 candidate and complete the applicable Actor
+acceptance gates before any Two Fronts integration. Two Fronts remains
+blocked and separately archived until the maintainer accepts the Actor
+checkpoint and authorizes continuation. Do not start a build or change code
+merely to update the handoff documents.
+
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## CI monitoring — maintainer request
@@ -93,3 +112,36 @@ redistribution assets, recipient kit, Windows packages, and the Credits view.
 Use the prepared-tree verifier `tools/verify_helys_notice.py` before building
 and after packaging with the appropriate archive arguments. Do not overwrite
 previous successful release artifacts.
+
+## GitHub = Drive backup (mandatory continuity)
+
+GitHub is the authoritative live source and Google Drive is its independent,
+owner-only recovery mirror. **GitHub checkpoint = Drive backup.** A checkpoint is a coherent, recorded
+milestone or handoff, not every intermediate edit, experimental commit or
+routine progress note. Every declared checkpoint (including a docs-only
+checkpoint) must have a matching verified Drive backup before it is closed. Never consider a checkpoint archived
+until both locations are verified. Preserve earlier versions; do not overwrite
+known-good recovery packages or release artifacts.
+
+- Capture the exact Git refs/commit IDs (full-history bundle or equivalent),
+  all project documentation, the matching prepared source and CI manifest,
+  and any corresponding release artifacts/checksums. If work is not committed,
+  label its backup separately as WIP with its exact base SHA; it is not a
+  release or part of the current GitHub tree.
+- Keep signing keystore and recovery material in separate, owner-only Drive
+  locations; never include private credentials in a public repo/bundle or
+  source package. Retain the original permanent certificate and identity.
+- Verify the local archive contents, SHA-256, Git bundle refs and Drive
+  metadata/checksum; periodically restore to a fresh directory, validate the
+  prepared-tree manifest, and test the original signing key without publishing
+  secrets. Record the exact source pin and backup outcome in the handoff.
+- If Drive backup fails or cannot be verified, explicitly report the mismatch
+  and stop release promotion until the backup is repaired. No CI build is
+  required for backup-only or documentation-only checkpoints.
+
+## Actor diagnostic requirement
+Every new Actor operation must report attempted action, outcome/reason, timing,
+quality/profile, occupancy/mesh counts and relevant resource/cache/queue/transport
+evidence in existing automatic diagnostics. Counters survive bounded event-ring
+rollover. Never include private paths, source pixels, recipes or secrets.
+Distinguish host evidence, successful compile/sign and real handset tests.

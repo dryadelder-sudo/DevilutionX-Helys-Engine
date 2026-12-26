@@ -1,5 +1,20 @@
 # Roadmap
 
+## Current priority — maintainer decision 2026-12-26
+
+Actor first. Resume the 0.9 Actor roadmap at the exact 0.9.6 Actor Catalog
+candidate: validate the handset workflow, then address the remaining Actor
+presentation, recipe workflow/runtime/cache and quality gates in the existing
+roadmap; check idle/walk and native gameplay preservation, and record actual
+acceptance. Do not conflate an implemented static preview with a finished
+runtime actor. Two Fronts is blocked until the Actor milestone is complete
+and accepted by the maintainer. Its separate integration roadmap and archived
+WIP are preserved; no integration, code changes or build is approved by
+this documentation checkpoint. Existing later roadmap items remain intact.
+
+Each completed GitHub checkpoint = verified Drive backup. Document progress,
+decisions, tests, known problems and the next action continuously.
+
 ## 0.1 — Build #1
 
 - Signed ARM64 build and independent LGPL recipient-kit rebuild/relink passed.
@@ -157,23 +172,6 @@
 
 ## 0.9 — 3D actor / sprite presentation (first priority)
 
-### 0.9.2 directional correspondence
-
-- [x] Both 3D relief witnesses visually confirmed by maintainer.
-- [x] FPS3D generic adjacent-direction resolver and geometry-only silhouette correspondence prototype, fallback, diagnostics and portable tests.
-- [ ] Physical acceptance; general directional asset packs, full 3D volume, animated GLB and texture blend remain separate.
-
-### 0.9.1 diagnostic follow-up
-
-- [x] Add mode cycle, exaggerated depth, indexed UV grid witness and successful direct submission counts by view/mode; host tests pass.
-- [ ] Native Android build and handset GRID/depth comparison acceptance; then directional warp and model packs.
-
-### First source checkpoint
-
-- [x] A/B/C prototype and portable tests: generic bounded relief, selector, direction wrap helper, shared GPU and software FPS rendering, development toggle. See [ACTOR_PRESENTATION.md](ACTOR_PRESENTATION.md).
-- [ ] A/B/C complete: actual directional correspondence warp/blending, Android compilation and physical visual QA.
-- [ ] D/E: replacement pack implementation, full validation and release gates.
-
 ### Resumable implementation plan (0.9 A–E)
 
 - A: portable presentation contract: actor identity/state stays native, renderer selects validated custom animated mesh > generated volumetric sprite > legacy billboard. Use generic test fixtures; no game-specific asset creation or distribution.
@@ -183,10 +181,22 @@
 - E: portable tests, source notice, Java contract, visual/depth/occlusion/animation and performance QA, Android version bump and signature/relink gates. 0.8 remains the published release until verified; no polling CI. Record each checkpoint and a specific continuation in PROJECT_STATE.md; keep recoverable exact source and documentation backups.
 
 - [ ] Build a shared 3D actor presentation for NPCs and enemies first: world-space sprite rendering, depth/occlusion, ground height, facing and existing animation states in both FPS and ISO 3D. Preserve native gameplay, actor occupancy and legacy ISO 2D.
-- [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not generate or distribute copies of proprietary textures or characters. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
+- [ ] Support original game sprite textures at runtime only from the user's own lawfully obtained local game data; do not distribute proprietary textures or characters; local reconstruction from lawful user inputs is planned under the recipe contract in DEVELOPMENT.md. Provide original or appropriately licensed replacement meshes, materials and test fixtures through a generic actor asset interface. Keep game archives and extracted textures out of public releases.
 - [ ] Validate idle, walk, attack, hit and death states, scale, directional changes, depth against walls and terrain, missing-asset fallback and performance on Android. Extend to player/equipment presentation after NPC/enemy baseline is stable.
 - [ ] Keep NPC/enemy collision consistent in FPS and tile-based ISO 3D; finish 0.8 threshold/routing acceptance and distinguish presentation from collision.
 - [ ] Host regression tests, updated asset documentation, signed Android ARM64 test build and independent LGPL relink before public promotion.
+
+### Actor Workshop — approved recipe-first direction
+
+- [x] 0.9.5 A: generic normalized sculpt operations, bounded deterministic field, undo/redo and recipe round-trip tests.
+- [x] 0.9.5 B implementation: Android detached workshop tools, local save/load and editable synthetic fixture.
+- [ ] 0.9.5 B validation: compile/sign, handset edits/replay and exit restoration. Windows controls and generic author input remain pending.
+- [ ] C: shared replay in runtime, async validated cache and fallback.
+- [ ] D: benchmark-based 32/64/128/256 quality tiers (subject to resource ceilings), independent mesh LOD and manual override.
+
+- [ ] Record and replay deterministic carving/refinement recipes; save generated models locally and distribute reviewed recipes only.
+- [ ] First-encounter asynchronous generation, persistent versioned cache, native sprite fallback, targeted invalidation and resource limits.
+- [ ] Validate replay, provenance, texture projection and later rig/animation mapping; see DEVELOPMENT.md for the full contract.
 
 ## 0.10 — Vertical Movement (after 0.9 actor presentation)
 
@@ -212,15 +222,18 @@
 
 The long-term goal is an extensible, reusable world editor and rendering backend.
 
-## 0.9.3 QA acceptance gate
+## 0.9.6 Actor Catalog checkpoint
 
-- Manual isolated QA in FPS and ISO 3D; keep session and freeze state across camera switches.
-- Freeze actors independently of player movement, one actor tick per STEP, separate full-world pause. Test enemies and NPCs, relief/warp, save isolation, movement and FPS on target device before further features.
-- Do not promote the internal candidate before acceptance and licensing checks.
+Implemented for candidate: original test inputs, authorized custom eight-view mask import, single-input GENERATE, NEW and SAVE RECIPE, stable AW2 identity with AW1 compatibility. Next: handset test, recipe export/import UX, queue/batch and adaptive quality/cache, animation support for original/authorized actors. No runtime actor replacement yet.
 
-## Actor Workshop path: 0.9.4–0.10
-
-- 0.9.4: detached FPS blank canvas and eight-mask visual-hull calibration mesh; GRID and FOCUS, verify 360-degree free roam. No game asset conversion.
-- 0.9.5: generic user-owned/licensed mask import with explicit calibration, mesh refinement, original/licensed texture projection and seams, GLB export.
-- 0.9.6: animation/pose mapping and cache; test fixed object-space geometry with movement, no camera-facing vertices.
-- 0.10: operational independent actor catalog, Android/Windows import/export, animation binding, fallback, budgets, documentation and physical QA. Remain non-promoted until acceptance.
+## 0.9.7 — Actor generic local converter candidate (not final Actor acceptance)
+- [x] PNG input transport, local RGBA sidecar, static indexed cardinal projection.
+- [x] Recipe-only SAF import/export and explicit identity-checked replay.
+- [x] One-worker generic catalog queue, generate-all, cancellation, AUTO 32/64/128, bounded validated local geometry cache.
+- [x] Schema 10 passive diagnostic operation totals, worker cache/benchmark and SAF IO reports; portable tests.
+- [ ] Signed Android CI and physical device acceptance (see ACTOR_WORKSHOP.md).
+- [ ] Complete generic animation set import/preload, consistent temporal geometry,
+      anchor/scale, native action/frame timing, and runtime binding with fallback.
+- [ ] Runtime on-demand queue for supported local actor inputs, texture visibility
+      and blending, animation/LOD and 256 feasibility.
+- [ ] Maintainer acceptance of Actor before Two Fronts.
