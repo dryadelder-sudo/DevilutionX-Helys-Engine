@@ -37,6 +37,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 - Budoucí talent dual wield (zatím pouze návrh): STR 50 dual pistole; STR 100 + DEX 100 dual sniperky (druhá může střílet při reloadu první); STR 200 + MAG 200 dual Gatlingy. Pistole mají vlastní tlačítko pro každou ruku; dual Gatling má společné FIRE (obě zbraně současně) a druhé ruční WIND-UP bez střelby, vlastní kadence/rotor každé zbraně; dual sniper má pouze jedno společné tlačítko, obě pušky střílejí samostatně podle své připravenosti, Swiftness jedné nikdy nečeká na druhou ani na pevné střídání. Každá zbraň vlastní damage, mana, cooldown/spin-up/reload; viz TWO_FRONTS.md. Pistole: FPS vizuální recoil, zvednutí modelu po výstřelu a plynulý návrat, u dual každá zvlášť. Zvuky později vlastní procedurální/generované, motor podle otáček, bez distribuce cizích neověřených zvuků.
 
 
+- Nový handset shot: polygonální pistole viditelná, stále červený tint. Konkrétní chyba GPU sprite fallbacku: DrawViewItem posílá paletový index jako červenou RGB složku. U nových modelů zvlášť prověř DrawFirearmModel (kvantizace do level palety), použij nezávislé RGB GPU materiály a korektní CPU paletový fallback; ověř shader a diagnostiku. Recoil pouze model, crosshair ani kamera nikdy neskáčou. Neopraveno, bez dalšího buildu; detaily PROJECT_STATE.md.
+
 ## 3. Další kroky
 
 1. Po jediném autorizovaném buildu 0.9.14 neposílat další CI ani nepollovat. Na požádání ověř build/artefakt a dodej APK. Telefon: zkontrolovat low-poly zbraně, rotaci Gatlingu, zoom, barrel/crux hit, řetěz, Gravity 3×3, hitscan v FPS/ISO/2D, REPORT, save/load, inventář.
