@@ -1,5 +1,46 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.11 — native standard SonoLaser and MK1 scale (2026-12-26)
+Maintainer tested 0.9.10: Marine moved in 2D/ISO3D/FPS with zero suspected
+stalls in the supplied report, SHOT works per maintainer (the report's zero
+readback counters alone did not establish a failure). MK1 visibly too small
+even in 2D. Maintainer authorized scale, standard guns only, then one build.
+Source `9f69a27c41d4358d5a72526e6cc9da1a51b65a93` (tree `6bdf1d6c5320272bbe3c0f61c5d9ef7d19f40e82`),
+versionName 0.9.11, versionCode 20, prepared files 1685, canonical SHA256
+`ca6d8f20c140507a795c03075bc2ae95430d2c76e95114756aa6372dc53b6440`. Exact pinned materialization from the verified 0.8 baseline passed.
+- Original 32x40 MK1 directional assets retained; native load produces 64x80
+  frames via transparent-safe 2x nearest-neighbor CLX decode/re-encode.
+  Party portrait remains original scale, native collision unchanged.
+- Three base SonoLaser items use Bow item type (future bow affix category),
+  separate stable mapping IDs 20000/20001/20002, runtime indices 168/169/170,
+  cursor IDs 229/230/231, original authorized inventory/floor artwork and
+  six equipment visuals. Starter inventory for NEW Marine: all 3 and buckler,
+  no auto-equip. Existing 0.9.10 saves are not automatically granted items.
+  Zero drop rates, no magic/unique variants or new armor. Mana is ammunition;
+  provisional indestructible durability (255), values 100/300/200.
+- Native range attack starts a single in-engine hitscan: simulation clock
+  owns cooldown; mana debit only on accepted shots, physical native damage
+  and hit/kill handling, first eligible enemy on ray; walls/closed objects
+  and blocked corners stop shots. Pistol 500 ms/2 mana/1–4/range12;
+  sniper 1500 ms/10 mana/12/no weapon range cap; Gatling 100 ms/1 mana/1–4/
+  range12. DEX-based native ranged chance, Marine VIT/MAG damage modifier;
+  standard animations, no tracer, special effects or unique/affix rollout.
+  Saves store stable mappings; transient cooldown not serialized.
+- Passive schema 13 adds persistent per-weapon attempt/fired/rejection
+  counters (range, blocked, mana, cooldown, invalid), hit/miss, damage and mana,
+  plus 2x scale and visual transitions. Movement schema remains.
+- Host: 10 C++17 warning-as-error contracts passed, including MK1 scale
+  and trace/cadence; source CLX stream lengths, item registry/cursor/sound
+  table bounds and attribution checked. Exact 1685-file materialization
+  matched. Java/Android compile, independent relink/sign, actual inventory,
+  sustained hold/fire cadence, LOS/damage, and save/reload on phone pending.
+- One 0.9.11 CI run authorized; permanent signer and one-job pipeline retained.
+  Do not monitor after dispatch; check only on request.
+- NEXT handset: new Marine save, compare sizes, equip/drop/pickup each gun
+  and pistol+shield, check carry/cooldowns/mana/range/closed doors, all three
+  views, save/reload; export REPORT. Then uniques and enchanted weapons using
+  native bow affixes. New armor/effects deferred.
+
 Last reviewed: 2026-12-26.
 
 ## 0.9.10 — grouped class selection / movement test candidate (2026-12-26)

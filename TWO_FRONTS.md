@@ -1,5 +1,14 @@
 # Two Fronts — Helys integration roadmap
 
+## ACTIVE — 0.9.11 standard weapons (2026-12-26)
+Source `9f69a27c41d4358d5a72526e6cc9da1a51b65a93`. The user approved 2x scale and native standard
+weapons/inventory/firearms, then one 0.9.11 build. Details and tests:
+PROJECT_STATE.md. Prior movement-only exception below is historical.
+Three starting firearms and buckler; new Marine save; standard item types
+only, retain Bow affix category but no enchanted firearm generation yet.
+No added armor, unique or special effects. Next stage: native bow affixes
+and uniques after handset validation.
+
 2026-12-26: standalone DevX-DiabloForGamers is retired. Helys Engine is the sole development target. Preserve all existing Helys functionality, attribution and native Diablo/Hellfire compatibility.
 
 ## ACTIVE — movement test exception (maintainer authorization 2026-12-26)

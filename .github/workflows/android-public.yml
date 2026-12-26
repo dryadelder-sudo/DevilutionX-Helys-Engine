@@ -1,4 +1,4 @@
-name: Helys Android ARM64 0.9.10
+name: Helys Android ARM64 0.9.11
 on:
   workflow_dispatch:
     inputs:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           repository: dryadelder-sudo/DevilutionX-Helys-Engine
-          ref: b05b06fa037a5e489ac1eb0aa52f29ca13f539a0
+          ref: 9f69a27c41d4358d5a72526e6cc9da1a51b65a93
           path: public-overlay
           persist-credentials: false
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
@@ -35,11 +35,11 @@ jobs:
       - name: Materialize exact reviewed public release
         run: |
           set -euxo pipefail
-          test "$(git -C public-overlay rev-parse HEAD)" = b05b06fa037a5e489ac1eb0aa52f29ca13f539a0
+          test "$(git -C public-overlay rev-parse HEAD)" = 9f69a27c41d4358d5a72526e6cc9da1a51b65a93
           curl --fail --location --retry 3 --output baseline.zip https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/download/v0.8/DevX-Helys-Engine-0.8-source.zip
           python3 ci/android/materialize.py ci/android/manifest.json baseline.zip public-overlay build-public/diablo-first-person
           cd build-public/diablo-first-person
-          for t in first_person_world_core_test first_person_scene_test first_person_world_probe_test two_fronts_class_test two_fronts_mk1_motion_test two_fronts_motion_watch_test two_fronts_sono_laser_test two_fronts_class_menu_test; do
+          for t in first_person_world_core_test first_person_scene_test first_person_world_probe_test two_fronts_class_test two_fronts_mk1_motion_test two_fronts_motion_watch_test two_fronts_sono_laser_test two_fronts_class_menu_test two_fronts_mk1_scale_test two_fronts_firearm_trace_test; do
             g++ -std=c++17 -O2 -Wall -Wextra -Werror -ISource "test/$t.cpp" -o "/tmp/$t"
             "/tmp/$t"
           done
@@ -51,7 +51,7 @@ jobs:
       - name: Package exact source
         run: |
           cd build-public
-          zip -qr ../DevX-Helys-Engine-0.9.10-source.zip diablo-first-person
+          zip -qr ../DevX-Helys-Engine-0.9.11-source.zip diablo-first-person
       - name: Install Android tools
         run: |
           sudo apt-get update
@@ -68,25 +68,25 @@ jobs:
           python3 tools/collect_android_redistribution.py --deps "$FP_ANDROID_FETCHCONTENT_DIR" \
             --gradle-report android-project/app/build/reports/android-redistribution \
             --ndk "$ANDROID_HOME/ndk/29.0.14206865" \
-            --source-sha b05b06fa037a5e489ac1eb0aa52f29ca13f539a0 \
-            --source-zip ../../DevX-Helys-Engine-0.9.10-source.zip \
-            --output ../../DevX-Helys-Engine-0.9.10-redistribution-kit.tar.gz
+            --source-sha 9f69a27c41d4358d5a72526e6cc9da1a51b65a93 \
+            --source-zip ../../DevX-Helys-Engine-0.9.11-source.zip \
+            --output ../../DevX-Helys-Engine-0.9.11-redistribution-kit.tar.gz
       - name: Compile ARM64 APK
         working-directory: build-public/diablo-first-person
         env:
           FP_ANDROID_FETCHCONTENT_DIR: ${{ runner.temp }}/helys-fetchcontent
         run: bash android-project/gradlew -p android-project :app:assembleRelease --no-daemon --stacktrace
       - name: Stage local Gradle output (never upload debug-signed APK)
-        run: cp build-public/diablo-first-person/android-project/app/build/outputs/apk/release/app-release.apk DevX-Helys-Engine-0.9.10-candidate.apk
+        run: cp build-public/diablo-first-person/android-project/app/build/outputs/apk/release/app-release.apk DevX-Helys-Engine-0.9.11-candidate.apk
       - name: Verify package identity, ABI, catalog and notices
         run: |
           set -euxo pipefail
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.10-candidate.apk > badging.txt
-          grep -F "package: name='org.helys.engine' versionCode='19' versionName='0.9.10'" badging.txt
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.11-candidate.apk > badging.txt
+          grep -F "package: name='org.helys.engine' versionCode='20' versionName='0.9.11'" badging.txt
           python3 - <<'PY'
           import hashlib,zipfile
           from pathlib import Path
-          with zipfile.ZipFile("DevX-Helys-Engine-0.9.10-candidate.apk") as z:
+          with zipfile.ZipFile("DevX-Helys-Engine-0.9.11-candidate.apk") as z:
               assert z.testzip() is None
               names=z.namelist()
               assert {n.split('/')[1] for n in names if n.startswith('lib/') and n.endswith('.so')}=={'arm64-v8a'}
@@ -99,34 +99,34 @@ jobs:
               assert 'assets/redistribution/DEPENDENCIES.json' in names
               assert 'assets/engine-notices/LICENSE.md' in names
               assets=Path('build-public/diablo-first-person/assets')
-              for rel in ['txtdata/classes/classdat.tsv', *[f.relative_to(assets).as_posix() for f in (assets/'txtdata/classes/two_fronts_marine').glob('*.tsv')], *[f.relative_to(assets).as_posix() for f in (assets/'two_fronts').rglob('*') if f.is_file()]]:
+              for rel in ['txtdata/classes/classdat.tsv', 'txtdata/items/two_fronts_sono.tsv', *[f.relative_to(assets).as_posix() for f in (assets/'txtdata/classes/two_fronts_marine').glob('*.tsv')], *[f.relative_to(assets).as_posix() for f in (assets/'two_fronts').rglob('*') if f.is_file()]]:
                   assert z.read('assets/'+rel)==(assets/rel).read_bytes(),rel
           PY
-          python3 build-public/diablo-first-person/tools/verify_helys_notice.py --apk DevX-Helys-Engine-0.9.10-candidate.apk --source-zip DevX-Helys-Engine-0.9.10-source.zip --kit DevX-Helys-Engine-0.9.10-redistribution-kit.tar.gz
+          python3 build-public/diablo-first-person/tools/verify_helys_notice.py --apk DevX-Helys-Engine-0.9.11-candidate.apk --source-zip DevX-Helys-Engine-0.9.11-source.zip --kit DevX-Helys-Engine-0.9.11-redistribution-kit.tar.gz
       - name: Prepare genuinely unsigned local signing input (never uploaded)
         run: |
           set -euo pipefail
           python3 -m unittest discover -s ci/android -p 'test_*.py' -v
-          python3 ci/android/apk_package.py prepare DevX-Helys-Engine-0.9.10-candidate.apk DevX-Helys-Engine-0.9.10-unsigned-package.bin
-          rm -f DevX-Helys-Engine-0.9.10-candidate.apk
-          sha256sum DevX-Helys-Engine-0.9.10-unsigned-package.bin > unsigned-local.sha256
-          sha256sum DevX-Helys-Engine-0.9.10-source.zip DevX-Helys-Engine-0.9.10-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.10-CI-SHA256SUMS.txt
+          python3 ci/android/apk_package.py prepare DevX-Helys-Engine-0.9.11-candidate.apk DevX-Helys-Engine-0.9.11-unsigned-package.bin
+          rm -f DevX-Helys-Engine-0.9.11-candidate.apk
+          sha256sum DevX-Helys-Engine-0.9.11-unsigned-package.bin > unsigned-local.sha256
+          sha256sum DevX-Helys-Engine-0.9.11-source.zip DevX-Helys-Engine-0.9.11-redistribution-kit.tar.gz > DevX-Helys-Engine-0.9.11-CI-SHA256SUMS.txt
           printf '%s\n' 'Matching source / recipient kit only. NOT INSTALLABLE. Download only the INSTALL-APK artifact for Android.' > NOT-INSTALLABLE.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DevX-Helys-Engine-0.9.10-CI-SOURCE-KIT-NOT-INSTALLABLE
+          name: DevX-Helys-Engine-0.9.11-CI-SOURCE-KIT-NOT-INSTALLABLE
           path: |
-            DevX-Helys-Engine-0.9.10-source.zip
-            DevX-Helys-Engine-0.9.10-redistribution-kit.tar.gz
-            DevX-Helys-Engine-0.9.10-CI-SHA256SUMS.txt
+            DevX-Helys-Engine-0.9.11-source.zip
+            DevX-Helys-Engine-0.9.11-redistribution-kit.tar.gz
+            DevX-Helys-Engine-0.9.11-CI-SHA256SUMS.txt
             NOT-INSTALLABLE.txt
           if-no-files-found: error
       - name: Independently relink modified LGPL libraries
         run: |
           set -euxo pipefail
-          sha256sum -c DevX-Helys-Engine-0.9.10-CI-SHA256SUMS.txt
+          sha256sum -c DevX-Helys-Engine-0.9.11-CI-SHA256SUMS.txt
           mkdir unpacked
-          tar -xzf DevX-Helys-Engine-0.9.10-redistribution-kit.tar.gz -C unpacked
+          tar -xzf DevX-Helys-Engine-0.9.11-redistribution-kit.tar.gz -C unpacked
           unzip -q unpacked/engine-source.zip -d unpacked
           python3 - <<'PY'
           from pathlib import Path
@@ -151,14 +151,14 @@ jobs:
               native=z.read('lib/arm64-v8a/libdevilutionx.so')
               assert b'fp_relink_smacker_verification' in native and b'fp_relink_audio_verification' in native
           PY
-          echo "LGPL recipient kit independently rebuilt and relinked; both modified library markers verified." > ../../DevX-Helys-Engine-0.9.10-relink.txt
+          echo "LGPL recipient kit independently rebuilt and relinked; both modified library markers verified." > ../../DevX-Helys-Engine-0.9.11-relink.txt
           cd ../..
-          sha256sum -c DevX-Helys-Engine-0.9.10-CI-SHA256SUMS.txt
-          grep -F "both modified library markers verified" DevX-Helys-Engine-0.9.10-relink.txt
+          sha256sum -c DevX-Helys-Engine-0.9.11-CI-SHA256SUMS.txt
+          grep -F "both modified library markers verified" DevX-Helys-Engine-0.9.11-relink.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: DevX-Helys-Engine-0.9.10-LGPL-RELINK-EVIDENCE
-          path: DevX-Helys-Engine-0.9.10-relink.txt
+          name: DevX-Helys-Engine-0.9.11-LGPL-RELINK-EVIDENCE
+          path: DevX-Helys-Engine-0.9.11-relink.txt
           if-no-files-found: error
       - name: Align, sign and verify the sole installable APK
         if: inputs.sign_apk
@@ -168,17 +168,17 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum -c unsigned-local.sha256
-          grep -F "both modified library markers verified" DevX-Helys-Engine-0.9.10-relink.txt
-          python3 ci/android/sign.py DevX-Helys-Engine-0.9.10-unsigned-package.bin DevX-Helys-Engine-0.9.10-ARM64.apk signing/DevX-Helys-Engine-public-signing-cert.pem
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.10-ARM64.apk > signed-badging.txt
-          grep -F "package: name='org.helys.engine' versionCode='19' versionName='0.9.10'" signed-badging.txt
-          rm -f DevX-Helys-Engine-0.9.10-unsigned-package.bin
+          grep -F "both modified library markers verified" DevX-Helys-Engine-0.9.11-relink.txt
+          python3 ci/android/sign.py DevX-Helys-Engine-0.9.11-unsigned-package.bin DevX-Helys-Engine-0.9.11-ARM64.apk signing/DevX-Helys-Engine-public-signing-cert.pem
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging DevX-Helys-Engine-0.9.11-ARM64.apk > signed-badging.txt
+          grep -F "package: name='org.helys.engine' versionCode='20' versionName='0.9.11'" signed-badging.txt
+          rm -f DevX-Helys-Engine-0.9.11-unsigned-package.bin
           mkdir -p install
-          mv DevX-Helys-Engine-0.9.10-ARM64.apk install/
-          (cd install && sha256sum DevX-Helys-Engine-0.9.10-ARM64.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+          mv DevX-Helys-Engine-0.9.11-ARM64.apk install/
+          (cd install && sha256sum DevX-Helys-Engine-0.9.11-ARM64.apk > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: inputs.sign_apk
         with:
-          name: DevX-Helys-Engine-0.9.10-INSTALL-APK
+          name: DevX-Helys-Engine-0.9.11-INSTALL-APK
           path: install/
           if-no-files-found: error

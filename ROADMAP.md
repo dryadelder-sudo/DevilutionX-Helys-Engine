@@ -1,5 +1,12 @@
 # Roadmap
 
+## Current gate — 0.9.11
+One authorized Android candidate for MK1 2x scale, original standard SonoLaser
+pistol/sniper/Gatling and inventory/native fire, passive diagnostics schema 13.
+Handset gate: size, equip/swap/drop/pickup, all modes, hold cadence/mana, LOS,
+damage and save/reload. Then bow-compatible enchanted weapons and uniques;
+new armor and special effects remain deferred. Actor Maker is still off.
+
 ## Current priority — maintainer decision 2026-12-26
 
 Maintainer decision: **sprite-only actors**. Actor Maker / Actor Lab, visual

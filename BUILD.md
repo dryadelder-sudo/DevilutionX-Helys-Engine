@@ -1,5 +1,12 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.11 authorized Android test
+VersionName 0.9.11, versionCode 20; same org.helys.engine package and permanent
+certificate. Exactly one owner-dispatched main workflow job Build + LGPL
+Relink + Sign with pinned source and manifest. CI verifies the new TSV along
+with original art and 10 portable C++ contracts. No intermediate APK or
+automatic rerun. Do not monitor; send run link only after dispatch.
+
 This repository publishes source modifications and the [signed Android ARM64 0.8 WIP pre-release](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8). The exact compiled source, independent LGPL relink kit and checksum files are attached.
 The public overlay includes the attributed CC BY-NC 4.0 clay geometry catalog,
 but no proprietary game data or private signing keys.

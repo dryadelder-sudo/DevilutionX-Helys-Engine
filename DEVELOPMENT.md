@@ -1,5 +1,14 @@
 # Development and release workflow
 
+## 0.9.11 regression and native firearm contract
+Run the prior 8 standalone C++ test binaries plus two_fronts_mk1_scale_test
+and two_fronts_firearm_trace_test (C++17 -Wall -Wextra -Werror). Use current
+manifest and CI workflow. Verify new item data, explicit assets, immutable
+mapping IDs 20000–20002, custom cursor/floor indices and original CLX files.
+Report schema 13 adds SONO and MARINE_SCALE/MARINE_VISUAL counters;
+they are not handset fire proof. Validate save/load via fresh test Marine.
+Do not treat CPU contracts as full Android compile or physical acceptance.
+
 ## Current actor contract — 2026-12-26
 
 Sprite-only presentation; retain native actor gameplay and Live Bench. Actor

@@ -95,8 +95,9 @@ are a future milestone; reuse only generic/authorized non-visible shadow
 proxies after a shared shadow pass is implemented. The maintainer has now
 authorized Two Fronts integration into Helys, with automatic diagnostics.
 Maintainer now explicitly authorizes one 0.9.10 movement-only Android test build.
-No further build until integrated Marine class, inventory, weapons and shooting
-are ready and the maintainer authorizes it. See TWO_FRONTS.md for gates.
+Maintainer explicitly authorized the following 0.9.11 integrated scale/standard
+weapons build on 2026-12-26. No further build until maintainer authorizes
+it. See TWO_FRONTS.md for gates.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 
