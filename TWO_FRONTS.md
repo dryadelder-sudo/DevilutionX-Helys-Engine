@@ -2,14 +2,18 @@
 
 2026-12-26: standalone DevX-DiabloForGamers is retired. Helys Engine is the sole development target. Preserve all existing Helys functionality, attribution and native Diablo/Hellfire compatibility.
 
-## ACTIVE — maintainer authorization 2026-12-26
+## ACTIVE — movement test exception (maintainer authorization 2026-12-26)
 
-Port Two Fronts directly into Helys; no separate repository and **no Android
-build or CI dispatch**. Actor Maker remains off; future live shadows are
-independent. Current staged source is WIP `5c60de62234366c49c4759462e6dec7387408e96`
-on the existing Helys overlay branch, based on the verified 0.9.9 foundation.
-Do not update the CI manifest until the feature is coherent. No class selection
-is enabled yet. Preserve existing player/class/item IDs, engine and saves.
+Single 0.9.10 movement test build explicitly authorized. Source `b05b06fa037a5e489ac1eb0aa52f29ca13f539a0`.
+Activate Marine only for full non-vanilla single-player testing, empty
+starter inventory, original unarmed MK1 sprites. Grouped class selector:
+Diablo 0–2, Hellfire 3–5 (while Hellfire active, including Bard/Barbarian),
+Helys 6+ (Marine ID 6). Existing IDs preserved, no custom multiplayer class.
+Original menu portrait is temporary; native MK1 body in game. Actor Maker off.
+See PROJECT_STATE.md for diagnostics schema 12, exact test results and
+device acceptance. Next build only after class, inventory, weapons/firearm
+execution are integrated; do not generate intermediate APKs. Earlier A/B
+checkpoints below are historical, not current activation status.
 
 ### Migration checkpoint A (partial; not device tested)
 - Ported original standalone registry, weapon cadence/ammo/range, regeneration

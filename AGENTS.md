@@ -91,8 +91,9 @@ Do not implement 3D actor replacement or animation generation. Live shadows
 are a future milestone; reuse only generic/authorized non-visible shadow
 proxies after a shared shadow pass is implemented. The maintainer has now
 authorized Two Fronts integration into Helys, with automatic diagnostics.
-No Android build or CI dispatch until explicitly requested again. See
-TWO_FRONTS.md for exact WIP and gates.
+Maintainer now explicitly authorizes one 0.9.10 movement-only Android test build.
+No further build until integrated Marine class, inventory, weapons and shooting
+are ready and the maintainer authorizes it. See TWO_FRONTS.md for gates.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 

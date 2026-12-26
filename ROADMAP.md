@@ -11,8 +11,10 @@ evaluate a simple untextured, non-visible proxy (generic capsule/primitive or
 authorized authored geometry) for casting shadows only. It must not replace
 sprites, change collision or AI, or write gameplay cache. Test shadow alignment,
 motion, resource budget and diagnostic reports before enabling it.
-Two Fronts integration is now authorized and active; source-only port, no APK
-CI. See TWO_FRONTS.md for the staged WIP and remaining native gates.
+Two Fronts integration is active. 0.9.10 is the one authorized movement-only
+Android test build: grouped class picker, original unarmed Marine sprites,
+automatic movement diagnostics. Next build only after class, inventory,
+weapons and actual shooting are integrated. See TWO_FRONTS.md.
 
 Each completed GitHub checkpoint = verified Drive backup. Document progress,
 decisions, tests, known problems and the next action continuously.

@@ -311,3 +311,15 @@ Three artifacts remain, all from one job. No game-source change or versionCode
 increment for this packaging-only revision. Keep 0.9.7 installed; the phone
 test is pending. Do not dispatch automatically; wait for maintainer's explicit
 go-ahead after reviewing this correction.
+
+
+### 0.9.10 movement candidate
+
+VersionCode 19, source `b05b06fa037a5e489ac1eb0aa52f29ca13f539a0`, 1679 files,
+prepared tree SHA256 `ee27fd26d7f4dc1df20d7dbdbdf64f60767a18e1d6caf104451d68c139ee50f8`.
+Exactly one build/relink/sign job as above, three artifacts named 0.9.10.
+CI now runs eight host C++ contracts and verifies packaged Marine/class TSV
+and all authorized Two Fronts assets byte-for-byte before signing. Keep same
+application ID and original permanent key. No build monitoring after dispatch;
+device install/movement acceptance remains independent. Next build only on
+the integrated class/inventory/shooting milestone.

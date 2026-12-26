@@ -408,3 +408,21 @@ native dependency source and no build-cache reuse; it does not replace the
 original APK. Same protected runner, secrets only on the final signing step.
 Corrected workflow awaits explicit dispatch; previous run 51919663458 was
 stopped by the maintainer. See BUILD.md.
+
+
+### Movement acceptance 0.9.10
+
+Select New Hero > Diablo/Hellfire/Helys. Use Hellfire mode for its three
+classes, including hidden Bard and Barbarian. Helys is full non-vanilla
+single player. Test class chooser back navigation and creation of a fresh
+Marine (empty loadout intentionally). Compare Warrior and Marine using touch
+eight directions, idle/walk, pause and resume, wall collisions, view switch,
+save/reload. Repeat in 2D/ISO3D/FPS. Use existing automatic REPORT export.
+Schema 12 MOVEMENT totals survive bounded event rollover; progress, path,
+input, animation changes, inactive and suspected stall counters split per
+class and view. MOVE events include input/capture, action/animation and
+position; FPS pos100 is centitiles. A stall may be a wall; do not call it a
+bug without open-space evidence. Samples are observational (100 ms cadence,
+1 s events), not per-device exhaustive input traces. No new movement
+algorithm, no device acceptance claim. Do not perform further CI builds
+until the next integrated class/inventory/combat milestone is authorized.

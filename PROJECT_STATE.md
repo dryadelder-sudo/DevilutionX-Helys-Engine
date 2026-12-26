@@ -2,6 +2,44 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.10 — grouped class selection / movement test candidate (2026-12-26)
+
+Maintainer requested one Android build to isolate the previous movement/idle
+failure, then no further build until class, inventory and shooting are
+integrated. Exact source `b05b06fa037a5e489ac1eb0aa52f29ca13f539a0`,
+tree `62bc4cf67def0a6e801e40c6ae85b908b75ad299`.
+Freshly materialized 1679 files, canonical SHA256 `ee27fd26d7f4dc1df20d7dbdbdf64f60767a18e1d6caf104451d68c139ee50f8`.
+ARM64 versionName 0.9.10, versionCode 19; original permanent identity unchanged.
+- New Hero -> Diablo (Warrior/Rogue/Sorcerer), Hellfire (Monk/Bard/Barbarian
+  if Hellfire mode is active, including hidden classes via native fallback
+  graphics), Helys (Psionic Marine in full non-vanilla single player).
+  Existing class IDs 0–5 unchanged; Marine ID 6. Back returns to group/class;
+  one-class selection does not index a nonexistent second class. Native
+  portrait placeholder 0 in class picker only; actual authorized MK1 sprites
+  via existing loader, 32x40, unarmed. No new firearm items/cadence execution.
+- Temporary empty starter loadout for isolation. Existing native stats and
+  innate/regen hooks from WIP A/B remain. Do not treat weapon contract unit
+  tests as actual firing integration. No deliberate changes to native input
+  or movement rules; need real phone reproduction.
+- Automatic passive schema 12 movement totals per class and view persist
+  across event rollover; 100 ms observations, 1 s events, watch for pending
+  path or held movement input without progress >=3s. Includes active/pause/
+  modal/processing, touch/stick/capture, native path/future tile/action/frame,
+  and FPS fractional position. Stalls are suspected, including legitimate
+  walls, not proof of a fault; no direct event-side effects. No Actor Maker.
+- Host: 8 C++17 warning-as-error contracts, 4 packaging tests, 2 Java
+  contract tests (JDK 21 compiler module), source attribution and exact
+  fresh materialization passed. Full native Android compile, sign/relink,
+  physical class menu, movement, idle, scaling and saved-game tests pending.
+- CI: exact source pin in main manifest/workflow, one owner-dispatched job
+  with build + clean LGPL relink + permanent sign. No CI success/run/artifact
+  claimed in this checkpoint; link recorded after dispatch or manual handoff.
+- Next: use a fresh disposable Marine save, compare Warrior and Hellfire,
+  2D/ISO3D/FPS movement eight directions, hold/release, pause/resume,
+  switch camera, save/reload; use REPORT to export automatic diagnostics.
+  No additional build until requested after class/inventory/firearms integrated.
+  Archive checkpoint GitHub = Drive. Previous WIP sections below historical.
+
 ## Two Fronts WIP B — native sprite assets and class profile
 
 WIP source `5c60de62234366c49c4759462e6dec7387408e96`; source tree
