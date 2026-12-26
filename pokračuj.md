@@ -39,9 +39,9 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
   IDs 20000–20002, diagnostika schema 13. Bow item type pro pozdější affixy.
 - Host 10 C++ testů, ověření dat/attribution, přesná materializace prošly.
   Android compile/relink/podpis a test na telefonu zatím nepotvrzeny.
-  Stav workflow: autorizován jediný dispatch, zatím bez ověřeného run ID.
+  Jediný dispatch [run #7](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51957178527) potvrzen, při spuštění queued. Přesný CI commit `c1db6ba37ae92b8a71be51190cbd2ceade09c967`; bez průběžného polling.
 - Drive checkpoint 0.9.10: [ověřená záloha](https://drive.google.com/file/d/1qXNDU5yZhSQU18UmkBONmdwr3zqPhvHf/view).
-  Aktualizovaný 0.9.11 checkpoint je nutné ověřit před uzavřením.
+  0.9.11 recovery: `Helys-0.9.11-sono-checkpoint.zip` v [owner-only Drive recovery složce](https://drive.google.com/drive/folders/1MtzZXSS0MMqRgfUPucyVH94riKdfL_Vb). Ověř vnitřní SHA256SUMS a commit refs; SHA256 archiv je v metadatech Drive. Archiv je uzavřen až po potvrzení shody na Drive.
 
 ## 3. Další kroky
 

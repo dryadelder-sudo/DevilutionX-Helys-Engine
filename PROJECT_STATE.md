@@ -34,8 +34,7 @@ versionName 0.9.11, versionCode 20, prepared files 1685, canonical SHA256
   table bounds and attribution checked. Exact 1685-file materialization
   matched. Java/Android compile, independent relink/sign, actual inventory,
   sustained hold/fire cadence, LOS/damage, and save/reload on phone pending.
-- One 0.9.11 CI run authorized; permanent signer and one-job pipeline retained.
-  Do not monitor after dispatch; check only on request.
+- One 0.9.11 CI run dispatched: [run #7](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51957178527), queued at request; CI commit `c1db6ba37ae92b8a71be51190cbd2ceade09c967`. Permanent signer and one-job pipeline retained. Do not monitor after dispatch; check only on request. Recovery archive: `Helys-0.9.11-sono-checkpoint.zip` in [restricted Drive folder](https://drive.google.com/drive/folders/1MtzZXSS0MMqRgfUPucyVH94riKdfL_Vb); verify checksum and Git refs before restore.
 - NEXT handset: new Marine save, compare sizes, equip/drop/pickup each gun
   and pistol+shield, check carry/cooldowns/mana/range/closed doors, all three
   views, save/reload; export REPORT. Then uniques and enchanted weapons using
