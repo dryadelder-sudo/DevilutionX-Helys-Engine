@@ -28,6 +28,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
+- Aktuální [build #12](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52023747052), jediný opravný dispatch 00:17 CET, main c22c19e3942452f348218c3e51412b43991a5712, [ověřený restricted checkpoint](https://drive.google.com/file/d/1W8gag6MBaR5dW5EnQFzf22UYb0Pi9Yzr/view). Neopakovat, dokud běží.
+
 - Build #11 selhal po úspěšné ARM64 kompilaci na chybějícím impact0.clx v APK. Příčina: CMake/Assets.cmake vynechal 37 nových assetů. Doplněny všechny cesty, přidána časná kontrola 102 Two Fronts assetů; beze změny gameplay a podpisu. Opravený pin `5d078f7fd64ef667f51e4663309aa61f5ef4bef6`, digest `0e115b0d8520d8bd3a564052d60da36777039134d77e6c87acd598d1d082bbb6`, version 0.9.15/code 24. Přesně jeden opravný build po testech a owner-only checkpointu.
 
 
