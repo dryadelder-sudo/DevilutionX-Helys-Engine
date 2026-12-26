@@ -8101,32 +8101,51 @@ bool FirstPersonDiagnosticsEnabled() { return !DiagnosticDirectory.empty(); }
 void FirstPersonDiagnosticTick()
 {
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    // Two Fronts automatic QA: observe the native simulation without modifying it.
-    // ID 6 is reserved but not selectable until the complete port is validated.
-    static two_fronts::MotionWatch marineMotionWatch;
-    if(MyPlayer!=nullptr&&gbRunGame&&!gbIsMultiplayer
-        &&MyPlayer->IsTwoFrontsMarine()){
-        static uint64_t lastMarineSample=0;
+    // Observe all seven classes in native 2D and both 3D views. No input reads
+    // with side effects, no simulation changes. Sample more often than the event log.
+    static two_fronts::MotionWatch movementWatch;
+    static uint64_t lastSample=0,lastEvent=0;
+    static int lastClass=-1,lastView=-1,lastLevel=-1,lastX=0,lastY=0,lastMode=-1,lastFrame=-1;
+    if(MyPlayer!=nullptr&&gbRunGame&&!gbIsMultiplayer){
         const auto now=SDL_GetTicks();
-        if(now-lastMarineSample>=1000){
-            lastMarineSample=now;
+        if(now-lastSample>=100){
+            lastSample=now;
             const auto &p=*MyPlayer;
+            const int id=static_cast<int>(p._pClass),view=Enabled?2:FirstPersonIsoWorldEnabled()?1:0;
+            const auto &pad=VirtualGamepadState;
+            const auto offset=pad.directionPad.position-pad.directionPad.area.position;
+            const Vec2 touch=pad.isActive?TouchStickMovement(offset.deltaX,offset.deltaY,pad.directionPad.area.radius):Vec2{};
+            const bool touchInput=ControlDevice==ControlTypes::VirtualGamepad&&std::hypot(touch.x,touch.y)>.10;
+            const bool gamepadInput=ControlDevice==ControlTypes::Gamepad&&std::hypot(leftStickX,leftStickY)>.15;
+            const bool keyInput=Enabled&&(Keys[0]||Keys[1]||Keys[2]||Keys[3]||PendingSteps[0]||PendingSteps[1]||PendingSteps[2]||PendingSteps[3]);
+            const bool input=touchInput||gamepadInput||keyInput;
             const bool pending=p.walkpath[0]!=WALK_NONE||p.isWalking();
-            const bool effective=gbActive&&gbProcessPlayers&&PauseMode==0&&!p._pLvlChanging&&!p.hasNoLife()&&!Modal();
-            if(marineMotionWatch.Sample(now,currlevel,p.position.tile.x,p.position.tile.y,pending,effective))
-                PassiveDiagnostics.Event(now,currlevel,0,"TWO_FRONTS suspected movement stall (pending native path, no tile progress >=3s)");
-            PassiveDiagnostics.Event(now,currlevel,0,"TWO_FRONTS native sample class=6 mode="+std::to_string(int(p._pmode))
-                +" tile="+std::to_string(p.position.tile.x)+","+std::to_string(p.position.tile.y)
-                +" future="+std::to_string(p.position.future.x)+","+std::to_string(p.position.future.y)
-                +" path0="+std::to_string(int(p.walkpath[0]))+" action="+std::to_string(int(p.destAction))
-                +" walking="+std::to_string(p.isWalking())+" frame="+std::to_string(p.AnimInfo.currentFrame)
-                +" frames="+std::to_string(p.AnimInfo.numberOfFrames)
-                +" paused="+std::to_string(int(PauseMode))+" active="+std::to_string(gbActive)
-                +" input="+std::to_string(int(ControlDevice))+" mana64="+std::to_string(p._pMana)
-                +" maxMana64="+std::to_string(p._pMaxMana)+" levelChanging="+std::to_string(p._pLvlChanging));
+            const bool effective=gbActive&&gbProcessPlayers&&PauseMode==0&&!p._pLvlChanging&&!p.hasNoLife()&&!Modal()&&!QaSandboxMenuOpen;
+            // FPS progress can occur inside one tile; compare centitile position.
+            const int x=view==2&&FreeValid?int(FreePosition.x*100):p.position.tile.x*100;
+            const int y=view==2&&FreeValid?int(FreePosition.y*100):p.position.tile.y*100;
+            const int mode=int(p._pmode),frame=int(p.AnimInfo.currentFrame);
+            const bool same=id==lastClass&&view==lastView&&currlevel==lastLevel;
+            if(!same)movementWatch.Sample(now,currlevel,x,y,false,false);
+            const bool stall=movementWatch.Sample(now,currlevel,x,y,input||pending,effective);
+            PassiveDiagnostics.movement.Add(id,view,input,pending,p.isWalking(),effective,same&&(x!=lastX||y!=lastY),same&&(mode!=lastMode||frame!=lastFrame),stall);
+            if(!same||stall||now-lastEvent>=1000){
+                lastEvent=now;
+                const std::string prefix="MOVE class="+std::to_string(id)+" view="+std::to_string(view);
+                if(stall)PassiveDiagnostics.Event(now,currlevel,0,prefix+" suspected stall >=3s (input/path, no position progress; collision possible)");
+                PassiveDiagnostics.Event(now,currlevel,0,prefix+" mode="+std::to_string(mode)+" frame="+std::to_string(frame)+"/"+std::to_string(p.AnimInfo.numberOfFrames)
+                    +" tile="+std::to_string(p.position.tile.x)+","+std::to_string(p.position.tile.y)+" future="+std::to_string(p.position.future.x)+","+std::to_string(p.position.future.y)
+                    +" pos100="+std::to_string(x)+","+std::to_string(y)+" path0="+std::to_string(int(p.walkpath[0]))+" action="+std::to_string(int(p.destAction)));
+                PassiveDiagnostics.Event(now,currlevel,0,prefix+" input="+std::to_string(int(ControlDevice))+" touch="+std::to_string(int(touch.x*100))+","+std::to_string(int(touch.y*100))
+                    +" stick="+std::to_string(int(leftStickX*100))+","+std::to_string(int(leftStickY*100))+" key="+std::to_string(keyInput)
+                    +" captured="+std::to_string(TouchCaptured)+","+std::to_string(GamepadCaptured)+" active="+std::to_string(gbActive)+" process="+std::to_string(gbProcessPlayers)
+                    +" pause="+std::to_string(int(PauseMode))+" modal="+std::to_string(Modal())+" changing="+std::to_string(p._pLvlChanging)+" effective="+std::to_string(effective));
+            }
+            lastClass=id;lastView=view;lastLevel=currlevel;lastX=x;lastY=y;lastMode=mode;lastFrame=frame;
         }
     }else{
-        marineMotionWatch.Sample(0,0,0,0,false,false);
+        lastClass=-1;
+        movementWatch.Sample(0,0,0,0,false,false);
     }
     if ((!gbActive || !LiveGpuRequested() || AutoQaSession)
         && (DirectSurfaceRequested || DirectPrepared || DirectShown)) {

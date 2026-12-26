@@ -1,4 +1,5 @@
 #pragma once
+#include "two_fronts/movement_diagnostics.hpp"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -338,6 +339,7 @@ public:
         if(e.captured&&unsigned(e.mode)<4)reliefTotals[unsigned(e.mode)+4*unsigned(e.iso)].Add(e);
     }
     WorkshopDiagnostics workshop;
+    two_fronts::MovementDiagnostics movement;
     std::string workshopAndroidIo;
     DiagAggregate total{};
     std::array<DiagAggregate,DiagUiNames.size()> ui{};
@@ -399,7 +401,7 @@ public:
     }
     void Write(std::ostream &o,const ReadbackTotals &process)const {
         o<<std::fixed<<std::setprecision(3);
-        o<<"HELYS AUTODIAGNOSTICS schema=11 version="<<DiagnosticsBuildVersion<<"\n"
+        o<<"HELYS AUTODIAGNOSTICS schema=12 version="<<DiagnosticsBuildVersion<<"\n"
          <<"V86.1 samples include all observed draw/interval stutters >=25 ms until bounded retention rolls over; STATIC PREWARM events measure load-time cache preparation.\n"
          <<"Local process report. UI coverage means observed flags, not visual parity.\n"
          <<"Readbacks count submitted Vulkan image-to-host-buffer copies (not SDL screenshots).\n"
@@ -421,6 +423,7 @@ public:
              <<" warp_eligible="<<r.warpEligible<<" warp_accepted="<<r.warpAccepted<<" warp_rejected="<<r.warpRejected<<" warp_submitted="<<r.warpSubmitted<<"\n";
         }
         workshop.Write(o);
+        movement.Write(o);
         if(!workshopAndroidIo.empty())o<<"ACTOR_WORKSHOP_ANDROID "<<workshopAndroidIo<<'\n';
         o<<"OVERLAY_FRAMES off="<<overlayFrames[0]<<" minimal="<<overlayFrames[1]<<" debug="<<overlayFrames[2]<<"\n";
         o<<"VULKAN_RETRY errors="<<VulkanErrors<<"\n";
