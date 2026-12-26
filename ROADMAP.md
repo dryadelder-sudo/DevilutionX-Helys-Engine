@@ -225,3 +225,18 @@ The long-term goal is an extensible, reusable world editor and rendering backend
 ## 0.9.6 Actor Catalog checkpoint
 
 Implemented for candidate: original test inputs, authorized custom eight-view mask import, single-input GENERATE, NEW and SAVE RECIPE, stable AW2 identity with AW1 compatibility. Next: handset test, recipe export/import UX, queue/batch and adaptive quality/cache, animation support for original/authorized actors. No runtime actor replacement yet.
+
+## 0.9.7 — Actor generic local converter candidate (not final Actor acceptance)
+- [x] PNG input transport, local RGBA sidecar, static indexed cardinal projection.
+- [x] Recipe-only SAF import/export and explicit identity-checked replay.
+- [x] One-worker generic catalog queue, generate-all, cancellation, AUTO 32/64/128, bounded validated local geometry cache.
+- [x] Schema 10 passive diagnostic operation totals, worker cache/benchmark and SAF IO reports; portable tests.
+- [ ] Signed Android CI and physical device acceptance (see ACTOR_WORKSHOP.md).
+- [ ] Complete generic animation set import/preload, consistent temporal geometry,
+      anchor/scale, native action/frame timing, and runtime binding with fallback.
+- [ ] Runtime on-demand queue for supported local actor inputs, texture visibility
+      and blending, animation/LOD and 256 feasibility.
+- [ ] Maintainer acceptance of Actor before Two Fronts.
+
+- [x] Isolated temporary Actor Lab preview cache reset on next entry.
+- [ ] Native Canvas spawned actor bench and isolated production gameplay cache/acceptance.

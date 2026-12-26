@@ -138,3 +138,10 @@ known-good recovery packages or release artifacts.
 - If Drive backup fails or cannot be verified, explicitly report the mismatch
   and stop release promotion until the backup is repaired. No CI build is
   required for backup-only or documentation-only checkpoints.
+
+## Actor diagnostic requirement
+Every new Actor operation must report attempted action, outcome/reason, timing,
+quality/profile, occupancy/mesh counts and relevant resource/cache/queue/transport
+evidence in existing automatic diagnostics. Counters survive bounded event-ring
+rollover. Never include private paths, source pixels, recipes or secrets.
+Distinguish host evidence, successful compile/sign and real handset tests.

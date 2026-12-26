@@ -325,3 +325,30 @@ current state from these documents and exact source pins even in a fresh AI
 session. Finish and validate Actor under the existing ROADMAP before applying
 Two Fronts. Its archived WIP is not approved to merge or build. This gate
 changes sequence only, not the existing Actor technical scope.
+
+## 0.9.7 Actor generic conversion checkpoint
+
+Files: first_person_workshop_cache.hpp (bounded private geometry cache and
+worker benchmark), first_person_workshop_texture.hpp (local color sidecar
+validation and static indexed cardinal UV projection), first_person_workshop_diagnostics.hpp
+(cumulative operation/outcome totals), first_person.cpp (Android catalog queue
+and render-thread result publication), ActorWorkshopInput.java and
+DevilutionXSDLActivity.java (bounded SAF transport). Keep worker isolated from
+native simulation, SDL/JNI and renderer; publish completed selected meshes only
+on the main thread. All generated shapes stay local. Use the same input schema
+and retain AW1/AW2 replay compatibility.
+
+Animation follow-up: collect the entire set of authorized frame inputs before
+generation, common calibration and anchor, stable action/frame mapping with
+native timings, bounded queue and per-frame cache, validate correspondence or
+shared topology before runtime playback; missing/failed sequence keeps native
+billboards. Do not equate independent frame hulls with a coherent animation.
+Do not start Two Fronts before accepted Actor milestone.
+
+Tests: existing three C++17 host contracts with -O2 -Wall -Wextra -Werror,
+including cache hit/miss/corruption/key/profile and color mask projection,
+schema 10 aggregate/event checks; Java ExportIdentityTest and new
+ActorWorkshopInputTest (calibrated row order, invalid views, RGBA sidecar).
+CI also compiles actual Android Java/C++ and signs via permanent key.
+
+Canvas test policy: preview geometry is temporary, separated from future gameplay cache. Retain the report for correction; reset preview cache on next Actor Lab entry after worker completion. Production first-encounter generation/replay and native Canvas spawned actor benchmark are not yet bound.

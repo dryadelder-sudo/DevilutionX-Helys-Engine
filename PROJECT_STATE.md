@@ -2,6 +2,26 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.7 — generic Actor candidate; CI staged
+
+- Candidate exact public code pin `f6e96df5ac4beb5c4eedd623e1a5c49dac602d08`; private CI candidate `a0f36e6091c4d460022517b15cf683d761adb5f2`. Prepared 1,609 files, canonical SHA-256 `5bba5a9a9c700af3236a11727a6f7c36a2f14b46848a636a5cec21f7935a008a`. [Restricted checkpoint folder](https://drive.google.com/drive/folders/1Yoxnr2MDW3YbdX6SGLppwfsKozvW8I6n). Build not yet verified; no repeated polling.
+- Based on exact 0.9.6 source cda7119f75ede640259eb8d5e97cb0c7038df9f2.
+- Implemented original/authorized eight-PNG import with local RGBA sidecar,
+  static cardinal color projection, recipe-only SAF in/out, generic catalog
+  background generation and Generate All, bounded geometry cache, AUTO
+  benchmark/pressure profiles 32/64/128, schema 10 diagnostics. No native
+  game actor asset reconstruction, no runtime actor replacement or animation
+  set playback, no distribution of actual input or generated model data.
+- Three portable C++ contracts, attribution and both Java transport tests passed.
+  Android compile/sign and handset tests pending. See ACTOR_WORKSHOP.md for exact
+  QA, DEVELOPMENT.md for implementation map. Preserve public 0.8.
+- Next: build signed 0.9.7/versionCode 16 on restricted CI, send Actions link
+  and check once after an hour as requested; diagnose actual errors only.
+  Continue generic animation set/temporal consistency and runtime binding after
+  candidate handset feedback. Two Fronts remains blocked. Checkpoint requires
+  exact Git refs and matching verified Drive backup.
+
+
 ## 2026-12-26 — maintainer priority and checkpoint clarification
 
 - Active development priority is **Actor first**, following the original 0.9 roadmap. The precise resume point is the 0.9.6 Actor Catalog candidate below (not a completed or handset-verified runtime Actor). Finish applicable Actor roadmap/acceptance gates; require maintainer acceptance before Two Fronts integration.
@@ -494,3 +514,5 @@ Recipe-first deterministic local reconstruction approved by maintainer: author o
 ## 0.9.6 staged candidate — 2026-12-21
 
 Maintainer reports 0.9.5 LOAD visually confirmed. 0.9.6 source cda7119f75ede640259eb8d5e97cb0c7038df9f2; CI stage 4453f67bc1e1331775030358191cc3aca092936e; versionCode 15, 1605 files prepared digest 70064f71c7c89738c18304400325eeb38b26ef7bcdb417c309bbcaa54cdb6ccd. Five changed files: workshop header, renderer, portable world probe test, Android activity and Gradle version. GENERATE uses eight static calibrated masks for one original/authorized object; CATALOG PREV/NEXT, IMPORT/REFRESH, NEW, SAVE RECIPE. AW2 per-input canonical SHA256 and AW1 legacy compatibility. Recipe and derived OBJ stored privately. No live actor binding, batch or animation generation, adaptive runtime quality or recipe export picker. Three portable C++ test executables passed warnings-as-errors; notice verifier and Java export identity passed. Native Android compilation/sign/relink and handset test pending. Source backup verified private Drive ID 1pX0uiSVglR6h___3C46aT-Wa33Ky3Drn, sha256 54705f9cd9166cc772d7090f14d06823d9d12efc103405742596508edf4b7e61. Next: trigger pinned CI release ref, stop monitoring; after maintainer requests check, verify and deliver standalone signed APK. Test catalog generation, save, switch, regenerate, compare and import authorized input. Preserve previous release and permanent signing key. 0.9.5 relink not rechecked.
+
+Maintainer clarification: Canvas/Actor Lab preview cache is temporary and isolated; future gameplay cache is independent. Preview reset on next entry. Native spawned actor bench remains a later integration gate.

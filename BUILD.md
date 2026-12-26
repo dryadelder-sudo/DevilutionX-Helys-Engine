@@ -218,3 +218,9 @@ signing key; independent relink remains required before public promotion.
 
 
 0.8 public WIP release: Android build and independent LGPL relink succeeded, exact prepared source and kit checksums verified, permanent signing identity retained. Tag v0.8 points to the built source commit. Device acceptance and Windows runtime verification remain pending.
+
+## 0.9.7 internal candidate
+VersionName 0.9.7 / versionCode 16, same application ID and permanent signing
+certificate. Existing 0.8 published release stays unchanged. CI must also
+compile/run ActorWorkshopInputTest alongside ExportIdentityTest. Native
+compile/sign and physical handset validation are separate from host tests.

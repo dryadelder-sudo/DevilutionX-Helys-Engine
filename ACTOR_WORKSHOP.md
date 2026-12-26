@@ -17,3 +17,60 @@ Use original or appropriately authorized input only. Do not distribute proprieta
 In ACTOR LAB select CATALOG, PREV/NEXT, then GENERATE. Calibration and Original Capsule are built-in original test inputs. IMPORT opens Android's document picker for a user-authored or appropriately authorized .awactor file; REFRESH indexes the private inbox. GENERATE uses the full set of eight masks, replays a matching saved recipe if present, or constructs a fresh base. NEW explicitly starts fresh; unsaved edits require confirmation. SAVE RECIPE saves the active recipe and a local derived OBJ; select GENERATE first if the catalog selection is not the active object. Recipes are isolated by canonical SHA-256 input identity; the calibration AW1 filename and compatibility are preserved.
 
 AWINPUT1 format: first line exactly AWINPUT1, then eight 32 by 32 binary masks (0 background, 1 occupied; whitespace between bits allowed). Rows are top to bottom and columns left to right, fixed orthographic directions in order 0,45,90,135,180,225,270,315 degrees; consistent center, height and scale required. The exact integer projection convention is defined in WorkshopMaskColumn. Maximum 16 KiB, every view nonempty. Use only original or appropriately authorized sources. This is a static object preview, not an animation sequence or an existing game actor reconstruction. AW2 stores input fingerprint and stroke operations, not masks or geometry. Private local .recipe and .obj outputs are not yet exposed through an export picker. Automatic generation on encounter, adaptive quality, batching, animation and Windows interaction remain future work.
+
+## 0.9.7 — local conversion, background generation and diagnostics
+
+Android single-player town > FPS > MENU > DEV > ACTOR LAB > CATALOG.
+Use original or appropriately authorized input; no bundled game-specific
+reconstruction assets/recipes and no automatic extraction of game archives.
+Choose IMPORT and either individual AWINPUT1 files or exactly eight PNG files
+named view0.png through view7.png. All PNGs must be aligned transparent square
+views (32..2048 pixels, same sizes, up to 4 MiB each). The sampler uses alpha
+>=128 at the center of each 32x32 cell. PNG rows are flipped into the canonical
+bottom-up AWINPUT1 convention (the 0.9.6 guide's top-to-bottom claim was incorrect;
+the actual integer volume code has always used bottom-up rows). Column axes
+are the eight vectors in WorkshopMaskColumn; the camera is on (dy,-dx) side.
+No independent image crop/rescale/recenter. REFRESH loads the bounded catalog.
+An optional local AWCOLOR1 sidecar contains RGBA samples matching the masks.
+It is never included in an AW1/AW2 recipe. Four cardinal side projections are
+palette-quantized, nearest texel extended into empty regions, then mapped using
+local object-space UV. Top/bottom and missing color inputs retain colored
+geometry fallback. This is a conservative static projection, not full
+occlusion-aware blended texture baking or a GLB export.
+
+QUALITY cycles AUTO/32/64/128 (AUTO default). AUTO benchmarks the original
+abstract 32/64 cube on the worker, chooses a conservative profile from time
+and Android thermal/memory pressure; 256 is disabled. GENERATE (saved recipe
+if present) or NEW (fresh) runs on a single background job. GEN ALL queues the
+current generic catalog, never scans native game actors, and leaves the active
+editor unchanged. CANCEL clears queued jobs and suppresses a pending result;
+bounded in-flight work may finish and cache. Queue pauses at thermal/memory
+pressure >=4; >=3 forces 32. Editor catalog operations are locked while busy
+except REPORT and CANCEL. The original model remains until selected generation
+succeeds; failed/cancelled candidates do not replace it. Cache under private
+config actor-workshop-preview-cache contains bounded AWCACHE1 geometry files, keyed by
+seed, canonical recipe, profile and generator version. Cache validates header,
+key, payload SHA-256, cell count, coordinate bounds, rectangle/winding; corrupt
+entry regenerates. Max 64 files; oldest write evicted. Editor still replays
+the volume for editing, but does not remesh on cache hit. Geometry cache is
+independent from local color sidecar. Recipe persists only on SAVE RECIPE.
+RECIPE IN stages one local recipe; APPLY IMPORT validates against the selected
+seed and replays without implicitly overwriting saved work. RECIPE OUT exports
+canonical numerical operations through Android SAF, not input pixels or mesh.
+Report includes schema 10 ACTOR_WORKSHOP_OP aggregates and worker events (cache,
+elapsed time, profile, cells, faces, strokes, queue result, benchmark and reason),
+ACTOR_WORKSHOP_ANDROID transport counters and last sanitized reason.
+No paths, user filenames, masks, colors or recipe contents in these diagnostics.
+
+Handset gate: original capsule, import eight original/authorized PNGs and
+confirm orientation and texture, select AUTO and manual 32/64/128, generate
+twice and verify miss_saved then hit, corrupt/invalid/mismatched input, edit,
+undo/redo, save, exit, reenter, replay, recipe export/import including wrong seed,
+GEN ALL/cancel, pressure/fallback, report, and verify native gameplay restoration.
+Capture report after each problem. Actual animation sequence import, shared
+temporal geometry, native actor/action binding, texture blends/occlusion,
+background first-encounter generation and native 3D runtime playback remain
+open; existing native actor paths are unchanged. No completed Actor milestone
+or Two Fronts activation is claimed by this candidate.
+
+Canvas/Actor Lab preview cache is isolated and reset at the next Actor Lab entry after the worker drains; reports persist. Never use preview cache as production game cache. The future in-game on-demand actor pipeline must independently validate and persist production models.
