@@ -412,6 +412,7 @@ bool IsoCapture=false;
 double IsoScreenOriginX=0;
 bool Captured = false;
 bool AttackHeld = false;
+bool SniperZoom = false;
 bool SpellHeld = false;
 bool CursorReleased = false;
 bool CameraReady = false;
@@ -1493,7 +1494,8 @@ bool GeometryReview()
 void DrawViewItem(const Surface &out, const Item &item, double centerX, double bottomY,
     double maxWidth, double maxHeight, double angle, int light, bool shieldPose = false)
 {
-	const SpritePixels &art = DecodeSprite(GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
+	const int firearm = two_fronts::SonoArtIndex(item._iCurs);
+    const SpritePixels &art = DecodeSprite(firearm >= 0 ? GetSonoViewModel(firearm) : GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
 	if (art.width <= 0 || art.height <= 0 || maxWidth <= 0 || maxHeight <= 0)
 		return;
 	// Inventory frames may contain transparent padding. Fit the actual item,
@@ -1593,7 +1595,14 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 		shieldRaise = 0.0;
 	}
 	if (!weapon->isEmpty() && type != ItemType::Shield) {
-		DrawViewItem(out, *weapon, out.w() * (0.80 - swing * 0.12),
+        if (two_fronts::IsSonoItem(weapon->IDidx)) {
+            const bool spinning = two_fronts::IsGatling(MyPlayer->EquippedSonoWeapon()) && MyPlayer->firearmClock.SpinMs() > 0;
+            const double shake = spinning ? std::sin(SDL_GetTicks() * 0.09) * 0.015 : 0;
+            DrawViewItem(out, *weapon, out.w() * (SniperZoom ? 0.50 : 0.66), out.h() * 1.02 + bob,
+                out.w() * 0.26, out.h() * (SniperZoom ? 0.43 : 0.56), shake, std::min(1, weaponLight));
+            return;
+        }
+        DrawViewItem(out, *weapon, out.w() * (0.80 - swing * 0.12),
 		    out.h() * (1.04 - swing * 0.08) + bob,
 		    out.w() * 0.30, out.h() * 0.65, angle, weaponLight);
 		return;
@@ -3284,6 +3293,42 @@ void InteractWithTarget()
 	PerformSecondaryAction();
 }
 
+bool SniperEquipped()
+{
+    return MyPlayer != nullptr && FirstPersonEnabled() && two_fronts::IsSniper(MyPlayer->EquippedSonoWeapon());
+}
+void SetSniperZoom(bool zoom)
+{
+    SniperZoom = zoom && SniperEquipped();
+    PlaneScale = PlaneScaleForFov(SniperZoom ? 30 : TouchFovPresets[TouchFovIndex]);
+    RedrawViewport();
+}
+Rectangle SniperZoomRect(int width)
+{
+    return {{width - 100, 110}, {94, 30}};
+}
+Point FirearmCrosshairTarget()
+{
+    // Do not consult pcursmonst, interaction focus or nearest-target aiming.
+    const auto f = Forward(Yaw);
+    const auto wall = CastRay(Camera, f, TargetBlocked);
+    const auto *weapon = two_fronts::FindFirearm(MyPlayer->EquippedSonoWeapon());
+    const double limit = weapon->maxRangeTiles ? weapon->maxRangeTiles : FarPlane;
+    const double maxDepth = std::min(limit, wall.distance);
+    const double eye = ViewEyeHeight();
+    double depth = std::max(0.75, maxDepth - 0.1);
+    // The central view ray projects to height eye + pitch*depth.
+    if (Pitch < -0.001) depth = std::min(depth, eye / -Pitch);
+    if (Pitch > 0.001) depth = std::min(depth, (RoomHeight-eye)/Pitch);
+    const auto end = Camera + f * std::max(0.75, depth);
+    Point pos{std::clamp(Tile(end.x),0,MAXDUNX-1),std::clamp(Tile(end.y),0,MAXDUNY-1)};
+    if (pos == MyPlayer->position.tile) {
+        const auto next = Camera + f * 1.5;
+        pos = {std::clamp(Tile(next.x),0,MAXDUNX-1),std::clamp(Tile(next.y),0,MAXDUNY-1)};
+    }
+    return pos;
+}
+
 void Attack()
 {
     if(ArchitectureBlankActive())return;
@@ -3297,8 +3342,12 @@ void Attack()
 		NewCursor(CURSOR_HAND);
 		return;
 	}
-	if (PlayerUnderCursor != nullptr && !MyPlayer->friendlyMode) {
-		NetSendCmdParam1(true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKPID : CMD_ATTACKPID, PlayerUnderCursor->getId());
+	if (two_fronts::FindFirearm(MyPlayer->EquippedSonoWeapon()) != nullptr) {
+        NetSendCmdLoc(MyPlayerId, true, CMD_RATTACKXY, FirearmCrosshairTarget());
+        return;
+    }
+    if (PlayerUnderCursor != nullptr && !MyPlayer->friendlyMode) {
+        NetSendCmdParam1(true, MyPlayer->UsesRangedWeapon() ? CMD_RATTACKPID : CMD_ATTACKPID, PlayerUnderCursor->getId());
 	} else if (const int melee = FirstPersonMeleeTarget(); melee >= 0) {
         // Standing attack: do not ask native pathfinding to close the distance.
         NetSendCmdLoc(MyPlayerId, true, CMD_SATTACKXY, Monsters[melee].position.tile);
@@ -4250,6 +4299,7 @@ void FirstPersonResetDeviceInput()
 
 void FirstPersonUpdateInput()
 {
+    if (SniperZoom && !SniperEquipped()) SetSniperZoom(false);
     if(PlayerHeightAnimating&&FirstPersonArchitectureMovementActive())RedrawViewport();
     if(!Enabled)ApplyPendingIsoFacing();
 	if (MyPlayer == nullptr || !FirstPersonEnabled() || Modal() || CursorReleased) {
@@ -6805,6 +6855,9 @@ bool FirstPersonHandleTouchEvent(const SDL_Event &event)
 	if (!gbRunGame || MyPlayer == nullptr)
 		return false;
 	const Point point { static_cast<int>(finger.x * GetScreenWidth()), static_cast<int>(finger.y * gnScreenHeight) };
+    if (event.type == SDL_EVENT_FINGER_DOWN && SniperEquipped() && !Modal() && SniperZoomRect(GetScreenWidth()).contains(point)) {
+        SetSniperZoom(!SniperZoom); ToggleFinger = id; ToggleFingerActive = true; return true;
+    }
     if (event.type==SDL_EVENT_FINGER_DOWN)
         DetectInputMethod(event,{ControllerButton_NONE,false});
 #ifdef __ANDROID__
@@ -7010,8 +7063,8 @@ bool FirstPersonHandleTouchEvent(const SDL_Event &event)
 		if (event.type == SDL_EVENT_FINGER_UP)
 			LookFingerActive = false;
 		else if (event.type == SDL_EVENT_FINGER_MOTION) {
-			Yaw = std::remainder(Yaw + std::clamp(static_cast<double>(finger.dx), -0.15, 0.15) * 5.0, 2 * Pi);
-			Pitch = TouchLookPitch(Pitch, static_cast<double>(finger.dy));
+			Yaw = std::remainder(Yaw + std::clamp(static_cast<double>(finger.dx), -0.15, 0.15) * (SniperZoom ? 1.5 : 5.0), 2 * Pi);
+			Pitch = TouchLookPitch(Pitch, static_cast<double>(finger.dy) * (SniperZoom ? 0.3 : 1.0));
 			RedrawViewport();
 		}
 		return true;
@@ -7438,6 +7491,11 @@ void FirstPersonDrawTouchToggle(const Surface &out)
 #ifdef __ANDROID__
 	if (!gbRunGame || MyPlayer == nullptr || ControlDevice != ControlTypes::VirtualGamepad)
 		return;
+    if (SniperEquipped() && !Modal()) {
+        const auto rect = SniperZoomRect(out.w());
+        DrawHalfTransparentRectTo(out, rect.position.x, rect.position.y, rect.size.width, rect.size.height);
+        DrawString(out, SniperZoom ? "UNZOOM" : "ZOOM", rect, {.flags=UiFlags::ColorGold|UiFlags::AlignCenter|UiFlags::VerticalCenter});
+    }
     if(!CompactLegacyControls()) {
         if(Modal())return;
         if(CompactHud&&(FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&!ArchitectureEditorOpen&&!CompactDevOpen&&!QaSandboxMenuOpen) {
@@ -7765,6 +7823,9 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
         case SDLK_F7:
             if(down&&!event.key.repeat)FirstPersonRequestSceneCapture(false);
             return true;
+		case SDLK_z:
+            if (down && !event.key.repeat && SniperEquipped()) SetSniperZoom(!SniperZoom);
+            return SniperEquipped();
 		case SDLK_F8:
 			if (down && !event.key.repeat) { VerticalLook = !VerticalLook; Pitch = 0; }
 			return true;
@@ -7800,8 +7861,8 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
 		FirstPersonUpdateInput();
 	if (!Captured) return false;
 	if (event.type == SDL_EVENT_MOUSE_MOTION) {
-		Yaw = std::remainder(Yaw + event.motion.xrel * 0.0035, 2 * Pi);
-		if (VerticalLook) Pitch = std::clamp(Pitch - event.motion.yrel * 0.0025, -0.22, 0.22);
+		Yaw = std::remainder(Yaw + event.motion.xrel * 0.0035 * (SniperZoom ? 0.3 : 1.0), 2 * Pi);
+		if (VerticalLook) Pitch = std::clamp(Pitch - event.motion.yrel * 0.0025 * (SniperZoom ? 0.3 : 1.0), -0.22, 0.22);
 		return true;
 	}
 	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -7819,6 +7880,14 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
 		return true;
 	}
 	return false;
+}
+
+two_fronts::AimRay FirstPersonFirearmAim()
+{
+    if (!FirstPersonMouseLook() || MyPlayer == nullptr) return {};
+    UpdateCamera();
+    const auto f=Forward(Yaw);
+    return {Camera.x, Camera.y, f.x, f.y, ViewEyeHeight(), Pitch, true};
 }
 
 void FirstPersonUpdateTarget()
@@ -7949,6 +8018,7 @@ void FirstPersonUpdateTarget()
 
 void FirstPersonGameTick()
 {
+    if (SniperZoom && !SniperEquipped()) SetSniperZoom(false);
     if(!Enabled)ApplyPendingIsoFacing();
     if (AutoQaSession || QaSandboxMenuOpen || !FirstPersonQaSandboxAllowTick()) return;
 	if (!FirstPersonMouseLook() || MyPlayer == nullptr || Modal())
@@ -8521,7 +8591,10 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			const auto list = data.spritesForDirection(static_cast<Direction16>(group));
 			if (list && missile._miAnimFrame <= static_cast<int>(list->numSprites())) frame = (*list)[missile._miAnimFrame - 1];
 		}
-		sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : 0.55, portal || guardian ? 0.0 : 1.0, guardian,
+		const bool tf = missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfGravity;
+        const double bulletElevation = tf && missile.var7 ? std::clamp(missile.var5 / 1000.0 + missile.var6 / 1000.0 *
+            ((position.x-missile.var1/1000.0)*missile.var3/1000.0+(position.y-missile.var2/1000.0)*missile.var4/1000.0),0.0,RoomHeight) : 1.0;
+        sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : tf ? 0.24 : 0.55, portal || guardian ? 0.0 : bulletElevation, guardian,
             { SceneEntityKind::Missile, reinterpret_cast<uintptr_t>(&missile), uint64_t(missile._mitype) } });
 	}
 	std::sort(sprites.begin(), sprites.end(), [&](const Billboard &a, const Billboard &b) {

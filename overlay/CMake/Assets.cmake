@@ -97,6 +97,11 @@ set(devilutionx_assets
   two_fronts/sono_laser/hands.clx
   two_fronts/sono_laser/inventory.clx
   two_fronts/sono_laser/palette.rgb
+  two_fronts/sono_laser/viewmodels.clx
+  two_fronts/sono_laser/projectile0.clx
+  two_fronts/sono_laser/projectile1.clx
+  two_fronts/sono_laser/projectile2.clx
+  two_fronts/sono_laser/projectile3.clx
   two_fronts/sono_laser/pulse.clx
   txtdata/classes/two_fronts_marine/animations.tsv
   txtdata/classes/two_fronts_marine/attributes.tsv

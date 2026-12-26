@@ -230,14 +230,15 @@ bool TrySonoShot(Player &player, Point target)
 		++totals.range;
 		return false;
 	}
-	Monster *victim = nullptr;
+	const auto aim = FirstPersonFirearmAim();
+    Monster *victim = nullptr;
 	const auto trace = two_fronts::TraceShot(from.x, from.y, target.x, target.y,
 	    [](int x, int y) { return IsMissileBlockedByTile({ x, y }); },
 	    [&](int x, int y) {
 		    victim = FindMonsterAtPosition({ x, y });
-		    return victim != nullptr && victim->isPossibleToHit() && !(victim->flags & MFLAG_GOLEM);
+		    return aim.Allows(x+0.5,y+0.5) && victim != nullptr && victim->isPossibleToHit() && !(victim->flags & MFLAG_GOLEM);
 	    });
-	if (trace == two_fronts::TraceResult::Blocked) {
+	if (two_fronts::ProjectileTier(id) < 0 && trace == two_fronts::TraceResult::Blocked) {
 		++totals.blocked;
 		return false;
 	}
@@ -246,14 +247,32 @@ bool TrySonoShot(Player &player, Point target)
 		++totals.mana;
 		return false;
 	}
-	if (!player.firearmClock.Ready()) {
+	if (!player.firearmClock.SpunUp(id)) {
+        ++totals.spinup;
+        return false;
+    }
+    if (!player.firearmClock.Ready()) {
 		++totals.cooldown;
 		return false;
 	}
 	const int oldMana = player._pMana;
 	const bool fired = player.firearmClock.Tick(0, false, true, id, distance, true, player._pMana,
 	    [&](const auto &definition) {
-		    if (trace != two_fronts::TraceResult::Hit || victim == nullptr) {
+		    const int projectileTier = two_fronts::ProjectileTier(id);
+            if (projectileTier >= 0) {
+                const auto type = static_cast<MissileID>(static_cast<int>(MissileID::TfLaser) + projectileTier);
+                const int damage = RandomIntBetween(definition.minDamage, definition.maxDamage);
+                auto *missile = AddMissile(from, target, GetDirection(from, target), type, TARGET_MONSTERS,
+                    player, damage, static_cast<int>(id));
+                if (missile == nullptr) return false;
+                missile->var1 = int(aim.x*1000); missile->var2 = int(aim.y*1000);
+                missile->var3 = int(aim.dx*1000); missile->var4 = int(aim.dy*1000);
+                missile->var5 = int(aim.eye*1000); missile->var6 = int(aim.slope*1000);
+                missile->var7 = aim.enabled ? 1 : 0;
+                ++totals.projectiles;
+                return true;
+            }
+            if (trace != two_fronts::TraceResult::Hit || victim == nullptr) {
 			    ++totals.misses;
 			    return true;
 		    }

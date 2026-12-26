@@ -66,6 +66,7 @@ namespace {
 OptionalOwnedClxSpriteList pCursCels;
 OptionalOwnedClxSpriteList pCursCels2;
 OptionalOwnedClxSpriteList SonoInventorySprites;
+OptionalOwnedClxSpriteList SonoViewModels;
 
 OptionalOwnedClxSpriteList *HalfSizeItemSprites;
 OptionalOwnedClxSpriteList *HalfSizeItemSpritesRed;
@@ -455,9 +456,11 @@ void InitCursor()
 	}
 #endif
 	SonoInventorySprites = LoadClx("two_fronts\\sono_laser\\inventory.clx");
-	if (SonoInventorySprites->numSprites() != 3)
+	if (SonoInventorySprites->numSprites() != two_fronts::WeaponCount)
 		app_fatal("Invalid SonoLaser inventory sprite list");
 	two_fronts::TranslateSonoLaser(*SonoInventorySprites);
+    SonoViewModels = LoadClx("two_fronts\\sono_laser\\viewmodels.clx");
+    two_fronts::TranslateSonoLaser(*SonoViewModels);
 	ClearCursor();
 }
 
@@ -466,8 +469,11 @@ void FreeCursor()
 	pCursCels = std::nullopt;
 	pCursCels2 = std::nullopt;
 	SonoInventorySprites = std::nullopt;
+    SonoViewModels = std::nullopt;
 	ClearCursor();
 }
+
+ClxSprite GetSonoViewModel(int index) { return (*SonoViewModels)[index]; }
 
 ClxSprite GetInvItemSprite(int cursId)
 {
@@ -506,8 +512,8 @@ void CreateHalfSizeItemSprites()
 		return;
 	const uint32_t numInvItems = pCursCels->numSprites() - (static_cast<uint32_t>(CURSOR_FIRSTITEM) - 1)
 	    + (pCursCels2.has_value() ? pCursCels2->numSprites() : 0);
-	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_GATLING + 1)];
-	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_GATLING + 1)];
+	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, two_fronts::SonoCursorBase + two_fronts::WeaponCount)];
+	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, two_fronts::SonoCursorBase + two_fronts::WeaponCount)];
 	const uint8_t *redTrn = GetInfravisionTRN();
 
 	constexpr int MaxWidth = 28 * 3;
@@ -548,7 +554,7 @@ void CreateHalfSizeItemSprites()
 			createHalfSize((*pCursCels2)[i], outputIndex);
 		}
 	}
-	for (int i = 0; i < 3; ++i)
+	for (unsigned i = 0; i < two_fronts::WeaponCount; ++i)
 		createHalfSize((*SonoInventorySprites)[i], two_fronts::SonoCursorBase + i);
 }
 

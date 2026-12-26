@@ -2,3 +2,15 @@ id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName
 IDI_TF_PISTOL	0	Weapon	One-handed	TF_PISTOL	Bow	NONE	SonoLaser Pistol	Pistol	1	255	1	4	0	0	0	0	0		NONE	Null	false	100
 IDI_TF_SNIPER	0	Weapon	Two-handed	TF_SNIPER	Bow	NONE	SonoLaser Sniper Rifle	Sniper	1	255	12	12	0	0	0	0	0		NONE	Null	false	300
 IDI_TF_GATLING	0	Weapon	Two-handed	TF_GATLING	Bow	NONE	SonoLaser Gatling	Gatling	1	255	1	4	0	0	0	0	0		NONE	Null	false	200
+IDI_TF_CONVENTIONALPISTOL	0	Weapon	One-handed	232	Bow	NONE	Conventional Pistol	Pistol	1	255	1	3	0	0	0	0	0		NONE	Null	false	200
+IDI_TF_CONVENTIONALSNIPER	0	Weapon	Two-handed	233	Bow	NONE	Conventional Sniper Rifle	Sniper	1	255	8	8	0	0	0	0	0		NONE	Null	false	600
+IDI_TF_CONVENTIONALGATLING	0	Weapon	Two-handed	234	Bow	NONE	Conventional Gatling	Gatling	1	255	1	3	0	0	0	0	0		NONE	Null	false	400
+IDI_TF_PLASMAPISTOL	0	Weapon	One-handed	235	Bow	NONE	SonoPlasma Pistol	Pistol	1	255	1	8	0	0	0	0	0		NONE	Null	false	300
+IDI_TF_PLASMASNIPER	0	Weapon	Two-handed	236	Bow	NONE	SonoPlasma Sniper Rifle	Sniper	1	255	28	28	0	0	0	0	0		NONE	Null	false	900
+IDI_TF_PLASMAGATLING	0	Weapon	Two-handed	237	Bow	NONE	SonoPlasma Gatling	Gatling	1	255	1	8	0	0	0	0	0		NONE	Null	false	600
+IDI_TF_RESONANCEPISTOL	0	Weapon	One-handed	238	Bow	NONE	SonoResonance Pistol	Pistol	1	255	1	12	0	0	0	0	0		NONE	Null	false	400
+IDI_TF_RESONANCESNIPER	0	Weapon	Two-handed	239	Bow	NONE	SonoResonance Sniper Rifle	Sniper	1	255	44	44	0	0	0	0	0		NONE	Null	false	1200
+IDI_TF_RESONANCEGATLING	0	Weapon	Two-handed	240	Bow	NONE	SonoResonance Gatling	Gatling	1	255	1	12	0	0	0	0	0		NONE	Null	false	800
+IDI_TF_GRAVITYPISTOL	0	Weapon	One-handed	241	Bow	NONE	Gravity Pistol	Pistol	1	255	1	16	0	0	0	0	0		NONE	Null	false	500
+IDI_TF_GRAVITYSNIPER	0	Weapon	Two-handed	242	Bow	NONE	Gravity Sniper Rifle	Sniper	1	255	60	60	0	0	0	0	0		NONE	Null	false	1500
+IDI_TF_GRAVITYGATLING	0	Weapon	Two-handed	243	Bow	NONE	Gravity Gatling	Gatling	1	255	1	16	0	0	0	0	0		NONE	Null	false	1000

@@ -7,11 +7,13 @@ using namespace devilution::two_fronts;
 
 #define CHECK(condition) do { if (!(condition)) { std::cerr << "FAIL line " << __LINE__ << ": " #condition "\n"; std::exit(1); } } while (false)
 
-static_assert(MarineStartingInventory.size() == 4);
-static_assert(MarineStartingInventory[0] == StarterItem::Pistol);
-static_assert(MarineStartingInventory[1] == StarterItem::Sniper);
-static_assert(MarineStartingInventory[2] == StarterItem::Gatling);
-static_assert(MarineStartingInventory[3] == StarterItem::WarriorBuckler);
+static_assert(MarineStartingInventory.size() == 16);
+static_assert(MarineStartingInventory[0] == StarterItem::WarriorBuckler);
+static_assert(MarineStartingInventory[1] == StarterItem::Pistol);
+static_assert(MarineStartingInventory[2] == StarterItem::Sniper);
+static_assert(MarineStartingInventory[3] == StarterItem::Gatling);
+static_assert(ProjectileTier(StarterItem::ConventionalPistol) == -1);
+static_assert(ProjectileTier(StarterItem::GravityGatling) == 3);
 static_assert(FindFirearm(StarterItem::WarriorBuckler) == nullptr);
 static_assert(FindFirearm(StarterItem::Pistol)->shotIntervalMs == 500);
 static_assert(FindFirearm(StarterItem::Sniper)->shotIntervalMs == 1500);
@@ -41,6 +43,18 @@ void CheckCadence(StarterItem item, uint32_t stepMs, unsigned expected, int expe
 
 int main()
 {
+    FirearmClock spin;
+    CHECK(!spin.SpunUp(StarterItem::Gatling));
+    for(unsigned t=0;t<10;++t){spin.Advance(50);spin.SpunUp(StarterItem::Gatling);}
+    CHECK(spin.SpunUp(StarterItem::Gatling));
+    for(unsigned t=0;t<24;++t)spin.Advance(50);
+    CHECK(!spin.SpunUp(StarterItem::Gatling));
+    CHECK(!spin.SpunUp(StarterItem::GravityGatling));
+    for (unsigned i=0;i<WeaponCount;++i) {
+        const auto item=static_cast<StarterItem>(i);
+        CHECK(FindFirearm(item)!=nullptr);
+        CHECK(FindFirearm(item)->shotIntervalMs == (Family(item)==0?500:Family(item)==1?1500:100));
+    }
 	for (uint32_t step : { 50U, 33U, 25U }) {
 		CheckCadence(StarterItem::Pistol, step, 30, 60);
 		CheckCadence(StarterItem::Sniper, step, 10, 100);

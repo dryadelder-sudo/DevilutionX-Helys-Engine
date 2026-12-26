@@ -1,4 +1,5 @@
 #pragma once
+#include "two_fronts/firearm_trace.hpp"
 
 #include <memory>
 #include <cstdint>
@@ -44,6 +45,7 @@ bool FirstPersonQaSandboxAllowTick();
 bool FirstPersonQaSandboxAllowActorTick();
 bool FirstPersonQaSandboxActorsFrozen();
 int FirstPersonMeleeTarget();
+two_fronts::AimRay FirstPersonFirearmAim();
 bool FirstPersonHandleEvent(const SDL_Event &event);
 struct GameAction;
 bool FirstPersonHandleTouchEvent(const SDL_Event &event);

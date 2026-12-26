@@ -130,7 +130,7 @@ int8_t ItemCAnimTbl[] = {
 	36, 36, 37, 38, 38, 38, 38, 38, 41, 42,
 	8, 8, 8, 17, 0, 6, 8, 11, 11, 3,
 	3, 1, 6, 6, 6, 1, 8, 6, 11, 3,
-	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45
+	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57
 };
 
 /** Maps of drop sounds effect of placing the item in the inventory. */
@@ -178,7 +178,7 @@ SfxID ItemInvSnds[] = {
 	SfxID::ItemArmor,
 	SfxID::ItemLeather,
 	SfxID::ItemLeather,
-	SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow,
+	SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow, SfxID::ItemBow,
 };
 
 namespace {
@@ -321,7 +321,7 @@ int8_t ItemAnimLs[] = {
 	15,
 	15,
 	15,
-	1, 1, 1,
+	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
 };
 /** Maps of drop sounds effect of dropping the item on ground. */
 SfxID ItemDropSnds[] = {
@@ -368,7 +368,7 @@ SfxID ItemDropSnds[] = {
 	SfxID::ItemArmorFlip,
 	SfxID::ItemLeatherFlip,
 	SfxID::ItemLeatherFlip,
-	SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip,
+	SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip, SfxID::ItemBowFlip,
 };
 /** Maps from Griswold premium item number to a quality level delta as added to the base quality level. */
 int itemLevelAdd[] = {
@@ -2437,10 +2437,10 @@ void InitItemGFX()
 		itemanims[i] = LoadCel(arglist, ItemAnimWidth);
 	}
 	auto sono = LoadClxSheet("two_fronts\\sono_laser\\floor_items.clx");
-	if (ClxSpriteSheet { sono }.numLists() != 3)
+	if (ClxSpriteSheet { sono }.numLists() != two_fronts::WeaponCount)
 		app_fatal("Invalid SonoLaser floor sprite sheet");
 	two_fronts::TranslateSonoLaser(sono);
-	for (int i = 0; i < 3; ++i)
+	for (unsigned i = 0; i < two_fronts::WeaponCount; ++i)
 		itemanims[43 + i] = sono[i].clone();
 }
 

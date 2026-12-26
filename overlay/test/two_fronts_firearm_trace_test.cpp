@@ -5,6 +5,13 @@
 using namespace devilution::two_fronts;
 int main()
 {
+    const AimRay ray{0.5,0.5,1.0,0.0,1.15,0.0,true};
+    assert(ray.Allows(5.5,0.5));
+    assert(!ray.Allows(5.5,1.5));
+    assert(!ray.Allows(-0.5,0.5));
+    const AimRay high{0.5,0.5,1.0,0.0,1.15,0.5,true};
+    assert(!high.Allows(5.5,0.5));
+
     auto never=[](int,int){return false;};
     auto wall=[](int x,int y){return x==3 && y==0;};
     auto enemy=[](int x,int y){return x==2 && y==0;};

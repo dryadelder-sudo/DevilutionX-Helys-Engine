@@ -402,7 +402,7 @@ public:
     }
     void Write(std::ostream &o,const ReadbackTotals &process)const {
         o<<std::fixed<<std::setprecision(3);
-        o<<"HELYS AUTODIAGNOSTICS schema=13 version="<<DiagnosticsBuildVersion<<"\n"
+        o<<"HELYS AUTODIAGNOSTICS schema=14 version="<<DiagnosticsBuildVersion<<"\n"
          <<"V86.1 samples include all observed draw/interval stutters >=25 ms until bounded retention rolls over; STATIC PREWARM events measure load-time cache preparation.\n"
          <<"Local process report. UI coverage means observed flags, not visual parity.\n"
          <<"Readbacks count submitted Vulkan image-to-host-buffer copies (not SDL screenshots).\n"

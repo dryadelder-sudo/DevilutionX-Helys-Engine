@@ -7,38 +7,32 @@ inline constexpr int SonoMappingBase = 20000;
 inline constexpr int SonoCursorBase = ICURS_TF_PISTOL;
 constexpr bool IsSonoItem(int index)
 {
-    return index >= IDI_TF_PISTOL && index <= IDI_TF_GATLING;
+    return index >= IDI_TF_PISTOL && index < IDI_TF_PISTOL + int(WeaponCount);
 }
 constexpr bool IsSonoMapping(int id)
 {
-    return id >= SonoMappingBase && id < SonoMappingBase + 3;
+    return id >= SonoMappingBase && id < SonoMappingBase + int(WeaponCount);
 }
 constexpr int SonoArtIndex(int cursor)
 {
-    return cursor >= SonoCursorBase && cursor < SonoCursorBase + 3 ? cursor - SonoCursorBase : -1;
+    return cursor >= SonoCursorBase && cursor < SonoCursorBase + int(WeaponCount) ? cursor - SonoCursorBase : -1;
 }
 constexpr _item_indexes SonoNativeIndex(StarterItem item)
 {
-    switch (item) {
-    case StarterItem::Pistol: return IDI_TF_PISTOL;
-    case StarterItem::Sniper: return IDI_TF_SNIPER;
-    case StarterItem::Gatling: return IDI_TF_GATLING;
-    case StarterItem::WarriorBuckler: return IDI_WARRSHLD;
-    }
-    return IDI_NONE;
+    return item == StarterItem::WarriorBuckler ? IDI_WARRSHLD :
+        static_cast<_item_indexes>(IDI_TF_PISTOL + static_cast<int>(item));
 }
 constexpr StarterItem SonoStarterItem(int index)
 {
-    return index == IDI_TF_PISTOL ? StarterItem::Pistol :
-        index == IDI_TF_SNIPER ? StarterItem::Sniper :
-        index == IDI_TF_GATLING ? StarterItem::Gatling : StarterItem::WarriorBuckler;
+    return IsSonoItem(index) ? static_cast<StarterItem>(index - IDI_TF_PISTOL) : StarterItem::WarriorBuckler;
 }
 constexpr MarineVisual VisualForWeapon(StarterItem item, bool shield)
 {
-    switch (item) {
-    case StarterItem::Pistol: return shield ? MarineVisual::PistolShield : MarineVisual::Pistol;
-    case StarterItem::Sniper: return MarineVisual::Sniper;
-    case StarterItem::Gatling: return MarineVisual::Gatling;
+    if (item == StarterItem::WarriorBuckler) return shield ? MarineVisual::Shield : MarineVisual::Unarmed;
+    switch (Family(item)) {
+    case 0: return shield ? MarineVisual::PistolShield : MarineVisual::Pistol;
+    case 1: return MarineVisual::Sniper;
+    case 2: return MarineVisual::Gatling;
     default: return shield ? MarineVisual::Shield : MarineVisual::Unarmed;
     }
 }

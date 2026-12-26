@@ -4,7 +4,19 @@
 #include <cstdint>
 #include <ostream>
 #include <array>
+#include <cmath>
 namespace devilution::two_fronts {
+struct AimRay {
+    double x=0, y=0, dx=0, dy=0, eye=0, slope=0;
+    bool enabled=false;
+    bool Allows(double tileX, double tileY) const {
+        if (!enabled) return true;
+        const double rx=tileX-x, ry=tileY-y;
+        const double depth=rx*dx+ry*dy;
+        const double height=eye+slope*depth;
+        return depth>0 && std::abs(rx*dy-ry*dx)<=0.45 && height>=0 && height<=1.55;
+    }
+};
 enum class TraceResult { Clear, Blocked, Hit };
 template<class Blocked, class Hit>
 TraceResult TraceShot(int x, int y, int endX, int endY, Blocked blocked, Hit hit)
@@ -27,9 +39,9 @@ TraceResult TraceShot(int x, int y, int endX, int endY, Blocked blocked, Hit hit
 }
 struct SonoShotTotals {
     uint64_t attempts=0, fired=0, range=0, blocked=0, mana=0, cooldown=0, invalid=0,
-        hits=0, misses=0, damage=0, manaSpent=0;
+        hits=0, misses=0, damage=0, manaSpent=0, spinup=0, projectiles=0;
 };
-inline std::array<SonoShotTotals, 3> SonoShots{};
+inline std::array<SonoShotTotals, 15> SonoShots{};
 inline std::array<uint64_t, 6> MarineVisualChanges{};
 inline uint64_t MarineStarterInventories = 0;
 inline void WriteSonoShots(std::ostream &o)
@@ -42,7 +54,7 @@ inline void WriteSonoShots(std::ostream &o)
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired
          <<" range="<<s.range<<" blocked="<<s.blocked<<" mana="<<s.mana
          <<" cooldown="<<s.cooldown<<" invalid="<<s.invalid<<" hits="<<s.hits
-         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<'\n';
+         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<" spinup="<<s.spinup<<" projectiles="<<s.projectiles<<'\n';
     }
 }
 }

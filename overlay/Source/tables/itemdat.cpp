@@ -629,7 +629,7 @@ void LoadItemDat()
 	const std::string_view sonoFilename = "txtdata\\items\\two_fronts_sono.tsv";
 	auto sono = DataFile::loadOrDie(sonoFilename);
 	LoadItemDatFromFile(sono, sonoFilename, two_fronts::SonoMappingBase);
-	if (AllItemsList.size() != IDI_NUM_DEFAULT_ITEMS + 3)
+	if (AllItemsList.size() != IDI_NUM_DEFAULT_ITEMS + two_fronts::WeaponCount)
 		DisplayFatalErrorAndExit("Two Fronts", "Unexpected SonoLaser item table length");
 
 	lua::ItemDataLoaded();

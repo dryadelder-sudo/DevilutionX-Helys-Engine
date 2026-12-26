@@ -8,16 +8,18 @@
 namespace devilution::two_fronts {
 
 enum class StarterItem : uint8_t {
-	Pistol,
-	Sniper,
-	Gatling,
-	WarriorBuckler,
+    Pistol, Sniper, Gatling, ConventionalPistol, ConventionalSniper, ConventionalGatling, PlasmaPistol, PlasmaSniper, PlasmaGatling, ResonancePistol, ResonanceSniper, ResonanceGatling, GravityPistol, GravitySniper, GravityGatling, WarriorBuckler
 };
-
-// All four are intended for the inventory grid, not auto-equipped.
-// The concrete native IDs are provided by native_items.hpp.
-inline constexpr std::array<StarterItem, 4> MarineStartingInventory {
-	StarterItem::Pistol, StarterItem::Sniper, StarterItem::Gatling, StarterItem::WarriorBuckler
+inline constexpr unsigned WeaponCount = 15;
+constexpr unsigned Family(StarterItem item) { return static_cast<unsigned>(item) % 3; }
+constexpr bool IsGatling(StarterItem item) { return static_cast<unsigned>(item) < WeaponCount && Family(item) == 2; }
+constexpr bool IsSniper(StarterItem item) { return static_cast<unsigned>(item) < WeaponCount && Family(item) == 1; }
+constexpr int ProjectileTier(StarterItem item) {
+    const unsigned i = static_cast<unsigned>(item);
+    return i < 3 ? 0 : i < 6 ? -1 : int(i / 3) - 1;
+}
+inline constexpr std::array<StarterItem, 16> MarineStartingInventory {
+    StarterItem::WarriorBuckler, StarterItem::Pistol, StarterItem::Sniper, StarterItem::Gatling, StarterItem::ConventionalPistol, StarterItem::ConventionalSniper, StarterItem::ConventionalGatling, StarterItem::PlasmaPistol, StarterItem::PlasmaSniper, StarterItem::PlasmaGatling, StarterItem::ResonancePistol, StarterItem::ResonanceSniper, StarterItem::ResonanceGatling, StarterItem::GravityPistol, StarterItem::GravitySniper, StarterItem::GravityGatling
 };
 
 struct FirearmDefinition {
@@ -36,11 +38,23 @@ constexpr int SniperDamage(uint16_t pistolMax)
 	return pistolMax > 1 ? 4 * (pistolMax - 1) : 0;
 }
 
-inline constexpr std::array<FirearmDefinition, 3> SonoLaserWeapons { {
-	{ StarterItem::Pistol, "SonoLaser Pistol", 500, 2, 1, 4, 12, false },
-	{ StarterItem::Sniper, "SonoLaser Sniper Rifle", 1500, 10, SniperDamage(4), SniperDamage(4), 0, true },
-	{ StarterItem::Gatling, "SonoLaser Gatling", 100, 1, 1, 4, 12, true },
-} };
+inline constexpr std::array<FirearmDefinition, WeaponCount> SonoLaserWeapons {{
+    { StarterItem::Pistol, "SonoLaser Pistol", 500, 2, 1, 4, 12, false },
+    { StarterItem::Sniper, "SonoLaser Sniper Rifle", 1500, 10, 12, 12, 0, true },
+    { StarterItem::Gatling, "SonoLaser Gatling", 100, 1, 1, 4, 12, true },
+    { StarterItem::ConventionalPistol, "Conventional Pistol", 500, 2, 1, 3, 12, false },
+    { StarterItem::ConventionalSniper, "Conventional Sniper Rifle", 1500, 10, 8, 8, 0, true },
+    { StarterItem::ConventionalGatling, "Conventional Gatling", 100, 1, 1, 3, 12, true },
+    { StarterItem::PlasmaPistol, "SonoPlasma Pistol", 500, 2, 1, 8, 12, false },
+    { StarterItem::PlasmaSniper, "SonoPlasma Sniper Rifle", 1500, 10, 28, 28, 0, true },
+    { StarterItem::PlasmaGatling, "SonoPlasma Gatling", 100, 1, 1, 8, 12, true },
+    { StarterItem::ResonancePistol, "SonoResonance Pistol", 500, 2, 1, 12, 12, false },
+    { StarterItem::ResonanceSniper, "SonoResonance Sniper Rifle", 1500, 10, 44, 44, 0, true },
+    { StarterItem::ResonanceGatling, "SonoResonance Gatling", 100, 1, 1, 12, 12, true },
+    { StarterItem::GravityPistol, "Gravity Pistol", 500, 2, 1, 16, 12, false },
+    { StarterItem::GravitySniper, "Gravity Sniper Rifle", 1500, 10, 60, 60, 0, true },
+    { StarterItem::GravityGatling, "Gravity Gatling", 100, 1, 1, 16, 12, true },
+}};
 
 constexpr const FirearmDefinition *FindFirearm(StarterItem item)
 {
@@ -64,11 +78,25 @@ inline constexpr int ManaUnit = 64;
 class FirearmClock {
 public:
 	bool Ready() const { return remainingMs_ <= 0; }
+    bool SpunUp(StarterItem item) {
+        if (!IsGatling(item)) return true;
+        if (spinItem_ != item) { spinMs_ = 0; spinItem_ = item; }
+        spinRequestMs_ = 150;
+        return spinMs_ >= 500;
+    }
+    unsigned SpinMs() const { return spinMs_; }
 	// Native callers may advance time once independently of attack requests.
 	// Keep sub-tick carry only on the tick a cooldown expires.
 	void Advance(uint32_t elapsedMs)
 	{
-		if (remainingMs_ <= 0) {
+		if (spinRequestMs_ > 0) {
+            spinMs_ = std::min(500U, spinMs_ + elapsedMs);
+            spinRequestMs_ = elapsedMs >= spinRequestMs_ ? 0 : spinRequestMs_ - elapsedMs;
+        } else {
+            const unsigned decay = elapsedMs / 2;
+            spinMs_ = decay >= spinMs_ ? 0 : spinMs_ - decay;
+        }
+        if (remainingMs_ <= 0) {
 			remainingMs_ = 0;
 			continuous_ = false;
 		} else {
@@ -116,7 +144,9 @@ public:
 	}
 
 private:
-	int64_t remainingMs_ = 0;
+	unsigned spinMs_ = 0, spinRequestMs_ = 0;
+    StarterItem spinItem_ = StarterItem::WarriorBuckler;
+    int64_t remainingMs_ = 0;
 	StarterItem previousItem_ = StarterItem::WarriorBuckler;
 	bool continuous_ = false;
 };
