@@ -598,6 +598,8 @@ size_t ArchitectureNextModel=0;
 unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
+// Dormant until a dedicated shadow-only renderer is designed.
+constexpr bool ActorMakerEnabled=false;
 bool ActorWorkshopMode=false,ActorWorkshopGrid=false;
 Vec2 ActorWorkshopRoot{};
 double ActorWorkshopOriginalYaw=0,ActorWorkshopOriginalPitch=0;
@@ -3144,7 +3146,7 @@ std::shared_ptr<const ActorReliefGrid> ResolveActorRelief(const Billboard &billb
     if(billboard.entity.kind!=SceneEntityKind::Towner && billboard.entity.kind!=SceneEntityKind::Monster)
         return {};
     ++ReliefEvidence.eligible;
-    if(ReliefMode==ActorReliefMode::Off)return {};
+    if(!ActorMakerEnabled||ReliefMode==ActorReliefMode::Off)return {};
     if(ReliefEvidence.accepted>=128){++ReliefEvidence.budget;return {};}
     if(!pixels.reliefAnalyzed) {
         pixels.actorRelief=BuildActorRelief(pixels.pixels.data(),pixels.width,pixels.height,pixels.pixels.size());
@@ -6527,14 +6529,17 @@ void CompactDevButton(int slot)
         break;
     case 11:CompactDevOpen=false;break;
     case 12:
+        if(!ActorMakerEnabled)break;
         ReliefMode=static_cast<ActorReliefMode>((unsigned(ReliefMode)+1)%4);
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR RELIEF mode="+std::to_string(unsigned(ReliefMode)));
         RedrawEverything();break;
     case 13:
+        if(!ActorMakerEnabled)break;
         ActorWarpEnabled=!ActorWarpEnabled;
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
     case 14:{
+        if(!ActorMakerEnabled)break;
         WorkshopTrace trace(WorkshopAction::Enter,64);
         if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||WorkshopBusy()||
             GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen){trace.Reject("context");break;}
@@ -6693,7 +6698,7 @@ void DrawCompactMenu(const Surface &out)
             QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF",
             ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
-            if(!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+            if((ActorMakerEnabled||i<12||i>14)&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
         if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -8100,7 +8105,7 @@ void FirstPersonDiagnosticTick()
         StopDirectPresentation();ResetVulkanWorldFrame();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();
     }
 #ifdef __ANDROID__
-    WorkshopPollQueue();
+    if(ActorMakerEnabled)WorkshopPollQueue();
     if(NativeBenchPending&&leveltype!=DTYPE_TOWN&&SandboxReady()){
         NativeBenchPending=false;
         NativeBenchEnter();
@@ -8408,7 +8413,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
-            const bool requestWarp=!NativeBenchActive()&&!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
+            const bool requestWarp=ActorMakerEnabled&&!NativeBenchActive()&&!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
             std::optional<ClxSprite> neighbor;double weight=0;
             const auto sprite=IsoCapture?(*monster.animInfo.sprites)[monster.animInfo.getFrameToUseForRendering(!FirstPersonQaSandboxActorsFrozen())]:MonsterSprite(monster,position,requestWarp,&neighbor,&weight);
             sprites.push_back({position,sprite,trn,NativeBenchActive()?0:LightAt(monster.position.tile.x,monster.position.tile.y,p.depth),1.8,0,false,
