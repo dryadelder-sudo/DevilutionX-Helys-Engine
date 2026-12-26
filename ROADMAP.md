@@ -11,7 +11,8 @@ evaluate a simple untextured, non-visible proxy (generic capsule/primitive or
 authorized authored geometry) for casting shadows only. It must not replace
 sprites, change collision or AI, or write gameplay cache. Test shadow alignment,
 motion, resource budget and diagnostic reports before enabling it.
-Two Fronts stays archived until the maintainer authorizes integration.
+Two Fronts integration is now authorized and active; source-only port, no APK
+CI. See TWO_FRONTS.md for the staged WIP and remaining native gates.
 
 Each completed GitHub checkpoint = verified Drive backup. Document progress,
 decisions, tests, known problems and the next action continuously.

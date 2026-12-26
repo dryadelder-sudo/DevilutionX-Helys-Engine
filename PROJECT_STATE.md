@@ -2,6 +2,22 @@
 
 Last reviewed: 2026-12-26.
 
+## Two Fronts integration — active source-only WIP
+
+Maintainer authorizes integration and all necessary changes, with automatic
+diagnostics and no build. WIP source `4a758e1925aa3bc01e8d38392798706187a4a21f`,
+tree `320c09e15b038a1ee7bfdb6a95680d0d273d0e07`, on Helys overlay branch.
+Implemented portable original Marine/SonoLaser contracts, gated native
+stat/skill/regen and tick hooks, and automatic native movement/phase/animation
+sample plus suspected-stall watchdog in passive reports. Four standalone
+portable tests passed. No native engine compile or Android build. Class ID 6
+remains unregistered; no usable Marine, no item or sprite runtime integration,
+no claim of fixed movement. Legacy source differs substantially; 19 patch
+reject files recorded during audit. Source CI pin remains the 0.9.9
+sprite-only source (not this WIP). Next steps and exact migration status:
+TWO_FRONTS.md. No legacy repo and no key changes. Actor Maker remains off.
+Archive WIP checkpoint to restricted Drive; 0.9.9 backup already verified.
+
 ## 0.9.9 candidate — sprite-only actors, Actor Maker disabled
 
 Maintainer explicitly deferred Actor Maker to future live shadows. Hidden and

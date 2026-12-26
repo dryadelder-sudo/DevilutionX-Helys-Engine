@@ -89,8 +89,10 @@ Current priority: sprite-only actors; Actor Maker, relief and warp remain
 disabled and dormant. Retain the separate native Live Bench for sprite QA.
 Do not implement 3D actor replacement or animation generation. Live shadows
 are a future milestone; reuse only generic/authorized non-visible shadow
-proxies after a shared shadow pass is implemented. No Two Fronts integration
-until the maintainer authorizes it. No build merely for a handoff.
+proxies after a shared shadow pass is implemented. The maintainer has now
+authorized Two Fronts integration into Helys, with automatic diagnostics.
+No Android build or CI dispatch until explicitly requested again. See
+TWO_FRONTS.md for exact WIP and gates.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 
