@@ -2,6 +2,26 @@
 
 Last reviewed: 2026-12-26.
 
+## 0.9.8 — one-run / one-job packaging refinement
+
+Maintainer stopped the previous run 51919663458 and explicitly requests all
+build, relink and signature stages in a single Actions job. No additional
+run dispatched. On main, preserve source pin
+`284dceb2d1fe9296316fb982a8bed44a430c2dfa`, versionCode 17 and permanent signer.
+Only job: Build + LGPL Relink + Sign. No inter-job APK transfer; unpack the
+matching archived recipient kit into fresh source and dependency directories,
+use a new Gradle home with no shared build-cache reuse, validate both LGPL
+markers and source/kit checksums, recheck the original unsigned APK hash,
+sign/verify and publish only the final APK. Source/kit and relink evidence
+remain separate downloadable evidence artifacts. Protected environment on the
+single job; signing secrets scoped to final step. Same runner (not a separate
+VM for relink/sign). Four local packaging tests and static workflow contract
+passed. Actual Android CI and handset update checks pending. No new game
+source changes, no legacy CI and no Two Fronts changes. Next: review the
+single-job workflow, wait for maintainer dispatch authorization, then provide
+run link without polling. Archive exact CI checkpoint to restricted Drive.
+Do not uninstall 0.9.7.
+
 ## 0.9.8 — APK delivery correction (maintainer test failure)
 
 - Maintainer confirms 0.9.7 installed, 0.9.8 rejected by handset; requests a

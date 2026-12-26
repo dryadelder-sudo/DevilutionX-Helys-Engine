@@ -355,7 +355,7 @@ Canvas test policy: preview geometry is temporary, separated from future gamepla
 
 ### CI migration: Helys only
 
-The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink job is mandatory and runs before the isolated protected signing job. No credentials in the build/relink jobs, no PR/push signing triggers, no checkout of legacy CI, and no disclosure of signing material. The maintainer subsequently approved public direct delivery of the one production-signed APK after build, LGPL relink and package checks; see BUILD.md. Tagged stable release promotion still requires acceptance.
+The active workflow lives on Helys `main`; the former private release CI is historical and must remain disabled/untouched. Use the source pin and baseline SHA in `ci/android/manifest.json`, materialize from the already published 0.8 matching source archive, and verify exact prepared digest before build. The independent LGPL offline relink is mandatory and runs before the final protected signing step. The previous separate-job structure has been superseded by the one-job maintainer decision in BUILD.md. No credentials in the build/relink steps, no PR/push signing triggers, no checkout of legacy CI, and no disclosure of signing material. The maintainer subsequently approved public direct delivery of the one production-signed APK after build, LGPL relink and package checks; see BUILD.md. Tagged stable release promotion still requires acceptance.
 
 
 ### Live native actor bench acceptance
@@ -386,3 +386,15 @@ debug-signed candidate in downloadable APK outputs. Keep prior versions and
 data intact. Public direct archive is approved by the maintainer, while
 device acceptance remains a separate gate. See BUILD.md for three artifacts,
 regression tests and error escalation.
+
+
+### Single-run / single-job contract (2026-12-26)
+
+Maintainer explicitly requested one Actions job covering the original build,
+independent recipient-kit relink and signature. Keep the final APK local
+through the relink and signature checks, and publish only the final
+INSTALL-APK. Relink is a clean archive-based build with isolated Gradle home,
+native dependency source and no build-cache reuse; it does not replace the
+original APK. Same protected runner, secrets only on the final signing step.
+Corrected workflow awaits explicit dispatch; previous run 51919663458 was
+stopped by the maintainer. See BUILD.md.
