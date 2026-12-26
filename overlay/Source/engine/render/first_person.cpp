@@ -1,5 +1,6 @@
 #include "engine/render/first_person.hpp"
 #include "two_fronts/motion_watch.hpp"
+#include "engine/render/first_person_weapon_model.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1556,6 +1557,63 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
 	}
 }
 
+// Foreground model uses the same native ordered GPU triangle overlay as the
+// procedural weapon path; CPU fallback projects the very same faces.
+bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,bool zoom)
+{
+    const unsigned family=two_fronts::Family(id);
+    static std::array<WeaponModel,3> models;
+    static std::array<bool,3> tried{};
+    static const char *paths[]={"two_fronts/models/pistol.hwm","two_fronts/models/sniper.hwm","two_fronts/models/minigun.hwm"};
+    if(!tried[family]){
+        tried[family]=true;
+        size_t size=0;
+        auto file=OpenAsset(paths[family],size);
+        if(file.ok()&&size>=12&&size<=50000){
+            std::vector<uint8_t> data(size);
+            if(file.read(data.data(),size))ParseWeaponModel(data.data(),data.size(),models[family]);
+        }
+    }
+    if(models[family].faces.empty())return false;
+    static double rotorAngle=0;
+    static uint32_t last=0;
+    const uint32_t now=SDL_GetTicks();
+    const double dt=std::min(.10,double(now-last)/1000.0);
+    last=now;
+    if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->firearmClock.SpinMs()/500.0,2*Pi);
+    auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom);
+    if(faces.empty())return false;
+    // Placeholder high-contrast palette. Final Two Fronts textures are a later art pass.
+    const std::array<std::array<int,3>,5> base{{{{92,135,150}},{{124,128,134}},{{91,163,116}},{{162,120,183}},{{84,102,183}}}};
+    const auto &tint=base[static_cast<unsigned>(id)/3];
+    std::array<std::array<uint8_t,8>,3> palette{};
+    for(unsigned role=0;role<3;++role)for(unsigned shade=0;shade<8;++shade){
+        const double k=.44+.10*shade;
+        const int r=int(tint[0]*k),g=int(tint[1]*k),b=int(tint[2]*k);
+        int best=std::numeric_limits<int>::max();
+        for(unsigned i=1;i<256;++i){
+            const auto v=logical_palette[i];
+            const int dr=int(v.r)-r,dg=int(v.g)-g,db=int(v.b)-b;
+            const int d=dr*dr+dg*dg+db*db;
+            if(d<best){best=d;palette[role][shade]=uint8_t(i);}
+        }
+    }
+    for(const auto &face:faces){
+        const auto color=palette[face.role][face.shade];
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        if(DirectPrepared){
+            const auto v=system_palette[color];
+            const auto rgba=DirectRgba(v.r,v.g,v.b);
+            DirectInput.weaponTriangles.push_back({face.points,{rgba,rgba,rgba},unsigned(out.h())});
+            continue;
+        }
+#endif
+        RasterWeaponFace(out,face,color);
+    }
+    ++two_fronts::WeaponModelFrames[family];
+    return true;
+}
+
 void DrawViewWeapon(const Surface &output, int viewHeight)
 {
 	if (Modal() || MyPlayer->hasNoLife() || leveltype == DTYPE_TOWN) return;
@@ -1596,7 +1654,10 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 	}
 	if (!weapon->isEmpty() && type != ItemType::Shield) {
         if (two_fronts::IsSonoItem(weapon->IDidx)) {
-            const bool spinning = two_fronts::IsGatling(MyPlayer->EquippedSonoWeapon()) && MyPlayer->firearmClock.SpinMs() > 0;
+            const auto id=MyPlayer->EquippedSonoWeapon();
+            if(two_fronts::FindFirearm(id)!=nullptr&&DrawFirearmModel(out,id,bob,SniperZoom))return;
+            ++two_fronts::WeaponModelFallbacks;
+            const bool spinning = two_fronts::IsGatling(id) && MyPlayer->firearmClock.SpinMs() > 0;
             const double shake = spinning ? std::sin(SDL_GetTicks() * 0.09) * 0.015 : 0;
             DrawViewItem(out, *weapon, out.w() * (SniperZoom ? 0.50 : 0.66), out.h() * 1.02 + bob,
                 out.w() * 0.26, out.h() * (SniperZoom ? 0.43 : 0.56), shake, std::min(1, weaponLight));
@@ -7887,7 +7948,13 @@ two_fronts::AimRay FirstPersonFirearmAim()
     if (!FirstPersonMouseLook() || MyPlayer == nullptr) return {};
     UpdateCamera();
     const auto f=Forward(Yaw);
-    return {Camera.x, Camera.y, f.x, f.y, ViewEyeHeight(), Pitch, true};
+    double maxDepth=FarPlane;
+    const auto *weapon=two_fronts::FindFirearm(MyPlayer->EquippedSonoWeapon());
+    if(weapon&&weapon->maxRangeTiles)maxDepth=std::min(maxDepth,double(weapon->maxRangeTiles)*std::sqrt(2.0));
+    const double eye=ViewEyeHeight();
+    if(Pitch<-.001)maxDepth=std::min(maxDepth,eye/-Pitch);
+    if(Pitch>.001)maxDepth=std::min(maxDepth,(RoomHeight-eye)/Pitch);
+    return {Camera.x, Camera.y, f.x, f.y, eye, Pitch, true,maxDepth};
 }
 
 void FirstPersonUpdateTarget()

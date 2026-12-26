@@ -5,10 +5,12 @@
 #include <ostream>
 #include <array>
 #include <cmath>
+#include <limits>
 namespace devilution::two_fronts {
 struct AimRay {
     double x=0, y=0, dx=0, dy=0, eye=0, slope=0;
     bool enabled=false;
+    double maxDepth=64;
     bool Allows(double tileX, double tileY) const {
         if (!enabled) return true;
         const double rx=tileX-x, ry=tileY-y;
@@ -37,24 +39,74 @@ TraceResult TraceShot(int x, int y, int endX, int endY, Blocked blocked, Hit hit
     }
     return TraceResult::Clear;
 }
+// Hard walls take precedence over occupants. Native callers classify
+// intact breakables separately from ordinary solid objects.
+enum class ImpactKind { None, Wall, Object, Monster };
+struct Impact { ImpactKind kind=ImpactKind::None; int x=0,y=0; };
+template<class Classify>
+Impact TraceTileImpact(int x,int y,int endX,int endY,Classify classify)
+{
+    Impact result;
+    const auto trace=TraceShot(x,y,endX,endY,
+        [&](int tx,int ty){return classify(tx,ty)==ImpactKind::Wall;},
+        [&](int tx,int ty){const auto k=classify(tx,ty);if(k==ImpactKind::Object||k==ImpactKind::Monster){result={k,tx,ty};return true;}return false;});
+    if(trace==TraceResult::Blocked)result.kind=ImpactKind::Wall;
+    return result;
+}
+template<class Classify>
+Impact TraceRayImpact(const AimRay &ray,Classify classify)
+{
+    if(!ray.enabled||!std::isfinite(ray.x)||!std::isfinite(ray.y)||!std::isfinite(ray.dx)||!std::isfinite(ray.dy)||
+       !std::isfinite(ray.maxDepth)||ray.maxDepth<=0||std::abs(ray.x)>10000||std::abs(ray.y)>10000)
+        return {};
+    int x=int(std::floor(ray.x)),y=int(std::floor(ray.y));
+    const int sx=ray.dx<0?-1:1,sy=ray.dy<0?-1:1;
+    const double inf=std::numeric_limits<double>::infinity();
+    const double stepX=std::abs(ray.dx)<1e-10?inf:1/std::abs(ray.dx);
+    const double stepY=std::abs(ray.dy)<1e-10?inf:1/std::abs(ray.dy);
+    double tx=std::isinf(stepX)?inf:(sx>0?x+1-ray.x:ray.x-x)*stepX;
+    double ty=std::isinf(stepY)?inf:(sy>0?y+1-ray.y:ray.y-y)*stepY;
+    for(unsigned n=0;n<512;++n){
+        const double t=std::min(tx,ty);
+        if(t>ray.maxDepth||!std::isfinite(t))break;
+        if(std::abs(tx-ty)<1e-8){
+            if(classify(x+sx,y)==ImpactKind::Wall&&classify(x,y+sy)==ImpactKind::Wall)
+                return {ImpactKind::Wall,x,y};
+            x+=sx;y+=sy;tx+=stepX;ty+=stepY;
+        }else if(tx<ty){x+=sx;tx+=stepX;}else{y+=sy;ty+=stepY;}
+        const auto kind=classify(x,y);
+        if(kind!=ImpactKind::None)return {kind,x,y};
+    }
+    return {};
+}
+template<class Visit>
+void VisitGravityFootprint(int x,int y,Visit visit)
+{
+    visit(x,y);
+    for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
+        if(dx||dy)visit(x+dx,y+dy);
+}
 struct SonoShotTotals {
     uint64_t attempts=0, fired=0, range=0, blocked=0, mana=0, cooldown=0, invalid=0,
-        hits=0, misses=0, damage=0, manaSpent=0, spinup=0, projectiles=0;
+        hits=0, misses=0, damage=0, manaSpent=0, spinup=0, projectiles=0, objects=0, splashVictims=0, impacts=0;
 };
 inline std::array<SonoShotTotals, 15> SonoShots{};
 inline std::array<uint64_t, 6> MarineVisualChanges{};
 inline uint64_t MarineStarterInventories = 0;
+inline std::array<uint64_t,3> WeaponModelFrames{};
+inline uint64_t WeaponModelFallbacks=0;
 inline void WriteSonoShots(std::ostream &o)
 {
     o << "MARINE_SCALE source=32x40 rendered=64x80 nearest=2 starter_inventories=" << MarineStarterInventories << '\n';
     for (size_t i=0;i<MarineVisualChanges.size();++i)
         o << "MARINE_VISUAL id=" << i << " changes=" << MarineVisualChanges[i] << '\n';
+    o<<"WEAPON_MODELS pistol="<<WeaponModelFrames[0]<<" sniper="<<WeaponModelFrames[1]<<" gatling="<<WeaponModelFrames[2]<<" fallback="<<WeaponModelFallbacks<<'\n';
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired
          <<" range="<<s.range<<" blocked="<<s.blocked<<" mana="<<s.mana
          <<" cooldown="<<s.cooldown<<" invalid="<<s.invalid<<" hits="<<s.hits
-         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<" spinup="<<s.spinup<<" projectiles="<<s.projectiles<<'\n';
+         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<" spinup="<<s.spinup<<" projectiles="<<s.projectiles<<" objects="<<s.objects<<" splash_victims="<<s.splashVictims<<" impacts="<<s.impacts<<'\n';
     }
 }
 }

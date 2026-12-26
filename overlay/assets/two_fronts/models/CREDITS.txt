@@ -1,0 +1,9 @@
+Helys Engine weapon view-model art — derived low-poly mesh only.
+Minigun — SebastL, CC BY 3.0: https://www.blendswap.com/blends/view/48103
+sniper rifle — blenderuser.hp, CC BY 3.0: https://www.blendswap.com/blends/view/25884
+Desert Eagle [High Poly] — NewlyNewNewbie, CC BY 4.0: https://blendswap.com/blend/28275
+Licenses: https://creativecommons.org/licenses/by/3.0/ and https://creativecommons.org/licenses/by/4.0/
+Modifications: selected geometry, normalized axes, independent rotor, decimation,
+quantized triangle export and placeholder materials; no original studio scenes or HDR,
+normal textures or other extraneous third-party data distributed here.
+Original authors retain their rights. License texts enclosed.

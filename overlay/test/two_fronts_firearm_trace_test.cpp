@@ -21,6 +21,28 @@ int main()
     assert(TraceShot(0,0,5,0,never,never)==TraceResult::Clear);
     auto corner=[](int x,int y){return (x==1&&y==0)||(x==0&&y==1);};
     assert(TraceShot(0,0,4,4,corner,never)==TraceResult::Blocked);
+    const auto classify=[](int x,int y){
+        if(x==4&&y==0)return ImpactKind::Wall;
+        if(x==2&&y==0)return ImpactKind::Object;
+        if(x==3&&y==0)return ImpactKind::Monster;
+        return ImpactKind::None;
+    };
+    assert(TraceTileImpact(0,0,5,0,classify).kind==ImpactKind::Object);
+    assert(TraceRayImpact(ray,classify).kind==ImpactKind::Object);
+    const auto behind=[](int x,int y){
+        if(x==2&&y==0)return ImpactKind::Wall;
+        if(x==3&&y==0)return ImpactKind::Object;
+        return ImpactKind::None;
+    };
+    assert(TraceRayImpact(ray,behind).kind==ImpactKind::Wall);
+    AimRay shortRay=ray;shortRay.maxDepth=1;
+    assert(TraceRayImpact(shortRay,classify).kind==ImpactKind::None);
+    const AimRay offsetRay{0.25,0.9,1,0,1.0,0,true};
+    assert(TraceRayImpact(offsetRay,classify).kind==ImpactKind::Object);
+    const AimRay diagonal{.5,.5,.707106781,.707106781,1,0,true};
+    assert(TraceRayImpact(diagonal,[&](int x,int y){return corner(x,y)?ImpactKind::Wall:ImpactKind::None;}).kind==ImpactKind::Wall);
+    unsigned tiles=0,center=0;VisitGravityFootprint(4,5,[&](int x,int y){assert(std::abs(x-4)<=1&&std::abs(y-5)<=1);++tiles;if(x==4&&y==5)++center;});
+    assert(tiles==9&&center==1);
     FirearmClock clock;
     int mana=100*ManaUnit, shots=0;
     for (int t=0;t<1000;t+=50) {

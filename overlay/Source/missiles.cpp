@@ -1771,6 +1771,12 @@ void AddElementalArrow(Missile &missile, AddMissileParameter &parameter)
 
 void AddArrow(Missile &missile, AddMissileParameter &parameter)
 {
+    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfGravity){
+        missile.duration=5;
+        missile.position.velocity={};
+        missile._miAnimFrame=1;
+        return;
+    }
 	WorldTilePosition dst = parameter.dst;
 	if (missile.position.start == dst) {
 		dst += parameter.midir;
@@ -1798,9 +1804,7 @@ void AddArrow(Missile &missile, AddMissileParameter &parameter)
 				av += 8;
 		}
 	}
-	if (missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfGravity)
-        av = 64;
-    UpdateMissileVelocity(missile, dst, av);
+	UpdateMissileVelocity(missile, dst, av);
     missile._miAnimFrame = static_cast<int>(GetDirection16(missile.position.start, dst)) + 1;
 	missile.duration = 256;
 }
@@ -2935,32 +2939,9 @@ void ProcessElementalArrow(Missile &missile)
 
 void ProcessArrow(Missile &missile)
 {
-    if (missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfGravity) {
-        const auto item = static_cast<two_fronts::StarterItem>(missile._mispllvl);
-        const auto *weapon = two_fronts::FindFirearm(item);
-        if (!weapon) { missile._miDelFlag = true; return; }
-        auto &totals = two_fronts::SonoShots[static_cast<unsigned>(item)];
-        // Damage is captured when launched; native collision checks each crossed tile.
-        missile.duration--;
-        missile._midist++;
-        const two_fronts::AimRay aim {missile.var1/1000.0,missile.var2/1000.0,missile.var3/1000.0,missile.var4/1000.0,
-            missile.var5/1000.0,missile.var6/1000.0,missile.var7!=0};
-        MoveMissile(missile,[&](Point tile) {
-            if (!InDungeonBounds(tile) || (weapon->maxRangeTiles && missile.position.start.WalkingDistance(tile)>weapon->maxRangeTiles)) {
-                missile.duration=0; return false;
-            }
-            if (tile == missile.position.start) return true;
-            if (IsMissileBlockedByTile(tile)) { missile.duration=0; return false; }
-            if (aim.Allows(tile.x+0.5,tile.y+0.5))
-                CheckMissileCol(missile, DamageType::Physical, missile._midam, missile._midam, false, tile, false);
-            return missile.duration != 0;
-        },true);
-        if (missile.duration == 0) {
-            if (missile._miHitFlag) { ++totals.hits; totals.damage += missile._midam; }
-            else ++totals.misses;
-            missile._miDelFlag = true;
-        }
-        PutMissile(missile);
+    if(missile._mitype>=MissileID::TfLaser&&missile._mitype<=MissileID::TfGravity){
+        if(--missile.duration<=0)missile._miDelFlag=true;
+        else PutMissile(missile);
         return;
     }
 	missile.duration--;

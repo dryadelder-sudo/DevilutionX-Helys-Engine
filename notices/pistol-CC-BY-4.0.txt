@@ -1,0 +1,8 @@
+Desert Eagle [High Poly]
+Author: NewlyNewNewbie
+Source: https://blendswap.com/blend/28275
+License: Creative Commons Attribution 4.0 International (CC BY 4.0)
+https://creativecommons.org/licenses/by/4.0/
+Verification: author, title and CC BY from the source listing; version 4.0 explicitly shown in user-provided screenshot dated 2026-12-26.
+Modifications for Helys Engine: game-art mesh optimization, omitted studio/hidden internal geometry, normalized transform, new UV atlas, neutral material, GLB conversion.
+Preserve attribution and identify modifications. Embedded HDR in the original private blend has not been separately license-verified; it is not included in the exported GLB.
