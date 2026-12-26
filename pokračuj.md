@@ -30,12 +30,13 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 - [Zdroj 0.9.13](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/commit/d62a7c378b42d6a5ac9d7f53e63bc1aa4733fd78). VersionName 0.9.13 / versionCode 22; 1692 souborů; hash `f5cb1e3cc5e8b3df8cfab1372b78a4de8c4c4fe058c425be420ac69397681bcb`.
 - 0.9.12 na telefonu blokovala spuštění: `misdat.tsv` chyběl koncový TAB na dvou stock řádcích (Diablo 69, Hellfire 109). 0.9.13 obnovuje přesně oba prázdné sloupce; nový test skutečného nativního tokenizeru v obou režimech chybu reprodukuje a po opravě prochází. 11 C++ + 4 Python + 2 Java testy prošly. Jeden build autorizován; bez pollingu.
+- [Build #9](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/51983838332) a [ověřená záloha hotfixu](https://drive.google.com/file/d/1_MM5zg9tE5Pq0tfvDSdJLEAkKXffA0oC/view). Telefon 0.9.13/versionCode 22 již prokazatelně vstoupil do hry; 26 368 snímků VK_DIRECT, průměr 105,284 FPS, 150 výstřelů ze čtyř Gatlingů, 129 projektilů + 21 hitscan, 5 zásahů. Záměr testu a přesnost míření neznáme. Start opraven. Detaily a neověřené kroky v PROJECT_STATE.md.
 - 0.9.12 jinak obsahuje 15 standardních zbraní, 4 tier projektilů, Conventional hitscan, FPS crosshair, zoom, spin-up, schema 14. Nový Marine má celý arzenál + buckler. Staré savy zachovány. 0.9.11 uživatel potvrdil měřítko, střelbu, kadenci odstřelovačky a automat Gatling.
 - 3D minigun, sniper, pistol připravené soukromě na Drive v `Helys-Weapon-Asset-Prep-2026-12-26.zip` (samostatný rotor, UV, GLB; CC BY kredity). Nepatří do tohoto hotfixu; textury, integrace a relativní měřítko později.
 
 ## 3. Další kroky
 
-1. Ověřit opravený 0.9.13 na telefonu: start a vstup do hry, poté nový Marine save, inventář, test všech 15 zbraní ve všech pohledech, projektily/kolize, FPS crosshair, zoom a spin-up, mana, REPORT.
+1. Start a vstup do hry u 0.9.13 potvrzeny na telefonu. Vyjasnit červený objekt vpravo ve FPS a zda uživatel mířil na nepřátele; poté kontrolovaný test všech 15 zbraní ve všech pohledech, projektily/kolize, FPS crosshair, zoom, spin-up, mana, inventář/drop/save/reload a REPORT. Žádný nový build bez souhlasu.
 2. Potom unikátní a očarované zbraně (bow affixy), další tier brnění, efekty, zvuky a létání časem. 3D weapon art zatím samostatná příprava.
 3. **Výjimka z no-auto-build:** potvrzená chyba, která nepustí uživatele do hry, znamená po opravě, testech a backupu automaticky přesně jeden opravený build; nemusíš žádat další souhlas. Ostatní buildy jen na výslovný pokyn. Po dispatchi žádný polling ani smyčky.
 4. GitHub = ověřená owner-only Drive záloha.
