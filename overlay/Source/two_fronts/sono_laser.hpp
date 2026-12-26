@@ -159,7 +159,7 @@ private:
 
 class PsionicRegeneration {
 public:
-	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64)
+	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64, uint16_t vitality = 0)
 	{
 		if (paused)
 			return;
@@ -167,8 +167,9 @@ public:
 			remainder_ = 0;
 			return;
 		}
-		// Magic / 25 mana per second, converted to fixed-point units.
-		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit;
+		// Magic / 25 mana per second, doubled per 50 base vitality (max x32).
+		const unsigned multiplier = 1U << std::min<unsigned>(vitality / 50, 5);
+		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit * multiplier;
 		const uint64_t gain = numerator / 25000;
 		remainder_ = numerator % 25000;
 		const uint64_t room = static_cast<uint64_t>(static_cast<int64_t>(maxMana64) - mana64);

@@ -574,6 +574,10 @@ public:
 	{
 		if (_pClass == HeroClass::Barbarian && item._iLoc == ILOC_TWOHAND && IsAnyOf(item._itype, ItemType::Sword, ItemType::Mace))
 			return ILOC_ONEHAND;
+		if (IsTwoFrontsMarine() && !gbIsMultiplayer && item._iLoc == ILOC_TWOHAND
+		    && two_fronts::IsSonoItem(item.IDidx)
+		    && two_fronts::MarineHeavyShieldTalent(_pBaseDex, _pBaseVit))
+			return ILOC_ONEHAND; // Native same-class weapon exclusion still applies.
 		return item._iLoc;
 	}
 

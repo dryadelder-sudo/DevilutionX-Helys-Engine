@@ -106,6 +106,12 @@ int main()
 		regen.Tick(10000, true, magic, 1000 * ManaUnit, current);
 		CHECK(current == magic * 10 * ManaUnit / 25);
 	}
+	for (uint16_t vit : { 0, 49, 50, 99, 100, 150, 200, 250, 255 }) {
+		PsionicRegeneration scaled;
+		int current = 0;
+		scaled.Tick(1000, false, 200, 1000 * ManaUnit, current, vit);
+		CHECK(current == 8 * ManaUnit * (1 << std::min<int>(vit / 50, 5)));
+	}
 	PsionicRegeneration regen;
 	mana = 99 * ManaUnit;
 	regen.Tick(1000, false, 250, 100 * ManaUnit, mana);

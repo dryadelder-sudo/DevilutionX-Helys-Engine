@@ -1723,7 +1723,7 @@ void Player::RegeneratePsionicMana(uint32_t elapsedMs)
 	    || _pLvlChanging || HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana))
 		return;
 	const int oldMana = _pMana;
-	psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana);
+	psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana, static_cast<uint16_t>(std::clamp(_pBaseVit, 0, 255)));
 	if (_pMana != oldMana) {
 		_pManaBase = std::min(_pManaBase + _pMana - oldMana, _pMaxManaBase);
 		if (this == MyPlayer)
@@ -2679,13 +2679,18 @@ void NextPlrLevel(Player &player)
 
 	CalcPlrInv(player, true);
 
-	if (CalcStatDiff(player) < 5) {
+	if (player.IsTwoFrontsMarine()) {
+		const int level = player.getCharacterLevel();
+		ModifyPlrStr(player, two_fronts::MarineAttributeGain(level, player._pBaseStr));
+		ModifyPlrMag(player, two_fronts::MarineAttributeGain(level, player._pBaseMag));
+		ModifyPlrDex(player, two_fronts::MarineAttributeGain(level, player._pBaseDex));
+		ModifyPlrVit(player, two_fronts::MarineAttributeGain(level, player._pBaseVit));
+		player._pStatPts = std::clamp<int>(player._pStatPts, 0, std::min<int>(CalcStatDiff(player), two_fronts::MarineMaxUnspent));
+	} else if (CalcStatDiff(player) < 5) {
 		player._pStatPts = CalcStatDiff(player);
 	} else {
 		player._pStatPts += 5;
 	}
-	if (player.IsTwoFrontsMarine())
-		player._pStatPts = std::min<int>(player._pStatPts, two_fronts::MarineMaxUnspent);
 	const int hp = player.getClassAttributes().lvlLife;
 
 	player._pMaxHP += hp;

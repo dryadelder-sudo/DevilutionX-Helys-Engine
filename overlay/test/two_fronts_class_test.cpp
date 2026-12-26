@@ -35,8 +35,23 @@ constexpr bool ValidateRegistry()
 
 static_assert(ValidateRegistry());
 static_assert(MarineStartAttribute == 30 && MarineMaxAttribute == 250);
-static_assert((MarineMaxLevel - 1) * MarinePointsPerLevel == 245);
-static_assert(245 <= MarineMaxUnspent);
+constexpr bool ValidateProgression()
+{
+    int base = MarineStartAttribute;
+    for (int level = 2; level <= MarineMaxLevel; ++level) {
+        const int gain = MarineAttributeGain(level, base);
+        if (gain != 3 && gain != 4) return false;
+        base += gain;
+    }
+    return base == 200;
+}
+static_assert(ValidateProgression());
+static_assert(MarineAttributeGain(50, 30) == 170);
+static_assert(MarineAttributeGain(50, 230) == 4);
+static_assert(!MarineHeavyShieldTalent(199, 200));
+static_assert(!MarineHeavyShieldTalent(200, 199));
+static_assert(MarineHeavyShieldTalent(200, 200));
+static_assert(MarineMaxUnspent == 255);
 static_assert(MarineBlockBonus == 30 && !MarineInnateFastRecovery);
 static_assert(FindInnate(0, InnateSkill::Repair) == nullptr);
 static_assert(FindInnate(6, static_cast<InnateSkill>(255)) == nullptr);
