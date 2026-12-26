@@ -29,6 +29,8 @@
 #include "multi.h"
 #include "tables/playerdat.hpp"
 #include "tables/spelldat.h"
+#include "two_fronts/class_registry.hpp"
+#include "two_fronts/sono_laser.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -242,6 +244,10 @@ struct Player {
 	int _pMana;
 	int _pMaxMana;
 	int _pManaPer;
+	// Transient state only; no packed-save layout change.
+	two_fronts::PsionicRegeneration psionicRegeneration;
+	two_fronts::FirearmClock firearmClock;
+	void RegeneratePsionicMana(uint32_t elapsedMs);
 	int _pIMinDam;
 	int _pIMaxDam;
 	int _pIAC;
@@ -392,6 +398,13 @@ public:
 	[[nodiscard]] std::string_view getClassName() const
 	{
 		return _(getPlayerData().className);
+	}
+
+	[[nodiscard]] bool IsTwoFrontsMarine() const
+	{
+		return static_cast<uint8_t>(_pClass) == static_cast<uint8_t>(two_fronts::ClassId::PsionicMarine)
+		    && GetNumPlayerClasses() > static_cast<size_t>(_pClass)
+		    && getPlayerData().folderName == "two_fronts_marine";
 	}
 
 	[[nodiscard]] int getBaseToBlock() const
@@ -565,7 +578,7 @@ public:
 	 */
 	int GetArmor() const
 	{
-		return _pIBonusAC + _pIAC + _pDexterity / 5;
+		return _pIBonusAC + _pIAC + (IsTwoFrontsMarine() ? _pStrength : _pDexterity) / 5;
 	}
 
 	/**
@@ -610,7 +623,7 @@ public:
 	 */
 	int GetMagicToHit() const
 	{
-		return _pMagic + getPlayerCombatData().baseMagicToHit;
+		return (IsTwoFrontsMarine() ? _pDexterity : _pMagic) + getPlayerCombatData().baseMagicToHit;
 	}
 
 	/**
@@ -637,6 +650,17 @@ public:
 	 * @param spell SpellID enum member identifying the spell
 	 * @return effective spell level
 	 */
+	int GetSpellLevel(SpellID spell, SpellType source) const
+	{
+		if (source == SpellType::Skill && IsTwoFrontsMarine()) {
+			for (const auto &innate : two_fronts::Classes[0].innates) {
+				if (two_fronts::NativeSpell<SpellID>(innate.skill) == spell)
+					return innate.effectiveSpellLevel;
+			}
+		}
+		return GetSpellLevel(spell);
+	}
+
 	int GetSpellLevel(SpellID spell) const
 	{
 		if (spell == SpellID::Invalid || static_cast<std::size_t>(spell) >= sizeof(_pSplLvl)) {

@@ -1,4 +1,5 @@
 #include "engine/render/first_person.hpp"
+#include "two_fronts/motion_watch.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8100,6 +8101,33 @@ bool FirstPersonDiagnosticsEnabled() { return !DiagnosticDirectory.empty(); }
 void FirstPersonDiagnosticTick()
 {
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    // Two Fronts automatic QA: observe the native simulation without modifying it.
+    // ID 6 is reserved but not selectable until the complete port is validated.
+    static two_fronts::MotionWatch marineMotionWatch;
+    if(MyPlayer!=nullptr&&gbRunGame&&!gbIsMultiplayer
+        &&MyPlayer->IsTwoFrontsMarine()){
+        static uint64_t lastMarineSample=0;
+        const auto now=SDL_GetTicks();
+        if(now-lastMarineSample>=1000){
+            lastMarineSample=now;
+            const auto &p=*MyPlayer;
+            const bool pending=p.walkpath[0]!=WALK_NONE||p.isWalking();
+            const bool effective=gbActive&&gbProcessPlayers&&PauseMode==0&&!p._pLvlChanging&&!p.hasNoLife()&&!Modal();
+            if(marineMotionWatch.Sample(now,currlevel,p.position.tile.x,p.position.tile.y,pending,effective))
+                PassiveDiagnostics.Event(now,currlevel,0,"TWO_FRONTS suspected movement stall (pending native path, no tile progress >=3s)");
+            PassiveDiagnostics.Event(now,currlevel,0,"TWO_FRONTS native sample class=6 mode="+std::to_string(int(p._pmode))
+                +" tile="+std::to_string(p.position.tile.x)+","+std::to_string(p.position.tile.y)
+                +" future="+std::to_string(p.position.future.x)+","+std::to_string(p.position.future.y)
+                +" path0="+std::to_string(int(p.walkpath[0]))+" action="+std::to_string(int(p.destAction))
+                +" walking="+std::to_string(p.isWalking())+" frame="+std::to_string(p.AnimInfo.currentFrame)
+                +" frames="+std::to_string(p.AnimInfo.numberOfFrames)
+                +" paused="+std::to_string(int(PauseMode))+" active="+std::to_string(gbActive)
+                +" input="+std::to_string(int(ControlDevice))+" mana64="+std::to_string(p._pMana)
+                +" maxMana64="+std::to_string(p._pMaxMana)+" levelChanging="+std::to_string(p._pLvlChanging));
+        }
+    }else{
+        marineMotionWatch.Sample(0,0,0,0,false,false);
+    }
     if ((!gbActive || !LiveGpuRequested() || AutoQaSession)
         && (DirectSurfaceRequested || DirectPrepared || DirectShown)) {
         StopDirectPresentation();ResetVulkanWorldFrame();LiveGpuShown=false;LiveGpuFrame={};ClearLiveProfile();

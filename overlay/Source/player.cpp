@@ -286,7 +286,7 @@ void StartSpell(Player &player, Direction d, WorldTileCoord cx, WorldTileCoord c
 	SetPlayerOld(player);
 
 	player.position.temp = WorldTilePosition { cx, cy };
-	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId);
+	player.queuedSpell.spellLevel = player.GetSpellLevel(player.queuedSpell.spellId, player.queuedSpell.spellType);
 	player.executedSpell = player.queuedSpell;
 }
 
@@ -1557,6 +1557,20 @@ void Player::CalcScrolls()
 	EnsureValidReadiedSpell(*this);
 }
 
+void Player::RegeneratePsionicMana(uint32_t elapsedMs)
+{
+	if (!IsTwoFrontsMarine() || gbIsMultiplayer || hasNoLife()
+	    || _pLvlChanging || HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana))
+		return;
+	const int oldMana = _pMana;
+	psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana);
+	if (_pMana != oldMana) {
+		_pManaBase = std::min(_pManaBase + _pMana - oldMana, _pMaxManaBase);
+		if (this == MyPlayer)
+			RedrawComponent(PanelDrawComponent::Mana);
+	}
+}
+
 bool Player::CanUseItem(const Item &item) const
 {
 	if (!IsItemValid(*this, item))
@@ -1751,8 +1765,9 @@ bool Player::isWalking() const
 
 int Player::GetManaShieldDamageReduction()
 {
-	constexpr uint8_t Max = 7;
-	return 24 - (std::min(_pSplLvl[static_cast<int8_t>(SpellID::ManaShield)], Max) * 3);
+	constexpr int Max = 7;
+	const int level = IsTwoFrontsMarine() ? GetSpellLevel(SpellID::ManaShield, SpellType::Skill) : _pSplLvl[static_cast<int8_t>(SpellID::ManaShield)];
+	return 24 - (std::min(level, Max) * 3);
 }
 
 void Player::RestorePartialLife()
@@ -2408,6 +2423,8 @@ void NextPlrLevel(Player &player)
 	} else {
 		player._pStatPts += 5;
 	}
+	if (player.IsTwoFrontsMarine())
+		player._pStatPts = std::min<int>(player._pStatPts, two_fronts::MarineMaxUnspent);
 	const int hp = player.getClassAttributes().lvlLife;
 
 	player._pMaxHP += hp;
@@ -2548,6 +2565,10 @@ void InitPlayer(Player &player, bool firstTime)
 	}
 
 	player._pAblSpells = GetSpellBitmask(GetPlayerStartingLoadoutForClass(player._pClass).skill);
+	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
+		for (const auto &innate : two_fronts::Classes[0].innates)
+			player._pAblSpells |= GetSpellBitmask(two_fronts::NativeSpell<SpellID>(innate.skill));
+	}
 
 	player._pInvincible = false;
 
@@ -2878,7 +2899,7 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}
 	if (totalDamage > 0 && player.pManaShield && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
-		const uint8_t manaShieldLevel = player._pSplLvl[static_cast<int8_t>(SpellID::ManaShield)];
+		const int manaShieldLevel = player.IsTwoFrontsMarine() ? player.GetSpellLevel(SpellID::ManaShield, SpellType::Skill) : player._pSplLvl[static_cast<int8_t>(SpellID::ManaShield)];
 		if (manaShieldLevel > 0) {
 			totalDamage += totalDamage / -player.GetManaShieldDamageReduction();
 		}
@@ -3072,6 +3093,10 @@ void ProcessPlayers()
 			}
 
 			if (&player == MyPlayer) {
+				if (player.IsTwoFrontsMarine() && !gbIsMultiplayer && PauseMode == 0) {
+					player.RegeneratePsionicMana(gnTickDelay);
+					player.firearmClock.Advance(gnTickDelay);
+				}
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
 					ApplyPlrDamage(DamageType::Physical, player, 0, 0, 4);
 				}
