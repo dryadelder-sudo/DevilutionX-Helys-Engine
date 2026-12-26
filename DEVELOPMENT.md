@@ -1,5 +1,13 @@
 # Development and release workflow
 
+## 0.9.13 native missile TSV regression
+From the prepared tree, before Android build:
+```sh
+g++ -std=c++17 -O2 -Wall -Wextra -Werror -ISource test/two_fronts_missile_table_test.cpp Source/data/parser.cpp -o /tmp/helys_missile_table_test
+/tmp/helys_missile_table_test
+```
+The regression uses the real native tokenizer over base and Hellfire missile/sprite tables. Empty final fields require their tabs; never use unrestricted `strip()`/`rstrip()` on TSV records. Original 0.9.12 base row 69 and HF row 109 both fail independently, fixed 0.9.13 passes. CI also checks packaged base missile TSV byte equality. Do not bypass the loader's fatal error. Host regression is not proof of device launch. Confirmed startup/game-entry blockers allow exactly one corrected build without additional approval, per AGENTS.md; no polling.
+
 ## 0.9.11 regression and native firearm contract
 Run the prior 8 standalone C++ test binaries plus two_fronts_mk1_scale_test
 and two_fronts_firearm_trace_test (C++17 -Wall -Wextra -Werror). Use current

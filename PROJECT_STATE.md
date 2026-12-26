@@ -1,5 +1,15 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.13 — startup-blocking missile TSV hotfix (2026-12-26)
+Source `d62a7c378b42d6a5ac9d7f53e63bc1aa4733fd78`, tree `36c998656a8195404df1e2307de0cf110b190d68`.
+VersionName 0.9.13 / versionCode 22; prepared 1692 files, canonical SHA256 `f5cb1e3cc5e8b3df8cfab1372b78a4de8c4c4fe058c425be420ac69397681bcb`.
+- Maintainer reported handset fatal startup dialog: `txtdata\missiles\misdat.tsv` does not have the expected columns after 0.9.12. This is a true game-entry blocker, not a feature issue. No new weapon/armor/visual features bundled.
+- Root cause: exactly two prior stock tail records lost the trailing tab that represents the eighth empty movementDistribution column when four energy missile records were appended: base row 69 `DiabloApocalypse`, Hellfire row 109 `OrangeExplosion`. Restore only the two tabs; exact 0.9.11 stock table prefixes now byte-identical. Do not trim TSV whitespace or relax native loader errors.
+- Added `test/two_fronts_missile_table_test.cpp` using the actual engine `GetNextField` tokenizer. It failed as expected on original base row 69 and separately original Hellfire row 109; corrected native base/Hellfire missile and sprite tables pass all eight-column, row-count, ordering, and custom mapping checks. CI runs this test before Android compile and compares packaged base missile/sprite TSV bytes to prepared source.
+- Host: 11 C++17 contracts (10 prior + native TSV regression), 4 Python package tests, 2 Java tests, notice verifier passed. Fresh verified 0.8 baseline materialization matched all 1692 files. Android compile/relink/sign/handset launch remain unverified; maintainer explicitly authorized one corrected build. No polling.
+- Maintainer rule: a confirmed startup/game-entry blocker authorizes exactly one corrected build after diagnosis, regression and backup; no need to ask again. No feature bundling or monitor/retry loop. See AGENTS.md.
+- NEXT: install matching 0.9.13 update without uninstall; verify game entry and then all 0.9.12 arsenal/diagnostic acceptance gates. 3D weapon art is prepared separately in private Drive; not in this hotfix or current APK.
+
 ## 0.9.12 — five-tier standard firearm test candidate (2026-12-26)
 Source `3ad327673f36c90d9c897ebebe5a37c5756ddec1`, tree `34e80a71e37216bc5248327042fa42ce74ba9b32`.
 Prepared 1691 files, canonical SHA256 `ffc5e53d372114b86a1ebadc47d8d787a986e67fffd6e32571acc1fc169e6709`.

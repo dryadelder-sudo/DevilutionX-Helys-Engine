@@ -96,8 +96,9 @@ proxies after a shared shadow pass is implemented. The maintainer has now
 authorized Two Fronts integration into Helys, with automatic diagnostics.
 Maintainer now explicitly authorizes one 0.9.10 movement-only Android test build.
 Maintainer explicitly authorized the following 0.9.11 integrated scale/standard
-weapons build on 2026-12-26. No further build until maintainer authorizes
-it. See TWO_FRONTS.md for gates.
+weapons build on 2026-12-26. No further feature build until the maintainer authorizes it. See TWO_FRONTS.md for gates.
+
+**Exception — startup/game-entry blocker (maintainer, 2026-12-26):** if a handset report shows a confirmed defect preventing the player from opening/entering the game, diagnose and correct the real cause, add/run the appropriate regression and existing host checks, update the source/CI pin and version, verify the restricted Drive checkpoint, and automatically dispatch exactly one corrected Android build without asking for additional approval. Send the run link and end the turn. No polling, speculative rebuild loops, feature bundling, or unrequested additional builds; ordinary non-blocking defects and feature stages still require explicit authorization. This specific exception overrides earlier general no-auto-build language.
 
 Detailed repeatable steps: [DEVELOPMENT.md](DEVELOPMENT.md).
 

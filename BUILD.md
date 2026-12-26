@@ -1,5 +1,13 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.13 startup hotfix Android test
+VersionName 0.9.13 / versionCode 22, same permanent application/signing identity.
+One owner-dispatched job only, using the exact reviewed source/manifest. Native
+missile TSV regression (both base/HF) runs before compile; APK base missile TSV
+bytes must match prepared source. Permanent signer and independent LGPL relink
+unchanged. Confirmed game-entry blocker: one corrected build is authorized after
+fix and checks per AGENTS.md. Do not poll after dispatch.
+
 ## 0.9.11 authorized Android test
 VersionName 0.9.11, versionCode 20; same org.helys.engine package and permanent
 certificate. Exactly one owner-dispatched main workflow job Build + LGPL
