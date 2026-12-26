@@ -1,5 +1,13 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.15 — combat audio and impact feedback (2026-12-26)
+Source `6f47005846072fc0937ebb4ce30f7862a4552bc6` tree `b972f094a2ae31f6399e5923ae77fcdc39225170`. VersionName 0.9.15 / versionCode 24; prepared 1747 files, SHA256 `b12fb4d34bf52404846329f57a3aecb8ee5aa0aff4ecdfeea5fafcb52b92943c`.
+- Maintainer listened to and approved five original procedural motor previews and fifteen combat SFX. Native audio uses one byte-identical Fire/HitEnemy/HitWall_Ricochet per technological tier (all three families share fire); original motor steady segments become three crossfaded loop pitch bands per tier, driven by authoritative SpinFor and level/pause/active/equipment state. Initial mix attenuation and pitch bands provisional. No third-party recordings. Cache/load failures, event requests and motor voice start/stop in schema 16 diagnostics. Existing native sound volume/pan and cleanup paths retained; audio does not affect damage/mana.
+- Original user-provided Two Fronts effect animations imported (ML, SP, PHOSPHOR provisional mapping, Gravity impact and conventional smoke), stationary cosmetic native missiles, base/Hellfire table rows, no new moving projectile or damage. Wall hit places visual on nearby visible-side tile instead of behind solid geometry, not exact sub-tile decal. Enemy/object effects on accepted hits. Gravity damage rule unchanged; range termination no longer counts as wall impact. Colors of GPU weapon model use RGB directly, old sprite fallback resolves palette index. Pistol model-only pitch recoil; crosshair/camera unchanged. FPS/ISO/2D visuals, rapid-fire audio mix and wall alignment need device QA.
+- Dual wield talents and separate manual wind-up button are still planned, not implemented in this audio checkpoint. No final texture pass.
+- Host 12 C++17 contracts incl. base/HF missile TSV, 4 Python package tests, 2 Java contracts via JDK compiler module, Helys notice and exact 1747-file fresh materialization passed. Approved sound bytes and motor WAV format checked. Native Android compilation/sign/relink and handset not verified yet. User authorized one Android build; no polling after dispatch.
+
+
 ## 0.9.14 — low-poly FPS models, hitscan and breakables (2026-12-26)
 Source `a29ed7561f629e8455c87c96ef5066f5e2f49ae5`, tree `c6387ba5b4e34292715259477ec3b89701250025`.
 VersionName 0.9.14 / versionCode 23, prepared 1706 files, canonical SHA256 `e93bf26bb7a3e7b8f8037b5be63bf89a1cd6873ac97cd96967f7f5711132a6a5`.

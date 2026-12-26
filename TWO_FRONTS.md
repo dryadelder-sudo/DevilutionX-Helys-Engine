@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## 0.9.15 audio checkpoint
+Approved 20 procedural sound designs: 5 motor previews; 5 shared tier-specific shots, 5 enemy impacts, 5 wall impacts/ricochets. Integration uses 15 unchanged combat WAVs and 15 derived motor loops from 5 previews, three pitch bands per rotor. Original Two Fronts animations for hit feedback; dual wield and manual wind-up remain later. See PROJECT_STATE.md.
+
 ## Planned Psionic Marine dual-wield talents — 2026-12-26
 
 Maintainer's design request, subject to native equipment/input feasibility; not implemented. Stat gates are in-game attributes:
@@ -10,7 +13,7 @@ Maintainer's design request, subject to native equipment/input feasibility; not 
 - Clarify talent unlock persistence, base vs gear-adjusted stats, mixed-family pairing and save/load behavior before implementation. At first preserve single-weapon fire controls and add the requested Gatling wind-up control; prototype only after 0.9.14 handset gates and standard weapons are stable. Do not start a build for this documentation.
 
 - FPS pistol recoil effect: on each accepted shot, briefly kick the firing weapon model upward then recover smoothly to its rest pose; independent recoil for each hand in dual wield. Maintainer explicitly rules out crosshair jump: visual-only weapon motion, no forced camera/crosshair movement or recoil-induced aiming displacement; tune on handset.
-- Future original audio: procedural motor pitch follows rotor speed, shot effects follow individual shot events, spin-down follows rotor decay and impacts have positional audio. User approved combined procedural/original generated effects; keep imported unlicensed reference audio out of distributed packages. Five existing weapon tiers get distinct audio identities; no audio implementation yet.
+- Future original audio: procedural motor pitch follows rotor speed, shot effects follow individual shot events, spin-down follows rotor decay and impacts have positional audio. User approved combined procedural/original generated effects; keep imported unlicensed reference audio out of distributed packages. Five existing weapon tiers get distinct audio identities; original audio now integrated for standard single weapons in 0.9.15; dual-wield audio awaits dual wield.
 
 ## 0.9.12 — five-tier standard firearm test candidate (2026-12-26)
 Source `3ad327673f36c90d9c897ebebe5a37c5756ddec1`, tree `34e80a71e37216bc5248327042fa42ce74ba9b32`.

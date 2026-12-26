@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.15 combat audio checkpoint
+VersionName 0.9.15 / versionCode 24; permanent application/signing identity unchanged. CI validates exact asset bytes including 30 WAVs and impact CLX. One maintainer-authorized build, independent LGPL relink and signing, no polling.
+
 ## 0.9.14 Android weapon models and hitscan test
 VersionName 0.9.14 / versionCode 23; same package ID and permanent signing key. One maintainer-authorized workflow dispatch. Includes portable HWM/ray checks and byte-for-byte packaged model/credit asset verification. Compile, independently relink, sign, verify; no polling. No public promotion before gates.
 
