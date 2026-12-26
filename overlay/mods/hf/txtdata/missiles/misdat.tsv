@@ -106,7 +106,7 @@ YellowExplosion	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		Yellow
 RedExplosion	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		RedFlareExplosion	Physical	
 BlueExplosion	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		BlueFlareExplosion	Physical	
 BlueExplosion2	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		BlueFlareExplosion2	Physical	
-OrangeExplosion	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		OrangeFlareExplosion	Physical
+OrangeExplosion	AddMissileExplosion	ProcessMissileExplosion	SpellFireHit		OrangeFlareExplosion	Physical	
 TfLaser	AddArrow	ProcessArrow			TfLaser	Physical,Arrow	Blockable
 TfPlasma	AddArrow	ProcessArrow			TfPlasma	Physical,Arrow	Blockable
 TfResonance	AddArrow	ProcessArrow			TfResonance	Physical,Arrow	Blockable

@@ -66,7 +66,7 @@ BoneSpirit	AddBoneSpirit	ProcessBoneSpirit	SpellBoneSpirit	SpellBoneSpiritHit	Bo
 WeaponExplosion	AddWeaponExplosion	ProcessWeaponExplosion				Physical	
 RedPortal	AddRedPortal	ProcessRedPortal	SpellPortal		RedPortal	Physical	
 DiabloApocalypseBoom	AddApocalypseBoom	ProcessApocalypseBoom			DiabloApocalypseBoom	Physical	
-DiabloApocalypse	AddDiabloApocalypse					Physical,Invisible
+DiabloApocalypse	AddDiabloApocalypse					Physical,Invisible	
 TfLaser	AddArrow	ProcessArrow			TfLaser	Physical,Arrow	Blockable
 TfPlasma	AddArrow	ProcessArrow			TfPlasma	Physical,Arrow	Blockable
 TfResonance	AddArrow	ProcessArrow			TfResonance	Physical,Arrow	Blockable
