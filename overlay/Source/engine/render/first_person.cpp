@@ -6644,7 +6644,15 @@ void CompactDevButton(int slot)
         break;
     case 11:CompactDevOpen=false;break;
     case 12:
-        if(!ActorMakerEnabled)break;
+        if(!ActorMakerEnabled){
+            if(MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureBlankActive()){
+                const unsigned upgraded=UpgradeMarineTestInventory(*MyPlayer);
+                ArchitectureEditorStatus="RARE KIT: "+std::to_string(upgraded);
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"MARINE RARE KIT converted="+std::to_string(upgraded));
+                RedrawEverything();
+            }
+            break;
+        }
         ReliefMode=static_cast<ActorReliefMode>((unsigned(ReliefMode)+1)%4);
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR RELIEF mode="+std::to_string(unsigned(ReliefMode)));
         RedrawEverything();break;
@@ -6810,10 +6818,10 @@ void DrawCompactMenu(const Surface &out)
             ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)],ActorWarpEnabled?"WARP ON":"WARP OFF",
+            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"RARE KIT",ActorWarpEnabled?"WARP ON":"WARP OFF",
             ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
-            if((ActorMakerEnabled||i<12||i>14)&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+            if((ActorMakerEnabled||i<12||i>14||(i==12&&leveltype==DTYPE_TOWN&&MyPlayer!=nullptr&&MyPlayer->IsTwoFrontsMarine()&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureBlankActive()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
         if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},

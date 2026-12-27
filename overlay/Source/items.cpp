@@ -707,14 +707,15 @@ int CalculateToHitBonus(int level)
 int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 {
 	int r = RndPL(power.param1, power.param2);
+    const auto profile=two_fronts::UniqueProfile(power.param1==1?two_fronts::UniqueSeries::Standard:two_fronts::UniqueSeries::SuperRare);
 
 	switch (power.type) {
 	case IPL_TF_ANNIHILATION:
-        item._iPLDam += two_fronts::HelysUniqueDamagePercent;
-        item._iPLDamMod += two_fronts::HelysUniqueFlatDamage;
+        item._iPLDam += profile.damage;
+        item._iPLDamMod += profile.flat;
         break;
     case IPL_TF_PRECISION:
-        item._iPLToHit += two_fronts::HelysUniqueToHit;
+        item._iPLToHit += profile.hit;
         break;
     case IPL_TF_OVERDRIVE:
         item._iMaxDur = item._iDurability = DUR_INDESTRUCTIBLE;
@@ -1450,7 +1451,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 	std::vector<uint8_t> validUniques;
 	int index = 0;
 	for (const UniqueItem &itemData : UniqueItems) {
-		if (itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
+		if (!two_fronts::IsHelysUniqueMapping(itemData.mappingId) && itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
 			validUniques.push_back(index);
 		}
 		index++;
@@ -1499,6 +1500,10 @@ void GetUniqueItem(const Player &player, Item &item, _unique_items uid)
 		item._iSeed = uid;
 
 	item._iUid = uid;
+    if(two_fronts::IsHelysUniqueMapping(uniqueItemData.mappingId)){
+        item.dwBuff &= ~CF_UIDOFFSET;
+        if(two_fronts::HelysSeries(item.IDidx,uid)==two_fronts::UniqueSeries::Standard)item.dwBuff |= 2;
+    }
 	item._iMagical = ITEM_QUALITY_UNIQUE;
 	item._iCreateInfo |= CF_UNIQUE;
 }
@@ -3061,6 +3066,30 @@ void CreateStartingItem(Player &player, _item_indexes itemData)
 }
 } // namespace
 
+unsigned UpgradeMarineTestInventory(Player &player)
+{
+    if(&player!=MyPlayer||gbIsMultiplayer||gbVanilla||!player.IsTwoFrontsMarine()||player.hasNoLife()||leveltype!=DTYPE_TOWN)return 0;
+    unsigned count=0;
+    const auto upgrade=[&](Item &item){
+        if(item.isEmpty()||item._iMagical!=ITEM_QUALITY_NORMAL||!two_fronts::IsSonoItem(item.IDidx))return;
+        const int uid=two_fronts::HelysUniqueIndex(item.IDidx);
+        if(uid<0)return;
+        const auto id=item.IDidx;
+        const auto seed=item._iSeed;
+        InitializeItem(item,id);
+        item._iSeed=seed;
+        item._iCreateInfo=1;
+        GetUniqueItem(player,item,static_cast<_unique_items>(uid));
+        item._iIdentified=true;
+        item.updateRequiredStatsCacheForPlayer(player);
+        ++count;
+    };
+    for(auto &item:player.InvBody)upgrade(item);
+    for(int i=0;i<player._pNumInv;++i)upgrade(player.InvList[i]);
+    if(count)CalcPlrInv(player,true);
+    return count;
+}
+
 void CreatePlrItems(Player &player)
 {
 	for (auto &item : player.InvBody) {
@@ -3111,6 +3140,13 @@ void CreatePlrItems(Player &player)
 			Item item;
 			InitializeItem(item, two_fronts::SonoNativeIndex(starter));
 			GenerateNewSeed(item);
+            if(two_fronts::IsSonoItem(item.IDidx)){
+                const int uid=two_fronts::HelysUniqueIndex(item.IDidx);
+                if(uid<0)app_fatal("Two Fronts: missing starter unique");
+                item._iCreateInfo=1;
+                GetUniqueItem(player,item,static_cast<_unique_items>(uid));
+                item._iIdentified=true;
+            }
 			item.updateRequiredStatsCacheForPlayer(player);
 			if (!AutoPlaceItemInInventory(player, item, false))
 				app_fatal("Two Fronts: starter inventory does not fit");
@@ -3535,9 +3571,10 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn /*= fa
 		onlygood = false;
         const bool rareEligible=!gbIsMultiplayer&&!gbVanilla&&MyPlayer!=nullptr&&MyPlayer->IsTwoFrontsMarine()&&ActiveItemCount<MAXITEMS;
         if(rareEligible)++two_fronts::HelysUniqueDropRolls;
-        if(rareEligible&&two_fronts::HelysUniqueDropRoll(two_fronts::HelysUniqueRandomBelow(two_fronts::HelysUniqueDropDenominator,[](){return GenerateRandomNumber();}))){
+        const auto series=rareEligible?two_fronts::UniqueDropSeries(two_fronts::HelysUniqueRandomBelow(two_fronts::HelysUniqueDropDenominator,[](){return GenerateRandomNumber();})):two_fronts::UniqueSeries::None;
+        if(series!=two_fronts::UniqueSeries::None){
             const auto firearm=static_cast<_item_indexes>(IDI_TF_PISTOL+two_fronts::HelysUniqueRandomBelow(two_fronts::WeaponCount,[](){return GenerateRandomNumber();}));
-            const int uid=two_fronts::HelysUniqueIndex(firearm);
+            const int uid=two_fronts::HelysUniqueIndex(firearm,series);
             if(uid>=0){
                 const int ii=AllocateItem();
                 auto &rare=Items[ii];
@@ -3630,7 +3667,8 @@ void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t 
 	}
 
 	if (two_fronts::IsSonoItem(idx)&&(icreateinfo&CF_UNIQUE)!=0) {
-        const int uid=two_fronts::HelysUniqueIndex(idx);
+        const auto series=(dwBuff&CF_UIDOFFSET)==2?two_fronts::UniqueSeries::Standard:two_fronts::UniqueSeries::SuperRare;
+        const int uid=two_fronts::HelysUniqueIndex(idx,series);
         if(uid>=0){
             item._iSeed=iseed;
             SetRndSeed(iseed);
@@ -4000,13 +4038,14 @@ bool DoOil(Player &player, int cii)
 
 [[nodiscard]] StringOrView PrintItemPower(char plidx, const Item &item)
 {
-	switch (plidx) {
-    case IPL_TF_ANNIHILATION: return _("+500% damage, +200 damage");
-    case IPL_TF_PRECISION: return _("+200 hit, 100% pierce, pass-through");
-    case IPL_TF_OVERDRIVE: return _("-80% cooldown, indestructible, Harmony");
-    case IPL_TF_SIPHON: return _("50% life and mana steal");
-    case IPL_TF_ASCENSION: return _("+100 all stats, +500% HP/MP regen");
-    case IPL_TF_TRINITY: return _("+100 fire, lightning and magic");
+	const bool standard=two_fronts::HelysSeries(item.IDidx,item._iUid)==two_fronts::UniqueSeries::Standard;
+    switch (plidx) {
+    case IPL_TF_ANNIHILATION: return standard?_("+100% damage, +30 damage"):_("+500% damage, +200 damage");
+    case IPL_TF_PRECISION: return standard?_("+50 hit, 100% pierce, pass-through"):_("+200 hit, 100% pierce, pass-through");
+    case IPL_TF_OVERDRIVE: return standard?_("-30% cooldown, indestructible, Harmony"):_("-80% cooldown, indestructible, Harmony");
+    case IPL_TF_SIPHON: return standard?_("5% life and mana steal"):_("50% life and mana steal");
+    case IPL_TF_ASCENSION: return standard?_("+100 all stats, +25% HP/MP regen"):_("+100 all stats, +500% HP/MP regen");
+    case IPL_TF_TRINITY: return standard?_("+10 F/L/M, Devastation, Peril"):_("+100 F/L/M, Devastation, Peril");
 	case IPL_TOHIT:
 	case IPL_TOHIT_CURSE:
 		return FormatRuntime(_("chance to hit: {:+d}%"), item._iPLToHit);

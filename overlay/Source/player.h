@@ -798,19 +798,21 @@ public:
 		return two_fronts::StarterItem::WarriorBuckler;
 	}
 
-    bool HasHelysUniqueFirearm() const
+    two_fronts::UniqueSeries EquippedHelysSeries() const
     {
         const auto id=EquippedSonoWeapon();
-        if(two_fronts::FindFirearm(id)==nullptr)return false;
+        if(two_fronts::FindFirearm(id)==nullptr)return two_fronts::UniqueSeries::None;
         for(const auto loc:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}){
             const auto &item=InvBody[loc];
             if(!item.isEmpty()&&item._iStatFlag&&two_fronts::IsSonoItem(item.IDidx)&&
                two_fronts::SonoStarterItem(item.IDidx)==id)
-                return item._iIdentified&&item._iMagical==ITEM_QUALITY_UNIQUE&&
-                    two_fronts::IsHelysUniqueItem(item.IDidx,item._iUid);
+                return item._iIdentified&&item._iMagical==ITEM_QUALITY_UNIQUE?
+                    two_fronts::HelysSeries(item.IDidx,item._iUid):two_fronts::UniqueSeries::None;
         }
-        return false;
+        return two_fronts::UniqueSeries::None;
     }
+
+    bool HasHelysUniqueFirearm() const { return EquippedHelysSeries()!=two_fronts::UniqueSeries::None; }
 
     bool UsesRangedWeapon() const
 	{

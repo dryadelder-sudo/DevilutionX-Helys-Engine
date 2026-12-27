@@ -698,11 +698,12 @@ void LoadUniqueItemDat()
 	LoadUniqueItemDatFromFile(dataFile, filename, 0);
     const std::string_view firearmFile = "txtdata\\items\\two_fronts_unique.tsv";
     auto firearms = DataFile::loadOrDie(firearmFile);
-    LoadUniqueItemDatFromFile(firearms, firearmFile, two_fronts::HelysUniqueMappingBase);
     if (UniqueItems.size() > 128)
-        DisplayFatalErrorAndExit("Two Fronts", "Unique catalog exceeds legacy save flag capacity");
+        DisplayFatalErrorAndExit("Two Fronts", "Native unique catalog exceeds legacy save flag capacity");
+    LoadUniqueItemDatFromFile(firearms, firearmFile, two_fronts::HelysUniqueMappingBase);
+    for(auto series:{two_fronts::UniqueSeries::SuperRare,two_fronts::UniqueSeries::Standard})
     for(unsigned i=0;i<two_fronts::WeaponCount;++i){
-        const int idx=two_fronts::HelysUniqueIndex(IDI_TF_PISTOL+i);
+        const int idx=two_fronts::HelysUniqueIndex(IDI_TF_PISTOL+i,series);
         if(idx<0||UniqueItems[idx].UIItemId!=AllItemsList[IDI_TF_PISTOL+i].iItemId||UniqueItems[idx].UINumPL!=6)
             DisplayFatalErrorAndExit("Two Fronts", "Invalid Helys Unique catalog");
     }

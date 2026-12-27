@@ -511,6 +511,7 @@ int GetGoldCursor(int value);
  */
 void SetPlrHandGoldCurs(Item &gold);
 void CreatePlrItems(Player &player);
+unsigned UpgradeMarineTestInventory(Player &player);
 bool ItemSpaceOk(Point position);
 int AllocateItem();
 /**

@@ -31,9 +31,29 @@ int main(){
         const std::array<std::string_view,6> powers={"TF_ANNIHILATION","TF_PRECISION","TF_OVERDRIVE","TF_SIPHON","TF_ASCENSION","TF_TRINITY"};
         for(unsigned j=0;j<6;++j)assert(y[5+3*j]==powers[j]);
     }
-    assert(!std::getline(base,a)&&!std::getline(unique,b));
+    assert(!std::getline(base,a));
+    unsigned regular=0,rare=0;
+    for(unsigned i=0;i<10000;++i){regular+=UniqueDropSeries(i)==UniqueSeries::Standard;rare+=UniqueDropSeries(i)==UniqueSeries::SuperRare;}
+    assert(regular==500&&rare==1);
+    for(unsigned i=0;i<WeaponCount;++i){
+        assert(std::getline(unique,b));auto y=Split(b);
+        assert(y.size()==23&&y[0]==HelysStandardNames[i]&&names.insert(y[0]).second);
+        assert(HelysUniqueMapping(static_cast<StarterItem>(i),UniqueSeries::Standard)==21015+int(i));
+        for(unsigned j=0;j<6;++j)assert(y[6+3*j]=="1"&&y[7+3*j]=="1");
+    }
+    assert(!std::getline(unique,b));
+    static_assert(UniqueProfile(UniqueSeries::Standard).damage==100&&UniqueProfile(UniqueSeries::Standard).flat==30&&UniqueProfile(UniqueSeries::Standard).cooldown==30);
+    static_assert(UniqueDamageMultiplier(false)==2&&UniqueDamageMultiplier(true)==6);
+    FirearmClock regularClock;int regularMana=10000*ManaUnit;unsigned regularShots=0;
+    for(unsigned t=0;t<=1000;t+=50){
+        if(t)regularClock.Advance(50);
+        for(unsigned n=0;n<4&&regularClock.Ready();++n)
+            assert(regularClock.Tick(0,false,true,StarterItem::Gatling,4,true,regularMana,[&](auto &){++regularShots;return true;},0,true,30));
+    }
+    assert(regularShots==15);
+    PsionicRegeneration normalRegen;int normalMp=0;normalRegen.Tick(1000,false,25,100*ManaUnit,normalMp,0,1,125);assert(normalMp==80);
     for(auto path:{"assets/txtdata/items/unique_itemdat.tsv","mods/hf/txtdata/items/unique_itemdat.tsv"}){
-        std::ifstream f(path);unsigned count=0;while(std::getline(f,a))++count;assert(count>0&&count-1+WeaponCount<=128);
+        std::ifstream f(path);unsigned count=0;while(std::getline(f,a))++count;assert(count>0&&count-1<=128&&count-1+2*WeaponCount<=255);
     }
     assert(HelysUniqueHitChance(200)==95&&HelysUniqueHitChance(0)==5);
     FirearmClock clock;int mana=10000*ManaUnit;unsigned fired=0;

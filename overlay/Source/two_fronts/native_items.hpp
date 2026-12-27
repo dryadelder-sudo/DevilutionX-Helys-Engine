@@ -37,15 +37,22 @@ constexpr MarineVisual VisualForWeapon(StarterItem item, bool shield)
     default: return shield ? MarineVisual::Shield : MarineVisual::Unarmed;
     }
 }
+inline UniqueSeries HelysSeries(int itemIndex,int uniqueIndex)
+{
+    if(!IsSonoItem(itemIndex)||uniqueIndex<0||static_cast<size_t>(uniqueIndex)>=UniqueItems.size())return UniqueSeries::None;
+    const auto mapping=UniqueItems[uniqueIndex].mappingId;
+    for(auto series:{UniqueSeries::SuperRare,UniqueSeries::Standard})
+        if(mapping==HelysUniqueMapping(SonoStarterItem(itemIndex),series))return series;
+    return UniqueSeries::None;
+}
 inline bool IsHelysUniqueItem(int itemIndex,int uniqueIndex)
 {
-    return IsSonoItem(itemIndex)&&uniqueIndex>=0&&static_cast<size_t>(uniqueIndex)<UniqueItems.size()&&
-        UniqueItems[uniqueIndex].mappingId==HelysUniqueMapping(SonoStarterItem(itemIndex));
+    return HelysSeries(itemIndex,uniqueIndex)!=UniqueSeries::None;
 }
-inline int HelysUniqueIndex(int itemIndex)
+inline int HelysUniqueIndex(int itemIndex, UniqueSeries series=UniqueSeries::SuperRare)
 {
     if(!IsSonoItem(itemIndex))return -1;
-    const auto it=UniqueItemMappingIdsToIndices.find(HelysUniqueMapping(SonoStarterItem(itemIndex)));
+    const auto it=UniqueItemMappingIdsToIndices.find(HelysUniqueMapping(SonoStarterItem(itemIndex),series));
     return it==UniqueItemMappingIdsToIndices.end()?-1:it->second;
 }
 }
