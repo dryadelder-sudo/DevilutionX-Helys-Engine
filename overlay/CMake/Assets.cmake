@@ -51,6 +51,8 @@ set(devilutionx_assets
   two_fronts/models/minigun-CC-BY-3.0.txt
   two_fronts/models/sniper-CC-BY-3.0.txt
   two_fronts/models/pistol-CC-BY-4.0.txt
+  two_fronts/unique_armor/inventory.clx
+  two_fronts/unique_armor/palette.rgb
   two_fronts/amulet/inventory.clx
   two_fronts/amulet/palette.rgb
   two_fronts/mk1/idle.clx
