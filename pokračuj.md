@@ -1,5 +1,8 @@
 # Pokračuj — Helys Engine / Two Fronts
 
+Verified owner-only original Marine T1–T3 WIP checkpoint [Drive](https://drive.google.com/file/d/18oTDTDrOYwVlP_jpyL9Yfjid3DGdnB7V/view), SHA256 96cc02755627b787f4aa8dc114aebb5da1689710c87c69494d4d14392f232085, 19299315 bytes, exact source dbc8d93c0ba85264193047a4d62942f11c74ce71 and main 92d8a9d34140d2b82af300f90d6095b9b36f49ca. Drive metadata confirms single owner and no sharing. No CI dispatch.
+
+
 **Kanonický rozcestník pro nový chat a externí AI.** Aktualizuj ho po každém
 skutečném checkpointu. Datum stavu: 2026-12-27. Pokud je aktuální GitHub stav
 novější než tento dokument, nejdřív načti nové dokumenty a nespoléhej na starý chat.

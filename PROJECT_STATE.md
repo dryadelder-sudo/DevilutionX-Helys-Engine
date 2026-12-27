@@ -1,5 +1,8 @@
 # Current project state — DevX – Helys Engine
 
+Verified owner-only original Marine T1–T3 WIP checkpoint [Drive](https://drive.google.com/file/d/18oTDTDrOYwVlP_jpyL9Yfjid3DGdnB7V/view), SHA256 96cc02755627b787f4aa8dc114aebb5da1689710c87c69494d4d14392f232085, 19299315 bytes, exact source dbc8d93c0ba85264193047a4d62942f11c74ce71 and main 92d8a9d34140d2b82af300f90d6095b9b36f49ca. Drive metadata confirms single owner and no sharing. No CI dispatch.
+
+
 ## WIP — Marine native armor appearance
 
 Verified owner-only Marine armor WIP checkpoint [Drive](https://drive.google.com/file/d/1HQzZrpcQRWv5rdqQd7H4k9zXsVtHQjJH/view?usp=drivesdk), SHA256 c9526d894343054eac3f168bef1d7efa67291e5751d0af28d992f74bdfbd38cb, 21383262 bytes, exact main cf2c9f3d2106fbb6a22aa0fe974bec9a84cc969b, full history equivalent refs and prepared WIP manifest. Routine receipt only; no dispatch.
