@@ -6,6 +6,61 @@ Verify level 1/2/50 base stats, old save next-level catch-up, elixir cap, VIT 49
 ## Current 0.9.15 acceptance gate
 Test shared tier fire, enemy and wall audio, spin-up/decay, pause/mute/equipment transitions, rapid-fire mixing, imported impact animations, RGB model/fallback and fixed-crosshair pistol recoil across FPS/ISO/2D. Dual wield and manual wind-up controls later.
 
+## Future rendering systems — maintainer approved 2026-12-27 (design only)
+
+After the current 0.9.15 handset acceptance and existing integration gates.
+These are reusable engine modules, not a feature build authorization or a
+commitment to a particular release number. Priorities are provisional within
+this future rendering track.
+
+- [ ] **P1 — Procedural Beam Generator:** one data-driven, original shader/geometry
+  system for all weapon tiers, spells and future effects. Editable color,
+  width, intensity, length, pulse, spread, lifetime, glow, particles and impact
+  profiles. First reference profile: SonoLaser green/cyan beam with a bright
+  near-white turquoise core, cyan inner sheath, emerald outer glow, energetic
+  particles and a procedural impact flash. No external beam art required.
+  Anchor to muzzle and authoritative hit point; stop at walls/valid impact,
+  and preserve native cadence, damage, mana and hitscan in every view.
+- [ ] **P1 — Dynamic Lighting:** shared world-space light registry feeding Vulkan
+  Direct from native light positions/radii where available, plus original
+  procedural emitters (torch, moving projectile, beam, muzzle and impact).
+  Editable RGB, intensity, range, falloff, lifetime and shadow eligibility.
+  Keep a bounded visible-light budget and stable legacy indexed lighting.
+- [ ] **P2 — Dynamic 3D Shadows:** real geometry-aware shadow mapping, not baked
+  sprite darkness or a fixed ground decal. Moving lights and casters produce
+  moving shadows on terrain, walls and props. Start with one bounded light,
+  then evaluate directional cascades and point-light shadows as warranted.
+  Sprite-only actors remain the visible presentation; use generic untextured
+  hidden capsule/primitive or authorized authored shadow-only proxies if
+  validated. Do not reactivate Actor Maker/relief/warp, replace actors, or
+  alter collision, AI, gameplay caches or native animation.
+- [ ] **P2 — Adaptive Geometry / Texture / Shadow LOD:** screen-space size and
+  distance-based mesh tiers (full, simplified, coarse, optional original or
+  authorized billboard), mipmaps/texture filtering, shadow resolution and
+  update-rate tiers. Use hysteresis, stable anchors and bounded transitions.
+  LOD affects presentation only, never hitboxes, navigation or gameplay.
+- [ ] **P2 — Visibility Culling:** frustum and conservative occlusion culling
+  with shared scene ownership; retain correct depth, transparency, shadow
+  casters and native visibility rules. Avoid per-frame rebuilds/uploads.
+- [ ] **P3 — Animation / Light LOD:** reduce distant presentation update rates
+  and simplify low-impact lights without changing native simulation or
+  gameplay timing. Add per-device adaptive budgets and manual overrides.
+- [ ] **Continuous — QA / diagnostics:** original generic test fixtures for
+  beam clipping, impact, color, moving-light/shadow alignment, caster/proxy
+  placement, LOD transitions, culling correctness and fallback. Extend automatic
+  REPORT/Live Bench with active lights, shadow maps/casters/proxies, LOD counts,
+  culled objects, draw calls, frame time, resource budgets and fallback reasons.
+  Benchmark representative Android and Windows hardware; distinguish host
+  contracts, compile/sign verification and physical device evidence.
+
+Shared requirements: native Vulkan Direct, bounded CPU/reference fallback
+(simplified effects where necessary, no false full-parity claims), one scene
+for FPS and ISO 3D, legacy ISO 2D reference preserved, configurable quality
+(Off/Low/Medium/High/Auto as feasible), stable saves and no unnecessary external
+dependencies. Keep core modules independent of any specific game/weapon asset.
+Introduce and validate incrementally; no version bump, source implementation,
+CI dispatch or new APK solely for this planning entry.
+
 ## Future Psionic Marine talents (design only)
 Dual pistols at STR 50; dual snipers at STR 100 + DEX 100; dual Gatlings at STR 200 + MAG 200. Two independent weapon slots, damage, reload/cadence, item-specific Swiftness and Gatling spin state. Dual pistols use separate fire controls; dual snipers use one shared trigger with independent readiness and no forced alternation. Dual Gatlings use shared fire (both concurrently) and a separate manual wind-up button. Planned FPS pistol model recoil (upward kick/recovery) and original rotor-synchronized procedural audio. Feasibility and save/equipment/input testing after basic weapon handset QA; see TWO_FRONTS.md. No build authorized for this stage yet.
 
