@@ -4,6 +4,8 @@
 - [x] Live town DEV generator toggle separate from preview.
 - [x] Shared mathematical pitch projection and vertical look inputs.
 - [x] Shared Horizon attachment and tier-independent expansion.
+- [x] T3-only Event and Guardian uniques; ordinary/enchantable T1–T3.
+- [x] Consistent FPS RGBA/indexed nine-phase scaling, no double enlargement.
 - [ ] Exact shieldless native block wrist pose in all directions / classes.
 - [ ] Native compile and shader integration verification; signed build after
   completion and device QA of FPS/ISO3D/2D.

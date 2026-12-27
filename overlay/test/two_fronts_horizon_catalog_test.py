@@ -7,18 +7,18 @@ class HorizonCatalog(unittest.TestCase):
             return list(csv.DictReader(f,delimiter='\t'))
     def test_catalog(self):
         tiers=self.read('two_fronts_horizon.tsv'); uniques=self.read('two_fronts_horizon_unique.tsv')
-        self.assertEqual(len(tiers),3); self.assertEqual(len(uniques),6)
+        self.assertEqual(len(tiers),3); self.assertEqual(len(uniques),2)
         self.assertEqual({r['name'] for r in tiers},{'Horizon'})
         self.assertEqual({r['cursorGraphic'] for r in tiers},{'244'})
         self.assertEqual({r['itemType'] for r in tiers},{'Shield'})
         b=[r['uniqueBaseItem'] for r in tiers]; self.assertEqual(len(set(b)),3)
-        self.assertEqual([r['uniqueBaseItem'] for r in uniques],b+b)
-        self.assertEqual([r['name'] for r in uniques], ['Helys Event Horizon']*3+['Helys Guardian Horizon']*3)
+        self.assertEqual([r['uniqueBaseItem'] for r in uniques],[b[2],b[2]])
+        self.assertEqual([r['name'] for r in uniques], ['Helys Event Horizon','Helys Guardian Horizon'])
         self.assertTrue(all(None not in row for row in tiers+uniques))
         for i,row in enumerate(uniques):
             for k,p in enumerate(['ARMOR','STATS','BLOCK','ENERGY']):
                 self.assertEqual(row[f'power{k}'],'TF_HORIZON_'+p)
-                self.assertEqual(row[f'power{k}.value1'],str(i//3))
+                self.assertEqual(row[f'power{k}.value1'],str(i))
     def test_native_cursor(self):
         import re
         text=Path('Source/items.cpp').read_text(); body=text.split('int8_t ItemCAnimTbl[] = {',1)[1].split('};',1)[0]
@@ -45,4 +45,13 @@ class HorizonCatalog(unittest.TestCase):
         shader=Path('Source/engine/render/shaders/fp_ui.frag').read_text()
         self.assertIn('unpackUnorm4x8(rgba)',shader)
         self.assertIn('meta.w&64u',shader)
+        renderer=Path('Source/engine/render/first_person.cpp').read_text()
+        self.assertIn('HorizonViewScale(maxWidth,maxHeight)',renderer)
+        self.assertNotIn('std::min(maxWidth/128.,maxHeight/192.)',renderer)
+    def test_tier3_only_unique_routing(self):
+        src=Path('Source/two_fronts/native_items.hpp').read_text()
+        self.assertIn('HorizonUniqueItem = HorizonItemBase + 2',src)
+        self.assertIn('HorizonUniqueCount = 2',src)
+        self.assertIn('idx != HorizonUniqueItem',src)
+        self.assertIn('idx!=two_fronts::HorizonUniqueItem',Path('Source/items.cpp').read_text())
 if __name__=='__main__':unittest.main()

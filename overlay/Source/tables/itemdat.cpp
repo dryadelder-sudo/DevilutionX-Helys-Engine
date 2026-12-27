@@ -730,12 +730,11 @@ void LoadUniqueItemDat()
     const std::string_view horizonFile = "txtdata\\items\\two_fronts_horizon_unique.tsv";
     auto horizons = DataFile::loadOrDie(horizonFile);
     LoadUniqueItemDatFromFile(horizons,horizonFile,two_fronts::HorizonUniqueMappingBase);
-    for (auto series : {two_fronts::UniqueSeries::SuperRare, two_fronts::UniqueSeries::Standard})
-        for (int i=0;i<3;++i) {
-            const int idx = two_fronts::HorizonUniqueIndex(two_fronts::HorizonItemBase+i,series);
-            if(idx<0 || idx>=255 || UniqueItems[idx].UIItemId != AllItemsList[two_fronts::HorizonItemBase+i].iItemId || UniqueItems[idx].UINumPL!=4)
-                DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon unique catalog");
-        }
+    for (auto series : {two_fronts::UniqueSeries::SuperRare, two_fronts::UniqueSeries::Standard}) {
+        const int idx = two_fronts::HorizonUniqueIndex(two_fronts::HorizonUniqueItem,series);
+        if(idx<0 || idx>=255 || UniqueItems[idx].UIItemId != AllItemsList[two_fronts::HorizonUniqueItem].iItemId || UniqueItems[idx].UINumPL!=4)
+            DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon unique catalog");
+    }
     const std::string_view resonanceFile="txtdata\\items\\two_fronts_resonance_unique.tsv";
     auto resonance=DataFile::loadOrDie(resonanceFile);
     LoadUniqueItemDatFromFile(resonance,resonanceFile,two_fronts::ResonanceUniqueMapping);

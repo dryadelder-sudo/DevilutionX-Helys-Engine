@@ -64,6 +64,12 @@ constexpr HorizonAttachment HorizonAttach(double pose)
     if(pose>1.)pose=1.;
     return {.08+.30*pose,.26-.16*pose,.55*(1.-pose)};
 }
+inline constexpr unsigned HorizonFullWidth=96,HorizonFullHeight=144;
+constexpr unsigned HorizonFrameWidth(unsigned frame) {return 28+(HorizonFullWidth-28)*(frame>=HorizonPoseCount?HorizonPoseCount-1:frame)/(HorizonPoseCount-1);}
+constexpr unsigned HorizonFrameHeight(unsigned frame) {return 42+(HorizonFullHeight-42)*(frame>=HorizonPoseCount?HorizonPoseCount-1:frame)/(HorizonPoseCount-1);}
+constexpr double HorizonViewScale(double width,double height) {
+    return width/HorizonFullWidth<height/HorizonFullHeight?width/HorizonFullWidth:height/HorizonFullHeight;
+}
 constexpr unsigned HorizonGuardFrame(unsigned count,double pose)
 {
     return count<2?0:unsigned(HorizonPoseFrame(pose)*(count-1)/(HorizonPoseCount-1));

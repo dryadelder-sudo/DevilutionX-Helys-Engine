@@ -1,4 +1,22 @@
 # Current project state — DevX – Helys Engine
+
+### 2026-12-28 — Horizon completion gate
+
+Maintainer explicitly requires 100% Horizon completion before new CI. Removed
+four lower-tier unique rows; only T3 Event and Guardian remain. Base T1/T2/T3
+normal and enchanted variants stay, original unrelated mapping ranges reserved.
+Unique generation, loader validation, item picker (catalog-derived) and
+classification use only T3 unique identity. FPS RGBA and indexed paths now
+use the same nine-frame geometry and a constant full-size envelope, instead
+of independently scaling each frame to fit. Targeted C++ contract and ten
+Python catalog tests passed. No APK or CI dispatch.
+
+Remaining gate: native block sprite contains the buckler as baked artwork.
+The shieldless attack/stand presentation is not the original block wrist
+motion; requires authorized shieldless guard poses or user-supplied masks
+with complete class/tier/direction/frame coverage and device validation.
+Do not declare Horizon complete, merge as a release or dispatch CI yet.
+
  
 ## 2026-12-28 — Runtime generator / perspective camera / Horizon WIP
 

@@ -1564,8 +1564,11 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
 				y0 = std::min(y0, y); y1 = std::max(y1, y + 1);
 			}
 	if (x0 >= x1 || y0 >= y1) return;
-	const int itemWidth = x1 - x0, itemHeight = y1 - y0;
-	const double scale = std::min(maxWidth / itemWidth, maxHeight / itemHeight);
+    // The full-size viewport envelope is constant. Do not normalize the
+    // nine Horizon frames independently; that cancels their expansion.
+    if(horizonShield){x0=0;y0=0;x1=art.width;y1=art.height;}
+    const int itemWidth = x1 - x0, itemHeight = y1 - y0;
+    const double scale = horizonShield?two_fronts::HorizonViewScale(maxWidth,maxHeight):std::min(maxWidth / itemWidth, maxHeight / itemHeight);
 	const double cs = std::cos(angle), sn = std::sin(angle);
 	const double half = itemWidth * scale * 0.5;
 	const double tall = itemHeight * scale;
@@ -1579,8 +1582,9 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
             const auto &pixels=HorizonRgba(MyPlayer->EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
             if(!pixels.empty()) {
                 VulkanDirectWeapon q;
-                const double s=std::min(maxWidth/128.,maxHeight/192.);
-                q.corners=DirectItemCorners(centerX,bottomY-96*s,128,192,s,angle,96.);
+                // Geometry is identical to the indexed nine-frame sprite;
+                // only the source texture uses the higher-resolution RGBA.
+                q.corners=DirectItemCorners(centerX,pivotY,itemWidth,itemHeight,scale,angle,sourcePivotY);
                 q.texWidth=128;q.texHeight=192;q.clipBottom=unsigned(out.h());
                 q.rgba=pixels;
                 DirectInput.weapons.push_back(std::move(q));
@@ -1726,7 +1730,7 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
         const double pose = horizon ? two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,progress) : shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
 		DrawViewItem(out, *shield, out.w() * (0.18 + 0.27 * pose),
 		    out.h() * (1.02 - 0.14 * pose) + bob * (1.0 - pose),
-		    out.w() * (horizon ? 0.18 + 0.19 * pose : 0.27 + 0.11 * pose), out.h() * (horizon ? 0.34 + 0.33 * pose : 0.48 + 0.17 * pose),
+		    out.w() * (horizon ? 0.33 : 0.27 + 0.11 * pose), out.h() * (horizon ? 0.60 : 0.48 + 0.17 * pose),
 		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
 	} else {
 		shieldRaise = 0.0;

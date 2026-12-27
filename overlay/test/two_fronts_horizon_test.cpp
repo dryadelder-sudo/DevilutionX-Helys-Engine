@@ -12,6 +12,13 @@ int main()
     static_assert(HorizonAttach(1).forward>HorizonAttach(0).forward);
     static_assert(HorizonAttach(1).left<HorizonAttach(0).left);
     static_assert(HorizonGuardFrame(9,1)==8&&HorizonGuardFrame(9,0)==0);
+    static_assert(HorizonFrameWidth(0)==28&&HorizonFrameHeight(0)==42);
+    static_assert(HorizonFrameWidth(8)==96&&HorizonFrameHeight(8)==144);
+    static_assert(HorizonViewScale(192,288)==2);
+    for(unsigned i=1;i<HorizonPoseCount;++i) {
+        assert(HorizonFrameWidth(i)>HorizonFrameWidth(i-1));
+        assert(HorizonFrameHeight(i)>HorizonFrameHeight(i-1));
+    }
     constexpr auto ordinary = HorizonProfile(HorizonVariant::Ordinary);
     constexpr auto guardian = HorizonProfile(HorizonVariant::Guardian);
     constexpr auto event = HorizonProfile(HorizonVariant::Event);

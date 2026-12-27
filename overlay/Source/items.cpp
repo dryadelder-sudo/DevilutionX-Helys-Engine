@@ -3633,6 +3633,7 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn /*= fa
             std::vector<_item_indexes> pool;
             for (unsigned i=0;i<two_fronts::WeaponCount+3;++i) {
                 const auto idx=static_cast<_item_indexes>(IDI_TF_PISTOL+i);
+                if(two_fronts::IsHorizonItem(idx)&&idx!=two_fronts::HorizonUniqueItem)continue;
                 const auto kind=two_fronts::IsHorizonItem(idx)?two_fronts::EquipKind::Horizon:i%3==0?two_fronts::EquipKind::Pistol:i%3==1?two_fronts::EquipKind::Sniper:two_fronts::EquipKind::Gatling;
                 if (two_fronts::HelysClassAllows(MyPlayer->HelysEquipClass(),{kind,series==two_fronts::UniqueSeries::SuperRare?two_fronts::EquipRarity::Godlike:two_fronts::EquipRarity::Tamed})) pool.push_back(idx);
             }

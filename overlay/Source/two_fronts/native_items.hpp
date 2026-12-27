@@ -38,10 +38,13 @@ inline DefenseKind DefenseItemKind(int idx,int uid) {
 }
 constexpr bool IsHorizonItem(int idx) { return idx >= HorizonItemBase && idx < HorizonItemBase + 3; }
 constexpr bool IsHorizonMapping(int idx) { return idx >= HorizonMappingBase && idx < HorizonMappingBase + 3; }
-constexpr bool IsHorizonUniqueMapping(int idx) { return idx >= HorizonUniqueMappingBase && idx < HorizonUniqueMappingBase + 6; }
+// T1/T2 remain ordinary/enchantable. Only T3 has either unique.
+inline constexpr int HorizonUniqueItem = HorizonItemBase + 2;
+inline constexpr int HorizonUniqueCount = 2;
+constexpr bool IsHorizonUniqueMapping(int idx) { return idx >= HorizonUniqueMappingBase && idx < HorizonUniqueMappingBase + HorizonUniqueCount; }
 inline int HorizonUniqueIndex(int idx, UniqueSeries series) {
-    if (!IsHorizonItem(idx) || series == UniqueSeries::None) return -1;
-    auto it = UniqueItemMappingIdsToIndices.find(HorizonUniqueMappingBase + idx - HorizonItemBase + (series == UniqueSeries::Standard ? 3 : 0));
+    if (idx != HorizonUniqueItem || series == UniqueSeries::None) return -1;
+    auto it = UniqueItemMappingIdsToIndices.find(HorizonUniqueMappingBase + (series == UniqueSeries::Standard ? 1 : 0));
     return it == UniqueItemMappingIdsToIndices.end() ? -1 : it->second;
 }
 inline UniqueSeries HorizonSeries(int idx, int uid) {
