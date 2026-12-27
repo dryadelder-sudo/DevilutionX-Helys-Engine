@@ -1,5 +1,35 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.23 — original Horizon guard / perspective camera / live generator toggle (2026-12-28)
+
+Exact immutable public source `f4cacb5d1d7bf1ff0d6190d4d664f7b09b3e5e6c` (tree `9185a3a0418c61b0882dbddfe80eeb48562fb28e`),
+versionCode 32, 1882 prepared files, manifest SHA-256 `fe803141c4d13d311b0b5edd04950c3235929080b94d8df69dacacd72fe71ab4`.
+Previous #20 confirmed **cancelled**. Owner authorized original Helys arm
+animation and one test build after implementation. Shared guard uses original
+articulated alloy geometry (96 triangles, nine phases), stand body without
+baked buckler during block, native combat clock unchanged, all classes and
+directions. 2D projects the rig, FPS/ISO3D remote actors use the shared world
+mesh. Self FPS retains previous overlay with matching nine-phase size.
+Gold Event energy; ordinary/enchantable T1–T3 share identical sprite.
+Only Event and Guardian T3 uniques remain. Indexed world energy uses coverage
+dithering; FPS RGBA has true alpha. No new external assets.
+
+FPS perspective camera rotates world geometry ±85 degrees; CPU pitched
+fallback shares the scene. Compact DEV > WORLD MAIN / WORLD RECIPE switches
+live town generative geometry (footprint shell and eligible prop recipes),
+while GEN RECIPE remains separate preview. Existing main world renderer
+retained, not a full external renderer import. Native gameplay, collisions,
+equipment effects, signing identity unchanged by this candidate.
+
+Host passed 20 strict C++ contracts incl. native missile parser, 11 catalog
+Python checks, 10 CI Python checks, both Java checks, 201-asset inventory,
+attribution and canonical prepared tree. Android compile/sign/relink,
+actual hand-to-shield alignment, performance and camera/generator runtime
+still require CI and handset verification. Do not call device acceptance
+complete. Prepare owner-only verified backup, then dispatch exactly one
+main workflow, sign_apk=true. No CI polling.
+
+
 ## 0.9.22 — Horizon block poses and generic FPL import (2026-12-28; partial integration)
 
 Exact source `dc53b9ef94e0db83b9fb297b87a4ed92ac8c25b4`, tree `1ea362322aade08ed0f5c92572687047e7b5c8d5`, versionCode 31; manifest 1882 files, digest `9816a39bb33fa1c01b869a85384fae118bd0c9b1b05f29405e5054f739121535`. Maintainer requested one signed Android build with Horizon correction and Kayo-style MAIN FPS/ISO3D. Current candidate is **partial**: existing Helys world stays the primary generator, neither Kayo's world/level placement nor his renderer is imported. No outside mesh or texture packs bundled. The generic local FPL1/FPL2 importer splits multi-mesh input, bounds geometry, retains UV, ignores embedded textures, uses original procedural surfaces and registers stable shared-world custom catalog slots. Existing Vulkan and FPS firearm/shield effects remain in place. Android SAF accepts .fpl/.bin via model staging alongside .glb. Increased vertical-look slope and enabled mouse vertical input; not full perspective camera rotation.
