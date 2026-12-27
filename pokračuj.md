@@ -2,6 +2,8 @@
 
 ## 0.9.20 — authorized Android candidate (2026-12-27)
 
+**Verified pre-CI backup:** [owner-only Drive checkpoint](https://drive.google.com/file/d/1IiGfkph0MCTRNbirYVLRsaIuXqx89EGd/view), exact archived main 716b3396ca15c0e53d441d79b64aeccbb98fc27d, source 4ba8a81d52df9dc96640c352087b10c37b67ef72, SHA-256 0b5ddf5a8ca8f1de16d7e503c9cd082704f1878ea438b8ad6b566befb123779b, 20,547,678 bytes. Complete Git history, exact prepared source, approved original PNG and documentation retained; Drive size, checksums, parent and owner-only permissions verified. Routine receipt only; no source or CI pin change. Dispatch once, then do not poll.
+
 Source `4ba8a81d52df9dc96640c352087b10c37b67ef72`, tree `868131edccc15a28694ca0e02fb37eecec98b220`, versionCode 29, manifest `32810962faf2bc13004d4d3b46752c8bdc44d4421ba5e12b5278210927099353` (1876 files). Maintainer authorized exactly one build. This supersedes historical design-only/no-dispatch statements about 0.9.20 below. Previous 0.9.19 (#16) handset verified; no polling or extra builds.
 
 - Firearm steal from final eligible direct physical damage including overkill and enchant multipliers, cost/Peril before credit, actual per-hand pool caps; diagnostic schema 23 records resolved/target loss, nominal Peril, actual net self HP/MP cost, and requested/awarded HP/MP. Native melee 3%/5% is also amplified when wearing Resonance.
