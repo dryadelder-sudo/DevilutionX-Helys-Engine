@@ -157,8 +157,8 @@ bool IsHellfireSpellBookValid(const Item &spellBook)
 
 bool IsItemValid(const Player &player, const Item &item)
 {
-	if (two_fronts::IsSonoItem(item.IDidx))
-		return !gbIsMultiplayer && !gbVanilla && player.IsTwoFrontsMarine();
+	if (two_fronts::IsSonoItem(item.IDidx) || two_fronts::IsHorizonItem(item.IDidx))
+		return !gbIsMultiplayer && !gbVanilla && two_fronts::HelysClassAllows(player.HelysEquipClass(), player.HelysEquipItem(item));
 	if (!gbIsMultiplayer)
 		return true;
 

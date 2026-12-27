@@ -1107,7 +1107,7 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 	hper = std::max(hper, minhit);
 
 	int blk = 100;
-	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK) && player._pBlockFlag) {
+	if ((player._pmode == PM_STAND || player._pmode == PM_ATTACK || (player.HasHorizon() && player._pmode==PM_RATTACK)) && player._pBlockFlag) {
 		blk = GenerateRnd(100);
 	}
 
@@ -1161,15 +1161,16 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 			dam += player._pIGetHit;
 		}
 
-		dam = std::max(dam, 64);
+		dam = std::max(dam, player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Ordinary?64:0);
 	}
 
-	if ((resper <= 0 || gbIsHellfire) && blk < blkper) {
+	if ((resper <= 0 || gbIsHellfire || player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event) && blk < blkper) {
 		Direction dir = player._pdir;
 		if (monster != nullptr) {
 			dir = GetDirection(player.position.tile, monster->position.tile);
 		}
 		*blocked = true;
+        player.CreditHorizonBlock(dam);
 		StartPlrBlock(player, dir);
 		return true;
 	}

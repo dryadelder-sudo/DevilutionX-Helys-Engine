@@ -182,6 +182,8 @@ inline std::array<uint64_t, 3> MarineArmorChanges{};
 inline uint64_t MarineStarterInventories = 0;
 inline uint64_t HelysUniqueDropRolls=0,HelysUniqueDrops=0,HelysUniqueShots=0,HelysUniquePierceTargets=0,
     HelysUniqueHpRegenerated=0,HelysUniqueManaRegenerated=0;
+inline std::array<uint64_t,2> HelysHandShots{};
+inline uint64_t HelysHorizonBlocks=0,HelysHorizonMana64=0;
 inline std::array<uint64_t,3> WeaponModelFrames{};
 inline uint64_t WeaponModelFallbacks=0;
 inline uint32_t LastPistolShotTick=0;
@@ -203,6 +205,7 @@ inline void WriteSonoShots(std::ostream &o)
     o<<"HELYS_UNIQUES rolls="<<HelysUniqueDropRolls<<" drops="<<HelysUniqueDrops<<" shots="<<HelysUniqueShots
      <<" pierce_targets="<<HelysUniquePierceTargets<<" hp_regen64="<<HelysUniqueHpRegenerated
      <<" mana_regen64="<<HelysUniqueManaRegenerated<<'\n';
+    o<<"HELYS_EQUIP left_shots="<<HelysHandShots[0]<<" right_shots="<<HelysHandShots[1]<<" horizon_blocks="<<HelysHorizonBlocks<<" horizon_mana64="<<HelysHorizonMana64<<'\n';
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired

@@ -6,6 +6,23 @@
 namespace devilution::two_fronts {
 inline constexpr int SonoMappingBase = 20000;
 inline constexpr int SonoCursorBase = ICURS_TF_PISTOL;
+inline constexpr int HorizonItemBase = IDI_TF_PISTOL + int(WeaponCount);
+inline constexpr int HorizonMappingBase = SonoMappingBase + int(WeaponCount);
+inline constexpr int HorizonUniqueMappingBase = HelysUniqueMappingBase + 2 * int(WeaponCount);
+constexpr bool IsHorizonItem(int idx) { return idx >= HorizonItemBase && idx < HorizonItemBase + 3; }
+constexpr bool IsHorizonMapping(int idx) { return idx >= HorizonMappingBase && idx < HorizonMappingBase + 3; }
+constexpr bool IsHorizonUniqueMapping(int idx) { return idx >= HorizonUniqueMappingBase && idx < HorizonUniqueMappingBase + 6; }
+inline int HorizonUniqueIndex(int idx, UniqueSeries series) {
+    if (!IsHorizonItem(idx) || series == UniqueSeries::None) return -1;
+    auto it = UniqueItemMappingIdsToIndices.find(HorizonUniqueMappingBase + idx - HorizonItemBase + (series == UniqueSeries::Standard ? 3 : 0));
+    return it == UniqueItemMappingIdsToIndices.end() ? -1 : it->second;
+}
+inline UniqueSeries HorizonSeries(int idx, int uid) {
+    if (!IsHorizonItem(idx) || uid < 0 || static_cast<size_t>(uid) >= UniqueItems.size()) return UniqueSeries::None;
+    for (auto s : {UniqueSeries::SuperRare, UniqueSeries::Standard})
+        if (HorizonUniqueIndex(idx,s) == uid) return s;
+    return UniqueSeries::None;
+}
 constexpr bool IsSonoItem(int index)
 {
     return index >= IDI_TF_PISTOL && index < IDI_TF_PISTOL + int(WeaponCount);

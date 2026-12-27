@@ -552,6 +552,10 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
     if (value == "TF_SIPHON") return IPL_TF_SIPHON;
     if (value == "TF_ASCENSION") return IPL_TF_ASCENSION;
     if (value == "TF_TRINITY") return IPL_TF_TRINITY;
+    if (value == "TF_HORIZON_ARMOR") return IPL_TF_HORIZON_ARMOR;
+    if (value == "TF_HORIZON_STATS") return IPL_TF_HORIZON_STATS;
+    if (value == "TF_HORIZON_BLOCK") return IPL_TF_HORIZON_BLOCK;
+    if (value == "TF_HORIZON_ENERGY") return IPL_TF_HORIZON_ENERGY;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -640,6 +644,11 @@ void LoadItemDat()
 	if (AllItemsList.size() != IDI_NUM_DEFAULT_ITEMS + two_fronts::WeaponCount)
 		DisplayFatalErrorAndExit("Two Fronts", "Unexpected SonoLaser item table length");
 
+    const std::string_view horizonFilename = "txtdata\\items\\two_fronts_horizon.tsv";
+    auto horizons = DataFile::loadOrDie(horizonFilename);
+    LoadItemDatFromFile(horizons,horizonFilename,two_fronts::HorizonMappingBase);
+    if (AllItemsList.size() != two_fronts::HorizonItemBase + 3)
+        DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon item catalog");
 	lua::ItemDataLoaded();
 }
 
@@ -708,6 +717,15 @@ void LoadUniqueItemDat()
             DisplayFatalErrorAndExit("Two Fronts", "Invalid Helys Unique catalog");
     }
 
+    const std::string_view horizonFile = "txtdata\\items\\two_fronts_horizon_unique.tsv";
+    auto horizons = DataFile::loadOrDie(horizonFile);
+    LoadUniqueItemDatFromFile(horizons,horizonFile,two_fronts::HorizonUniqueMappingBase);
+    for (auto series : {two_fronts::UniqueSeries::SuperRare, two_fronts::UniqueSeries::Standard})
+        for (int i=0;i<3;++i) {
+            const int idx = two_fronts::HorizonUniqueIndex(two_fronts::HorizonItemBase+i,series);
+            if(idx<0 || idx>=255 || UniqueItems[idx].UIItemId != AllItemsList[two_fronts::HorizonItemBase+i].iItemId || UniqueItems[idx].UINumPL!=4)
+                DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon unique catalog");
+        }
 	lua::UniqueItemDataLoaded();
 }
 

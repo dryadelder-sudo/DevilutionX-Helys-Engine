@@ -373,6 +373,8 @@ struct LevelConversionData {
     if (two_fronts::IsSonoItem(itemIndex)&&item._iMagical==ITEM_QUALITY_UNIQUE&&
         !two_fronts::IsHelysUniqueItem(itemIndex,item._iUid))
         return false;
+    if (two_fronts::IsHorizonItem(itemIndex) && item._iMagical==ITEM_QUALITY_UNIQUE && two_fronts::HorizonSeries(itemIndex,item._iUid)==two_fronts::UniqueSeries::None)
+        return false;
     if (AllItemsList[itemIndex].itype == ItemType::Firearm)
 		item._itype = ItemType::Firearm;
 

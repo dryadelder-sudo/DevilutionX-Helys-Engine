@@ -33,6 +33,7 @@
 #include "two_fronts/sono_laser.hpp"
 #include "two_fronts/mk1_motion.hpp"
 #include "two_fronts/native_items.hpp"
+#include "two_fronts/equip_policy.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
 #include "utils/is_of.hpp"
@@ -249,7 +250,8 @@ struct Player {
 	// Transient state only; no packed-save layout change.
 	two_fronts::PsionicRegeneration psionicRegeneration;
 	two_fronts::PsionicRegeneration helysHpRegeneration;
-	two_fronts::FirearmClock firearmClock;
+	two_fronts::FirearmClock firearmClock; // left hand
+	two_fronts::FirearmClock firearmClockRight;
 	bool firearmAnimation = false;
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
 	void RegeneratePsionicMana(uint32_t elapsedMs);
@@ -572,8 +574,55 @@ public:
 	/**
 	 * @brief Returns item location taking into consideration barbarian's ability to hold two-handed maces and clubs in one hand.
 	 */
+    two_fronts::EquipClass HelysEquipClass() const
+    {
+        using C = two_fronts::EquipClass;
+        switch (_pClass) {
+        case HeroClass::Warrior: return C::Warrior;
+        case HeroClass::Rogue: return C::Rogue;
+        case HeroClass::Sorcerer: return C::Sorcerer;
+        case HeroClass::Barbarian: return C::Barbarian;
+        case HeroClass::Monk: return C::Monk;
+        case HeroClass::Bard: return C::Bard;
+        case HeroClass::PsionicMarine: return C::Marine;
+        default: return C::Warrior;
+        }
+    }
+
+    static two_fronts::EquipItem HelysEquipItem(const Item &item)
+    {
+        using K = two_fronts::EquipKind;
+        using R = two_fronts::EquipRarity;
+        if (item.isEmpty()) return { K::Empty };
+        if (two_fronts::IsHorizonItem(item.IDidx)) {
+            const auto series = item._iMagical == ITEM_QUALITY_UNIQUE ? two_fronts::HorizonSeries(item.IDidx,item._iUid) : two_fronts::UniqueSeries::None;
+            return { K::Horizon, series == two_fronts::UniqueSeries::SuperRare ? R::Godlike : series == two_fronts::UniqueSeries::Standard ? R::Tamed : item._iMagical == ITEM_QUALITY_MAGIC ? R::Enchanted : R::Ordinary };
+        }
+        if (!two_fronts::IsSonoItem(item.IDidx))
+            return { item._itype == ItemType::Shield ? K::NativeShield : K::NativeOther };
+        const auto id = two_fronts::SonoStarterItem(item.IDidx);
+        const auto kind = two_fronts::IsSniper(id) ? K::Sniper : two_fronts::IsGatling(id) ? K::Gatling : K::Pistol;
+        const auto series = item._iMagical == ITEM_QUALITY_UNIQUE ? two_fronts::HelysSeries(item.IDidx, item._iUid) : two_fronts::UniqueSeries::None;
+        return { kind, series == two_fronts::UniqueSeries::SuperRare ? R::Godlike : series == two_fronts::UniqueSeries::Standard ? R::Tamed : item._iMagical == ITEM_QUALITY_MAGIC ? R::Enchanted : R::Ordinary };
+    }
+
+    two_fronts::PairPolicy HelysHandPair(const Item &a, const Item &b) const
+    {
+        if (gbIsMultiplayer) return two_fronts::PairPolicy::NativeRules;
+        const auto left = HelysEquipItem(a);
+        const auto right = HelysEquipItem(b);
+        if ((two_fronts::IsFirearm(left.kind) || two_fronts::IsFirearm(right.kind)) && a._iClass == ICLASS_WEAPON && b._iClass == ICLASS_WEAPON && !(two_fronts::IsFirearm(left.kind) && two_fronts::IsFirearm(right.kind)))
+            return two_fronts::PairPolicy::Reject;
+        return two_fronts::HelysPairPolicy(HelysEquipClass(), left, right, _pBaseDex, _pBaseVit);
+    }
+
 	item_equip_type GetItemLocation(const Item &item) const
 	{
+        if (!gbIsMultiplayer && item._iLoc == ILOC_TWOHAND && two_fronts::IsSonoItem(item.IDidx)) {
+            if (two_fronts::IsGodlike(HelysEquipItem(item))) return ILOC_ONEHAND;
+            for (auto loc : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT })
+                if (two_fronts::IsHorizonItem(InvBody[loc].IDidx) && two_fronts::IsGodlike(HelysEquipItem(InvBody[loc])) && HelysHandPair(item,InvBody[loc])==two_fronts::PairPolicy::HelysOverride) return ILOC_ONEHAND;
+        }
 		if (_pClass == HeroClass::Barbarian && item._iLoc == ILOC_TWOHAND && IsAnyOf(item._itype, ItemType::Sword, ItemType::Mace))
 			return ILOC_ONEHAND;
 		if (IsTwoFrontsMarine() && !gbIsMultiplayer && item._iLoc == ILOC_TWOHAND
@@ -640,9 +689,25 @@ public:
 	 * @brief Return block chance
 	 * @param useLevel - indicate if player's level should be added to block chance (the only case where it isn't is blocking a trap)
 	 */
+    bool HasHorizon() const {
+        for (auto loc : {INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT})
+            if (!InvBody[loc].isEmpty() && InvBody[loc]._iStatFlag && two_fronts::IsHorizonItem(InvBody[loc].IDidx)) return true;
+        return false;
+    }
+    two_fronts::HorizonVariant EquippedHorizonVariant() const {
+        for (auto loc : {INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}) {
+            const auto &item=InvBody[loc];
+            if (item.isEmpty() || !item._iStatFlag || !item._iIdentified || item._iMagical != ITEM_QUALITY_UNIQUE) continue;
+            const auto series=two_fronts::HorizonSeries(item.IDidx,item._iUid);
+            if (series==two_fronts::UniqueSeries::SuperRare) return two_fronts::HorizonVariant::Event;
+            if (series==two_fronts::UniqueSeries::Standard) return two_fronts::HorizonVariant::Guardian;
+        }
+        return two_fronts::HorizonVariant::Ordinary;
+    }
+    void CreditHorizonBlock(int blockedDamage64);
 	int GetBlockChance(bool useLevel = true) const
 	{
-		int blkper = _pDexterity + getBaseToBlock();
+		int blkper = _pDexterity + getBaseToBlock() + two_fronts::HorizonProfile(EquippedHorizonVariant()).blockBonusPercent;
 		if (useLevel)
 			blkper += getCharacterLevel() * 2;
 		return blkper;
@@ -786,13 +851,35 @@ public:
 	/**
 	 * @brief Does the player currently have a ranged weapon equipped?
 	 */
+    two_fronts::StarterItem EquippedSonoHand(inv_body_loc loc) const
+    {
+        const auto &item = InvBody[loc];
+        if (!gbIsMultiplayer && !item.isEmpty() && item._iStatFlag && two_fronts::IsSonoItem(item.IDidx) && two_fronts::HelysClassAllows(HelysEquipClass(), HelysEquipItem(item)))
+            return two_fronts::SonoStarterItem(item.IDidx);
+        return two_fronts::StarterItem::WarriorBuckler;
+    }
+    two_fronts::FirearmClock &SonoHandClock(inv_body_loc loc) { return loc == INVLOC_HAND_RIGHT ? firearmClockRight : firearmClock; }
+    two_fronts::UniqueSeries EquippedHelysHandSeries(inv_body_loc loc) const
+    {
+        const auto &item = InvBody[loc];
+        return two_fronts::FindFirearm(EquippedSonoHand(loc)) && item._iIdentified && item._iMagical == ITEM_QUALITY_UNIQUE
+            ? two_fronts::HelysSeries(item.IDidx,item._iUid) : two_fronts::UniqueSeries::None;
+    }
+    bool HelysDualFirearms() const
+    {
+        return two_fronts::FindFirearm(EquippedSonoHand(INVLOC_HAND_LEFT)) && two_fronts::FindFirearm(EquippedSonoHand(INVLOC_HAND_RIGHT)) && HelysHandPair(InvBody[INVLOC_HAND_LEFT], InvBody[INVLOC_HAND_RIGHT]) == two_fronts::PairPolicy::HelysOverride;
+    }
+    bool HelysSniperZoomAllowed() const
+    {
+        if (!HelysDualFirearms()) return two_fronts::IsSniper(EquippedSonoWeapon());
+        return two_fronts::HelysAllowsSniperZoom(HelysEquipItem(InvBody[INVLOC_HAND_LEFT]), HelysEquipItem(InvBody[INVLOC_HAND_RIGHT]));
+    }
 	two_fronts::StarterItem EquippedSonoWeapon() const
 	{
-		if (IsTwoFrontsMarine() && !gbIsMultiplayer) {
+		if (!gbIsMultiplayer) {
 			for (const auto loc : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
-				const Item &item = InvBody[loc];
-				if (!item.isEmpty() && item._iStatFlag && two_fronts::IsSonoItem(item.IDidx))
-					return two_fronts::SonoStarterItem(item.IDidx);
+				const auto id = EquippedSonoHand(loc);
+                if (two_fronts::FindFirearm(id) != nullptr) return id;
 			}
 		}
 		return two_fronts::StarterItem::WarriorBuckler;

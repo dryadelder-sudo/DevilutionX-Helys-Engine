@@ -114,7 +114,7 @@ void PackItem(ItemPack &packedItem, const Item &item, bool isHellfire)
 		packedItem.idx = 0xFFFF;
 	} else {
 		auto idx = item.IDidx;
-		if (two_fronts::IsSonoItem(idx)) {
+		if (two_fronts::IsSonoItem(idx) || two_fronts::IsHorizonItem(idx)) {
 			idx = static_cast<_item_indexes>(AllItemsList[idx].iMappingId);
 		} else if (!isHellfire) {
 			idx = RemapItemIdxToDiablo(idx);
@@ -298,7 +298,7 @@ void UnPackItem(const ItemPack &packedItem, const Player &player, Item &item, bo
 
 	auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.idx));
 
-	if (two_fronts::IsSonoMapping(idx)) {
+	if (two_fronts::IsSonoMapping(idx) || two_fronts::IsHorizonMapping(idx)) {
 		const auto it = ItemMappingIdsToIndices.find(idx);
 		if (it == ItemMappingIdsToIndices.end()) {
 			item.clear();
@@ -449,7 +449,7 @@ bool UnPackNetItem(const Player &player, const ItemNetPack &packedItem, Item &it
 {
 	item = {};
 	const auto idx = static_cast<_item_indexes>(Swap16LE(packedItem.def.wIndx));
-	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()) || two_fronts::IsSonoItem(idx))
+	if (idx < 0 || idx >= static_cast<_item_indexes>(AllItemsList.size()) || two_fronts::IsSonoItem(idx) || two_fronts::IsHorizonItem(idx))
 		return true;
 	if (idx == IDI_EAR) {
 		RecreateEar(item, Swap16LE(packedItem.ear.wCI), Swap32LE(packedItem.ear.dwSeed), packedItem.ear.bCursval, packedItem.ear.heroname);

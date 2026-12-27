@@ -23,6 +23,17 @@ void TranslateMk1Motion(Sprite &sprite, MarineArmorSkin armor = MarineArmorSkin:
 	ClxApplyTrans(sprite, translation.data());
 }
 
+template <class Sprite>
+void TranslateHorizon(Sprite &sprite)
+{
+    std::array<uint8_t,768> rgb {};
+    size_t size;
+    auto handle=OpenAsset("two_fronts\\event_horizon\\palette.rgb",size);
+    if (!handle.ok() || size!=rgb.size() || !handle.read(rgb.data(),rgb.size())) app_fatal("Invalid Horizon palette");
+    const auto translation=Mk1PaletteTranslation(rgb,logical_palette);
+    ClxApplyTrans(sprite,translation.data());
+}
+
 // The source palette is separate from the MK1 body palette.
 template <class Sprite>
 void TranslateSonoLaser(Sprite &sprite,bool impact=false)

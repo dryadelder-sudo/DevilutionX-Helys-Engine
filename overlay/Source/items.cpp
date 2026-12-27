@@ -130,7 +130,7 @@ int8_t ItemCAnimTbl[] = {
 	36, 36, 37, 38, 38, 38, 38, 38, 41, 42,
 	8, 8, 8, 17, 0, 6, 8, 11, 11, 3,
 	3, 1, 6, 6, 6, 1, 8, 6, 11, 3,
-	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57
+	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 7
 };
 
 /** Maps of drop sounds effect of placing the item in the inventory. */
@@ -512,6 +512,10 @@ void CalcSelfItems(Player &player)
 	// first iteration is used for collecting stat bonuses from items
 	for (Item &equipment : EquippedPlayerItemsRange(player)) {
 		equipment._iStatFlag = true;
+        if (&equipment == &player.InvBody[INVLOC_HAND_RIGHT] && !player.InvBody[INVLOC_HAND_LEFT].isEmpty() && player.HelysHandPair(player.InvBody[INVLOC_HAND_LEFT], equipment) == two_fronts::PairPolicy::Reject) {
+            equipment._iStatFlag = false;
+            continue; // preserve the item in old/invalid loadouts, but never activate it
+        }
 		if (equipment._iIdentified) {
 			sa += equipment._iPLStr;
 			ma += equipment._iPLMag;
@@ -709,7 +713,22 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 	int r = RndPL(power.param1, power.param2);
     const auto profile=two_fronts::UniqueProfile(power.param1==1?two_fronts::UniqueSeries::Standard:two_fronts::UniqueSeries::SuperRare);
 
+    const auto horizon = two_fronts::HorizonProfile(power.param1==1?two_fronts::HorizonVariant::Guardian:two_fronts::HorizonVariant::Event);
 	switch (power.type) {
+    case IPL_TF_HORIZON_ARMOR:
+        item._iPLAC += horizon.armorPercent;
+        break;
+    case IPL_TF_HORIZON_STATS:
+        item._iPLStr += horizon.allAttributes; item._iPLDex += horizon.allAttributes;
+        item._iPLMag += horizon.allAttributes; item._iPLVit += horizon.allAttributes;
+        item._iPLFR += horizon.allResistPercent; item._iPLLR += horizon.allResistPercent; item._iPLMR += horizon.allResistPercent;
+        break;
+    case IPL_TF_HORIZON_BLOCK:
+        item._iMaxDur=item._iDurability=DUR_INDESTRUCTIBLE;
+        item._iFlags |= ItemSpecialEffect::FastestHitRecovery | ItemSpecialEffect::FastBlock;
+        item._iPLGetHit -= horizon.flatAbsorption;
+        break;
+    case IPL_TF_HORIZON_ENERGY: break;
 	case IPL_TF_ANNIHILATION:
         item._iPLDam += profile.damage;
         item._iPLDamMod += profile.flat;
@@ -1451,7 +1470,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 	std::vector<uint8_t> validUniques;
 	int index = 0;
 	for (const UniqueItem &itemData : UniqueItems) {
-		if (!two_fronts::IsHelysUniqueMapping(itemData.mappingId) && itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
+		if (!two_fronts::IsHelysUniqueMapping(itemData.mappingId) && !two_fronts::IsHorizonUniqueMapping(itemData.mappingId) && itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
 			validUniques.push_back(index);
 		}
 		index++;
@@ -1461,7 +1480,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 
 _unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
 {
-	if (GenerateRnd(100) > uper || two_fronts::IsSonoItem(item.IDidx))
+	if (GenerateRnd(100) > uper || two_fronts::IsSonoItem(item.IDidx) || two_fronts::IsHorizonItem(item.IDidx))
         return UITEM_INVALID; // only dedicated rare monster roll generates Helys uniques
 
 	auto validUniques = GetValidUniques(lvl, AllItemsList[item.IDidx].iItemId);
@@ -1500,10 +1519,11 @@ void GetUniqueItem(const Player &player, Item &item, _unique_items uid)
 		item._iSeed = uid;
 
 	item._iUid = uid;
-    if(two_fronts::IsHelysUniqueMapping(uniqueItemData.mappingId)){
+    if(two_fronts::IsHelysUniqueMapping(uniqueItemData.mappingId)||two_fronts::IsHorizonUniqueMapping(uniqueItemData.mappingId)){
         item.dwBuff &= ~CF_UIDOFFSET;
-        if(two_fronts::HelysSeries(item.IDidx,uid)==two_fronts::UniqueSeries::Standard)item.dwBuff |= 2;
+        if(two_fronts::HelysSeries(item.IDidx,uid)==two_fronts::UniqueSeries::Standard || two_fronts::HorizonSeries(item.IDidx,uid)==two_fronts::UniqueSeries::Standard)item.dwBuff |= 2;
     }
+	if (two_fronts::HorizonSeries(item.IDidx,uid)==two_fronts::UniqueSeries::SuperRare) item._iMinStr=item._iMinMag=item._iMinDex=0;
 	item._iMagical = ITEM_QUALITY_UNIQUE;
 	item._iCreateInfo |= CF_UNIQUE;
 }
@@ -2415,7 +2435,7 @@ bool IsItemAvailable(int i)
 	if (i < 0 || i >= static_cast<int>(AllItemsList.size()))
 		return false;
 
-	if (two_fronts::IsSonoItem(i))
+	if (two_fronts::IsSonoItem(i) || two_fronts::IsHorizonItem(i))
 		return !gbIsSpawn && !gbIsMultiplayer && !gbVanilla;
 	if (gbIsSpawn) {
 		if (i >= 62 && i <= 70)
@@ -2526,16 +2546,18 @@ void InitItems()
 
 int GetBonusAC(const Item &item)
 {
+    const auto horizonSeries=two_fronts::HorizonSeries(item.IDidx,item._iUid);
+    const int flat = horizonSeries==two_fronts::UniqueSeries::None ? 0 : two_fronts::HorizonProfile(horizonSeries==two_fronts::UniqueSeries::Standard?two_fronts::HorizonVariant::Guardian:two_fronts::HorizonVariant::Event).flatArmor;
 	if (item._iPLAC != 0) {
 		int tempAc = item._iAC;
 		tempAc *= item._iPLAC;
 		tempAc /= 100;
 		if (tempAc == 0)
 			tempAc = math::Sign(item._iPLAC);
-		return tempAc;
+		return tempAc + flat;
 	}
 
-	return 0;
+	return flat;
 }
 
 void CalcPlrDamage(Player &player, int minDamage, int maxDamage)
@@ -2640,9 +2662,10 @@ void CalcPlrDamageMod(Player &player)
 				player._pIAC -= leftHandItem._iAC / 2;
 			else if (rightHandItem._itype == ItemType::Shield)
 				player._pIAC -= rightHandItem._iAC / 2;
-		} else if (!player.isHoldingItem(ItemType::Staff) && !player.isHoldingItem(ItemType::Bow)) {
-			player._pDamageMod += playerLevel * player._pVitality / 100;
 		}
+        if (two_fronts::BarbarianVitalityBonus(player.isHoldingItem(ItemType::Shield),player.isHoldingItem(ItemType::Staff),player.isHoldingItem(ItemType::Bow),player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event)) {
+            player._pDamageMod += playerLevel * player._pVitality / 100;
+        }
 		break;
 	default:
 		player._pDamageMod = strMod / 100;
@@ -3575,12 +3598,18 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn /*= fa
 		if ((monster.data().treasure & T_NODROP) != 0)
 			return;
 		onlygood = false;
-        const bool rareEligible=!gbIsMultiplayer&&!gbVanilla&&MyPlayer!=nullptr&&MyPlayer->IsTwoFrontsMarine()&&ActiveItemCount<MAXITEMS;
+        const bool rareEligible=!gbIsMultiplayer&&!gbVanilla&&MyPlayer!=nullptr&&ActiveItemCount<MAXITEMS;
         if(rareEligible)++two_fronts::HelysUniqueDropRolls;
         const auto series=rareEligible?two_fronts::UniqueDropSeries(two_fronts::HelysUniqueRandomBelow(two_fronts::HelysUniqueDropDenominator,[](){return GenerateRandomNumber();})):two_fronts::UniqueSeries::None;
         if(series!=two_fronts::UniqueSeries::None){
-            const auto firearm=static_cast<_item_indexes>(IDI_TF_PISTOL+two_fronts::HelysUniqueRandomBelow(two_fronts::WeaponCount,[](){return GenerateRandomNumber();}));
-            const int uid=two_fronts::HelysUniqueIndex(firearm,series);
+            std::vector<_item_indexes> pool;
+            for (unsigned i=0;i<two_fronts::WeaponCount+3;++i) {
+                const auto idx=static_cast<_item_indexes>(IDI_TF_PISTOL+i);
+                const auto kind=two_fronts::IsHorizonItem(idx)?two_fronts::EquipKind::Horizon:i%3==0?two_fronts::EquipKind::Pistol:i%3==1?two_fronts::EquipKind::Sniper:two_fronts::EquipKind::Gatling;
+                if (two_fronts::HelysClassAllows(MyPlayer->HelysEquipClass(),{kind,series==two_fronts::UniqueSeries::SuperRare?two_fronts::EquipRarity::Godlike:two_fronts::EquipRarity::Tamed})) pool.push_back(idx);
+            }
+            const auto firearm=pool[two_fronts::HelysUniqueRandomBelow(static_cast<unsigned>(pool.size()),[](){return GenerateRandomNumber();})];
+            const int uid=two_fronts::IsHorizonItem(firearm)?two_fronts::HorizonUniqueIndex(firearm,series):two_fronts::HelysUniqueIndex(firearm,series);
             if(uid>=0){
                 const int ii=AllocateItem();
                 auto &rare=Items[ii];
@@ -3672,9 +3701,9 @@ void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t 
 		return;
 	}
 
-	if (two_fronts::IsSonoItem(idx)&&(icreateinfo&CF_UNIQUE)!=0) {
+	if ((two_fronts::IsSonoItem(idx)||two_fronts::IsHorizonItem(idx))&&(icreateinfo&CF_UNIQUE)!=0) {
         const auto series=(dwBuff&CF_UIDOFFSET)==2?two_fronts::UniqueSeries::Standard:two_fronts::UniqueSeries::SuperRare;
-        const int uid=two_fronts::HelysUniqueIndex(idx,series);
+        const int uid=two_fronts::IsHorizonItem(idx) ? two_fronts::HorizonUniqueIndex(idx,series) : two_fronts::HelysUniqueIndex(idx,series);
         if(uid>=0){
             item._iSeed=iseed;
             SetRndSeed(iseed);
@@ -4045,7 +4074,12 @@ bool DoOil(Player &player, int cii)
 [[nodiscard]] StringOrView PrintItemPower(char plidx, const Item &item)
 {
 	const bool standard=two_fronts::HelysSeries(item.IDidx,item._iUid)==two_fronts::UniqueSeries::Standard;
+    const bool tame=two_fronts::HorizonSeries(item.IDidx,item._iUid)==two_fronts::UniqueSeries::Standard;
     switch (plidx) {
+    case IPL_TF_HORIZON_ARMOR: return tame?_("+100% AC, +30 AC"):_("+500% AC, +200 AC");
+    case IPL_TF_HORIZON_STATS: return tame?_("+100 all stats, +50% all resist"):_("+100 all stats, +100% all resist");
+    case IPL_TF_HORIZON_BLOCK: return tame?_("+25% block, -30 damage, indestructible"):_("+100% block, -200 damage, indestructible");
+    case IPL_TF_HORIZON_ENERGY: return tame?_("Fastest recovery/block, 25% block to mana"):_("Fastest recovery/block, 100% block to mana");
     case IPL_TF_ANNIHILATION: return standard?_("+100% damage, +30 damage"):_("+500% damage, +200 damage");
     case IPL_TF_PRECISION: return standard?_("+50 hit, 100% pierce, pass-through"):_("+200 hit, 100% pierce, pass-through");
     case IPL_TF_OVERDRIVE: return standard?_("-30% cooldown, indestructible, Harmony"):_("-80% cooldown, indestructible, Harmony");

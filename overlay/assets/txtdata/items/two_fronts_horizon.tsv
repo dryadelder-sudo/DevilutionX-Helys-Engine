@@ -1,0 +1,4 @@
+id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
+IDI_TF_HORIZON1	1	Armor	One-handed	244	Shield	TF_HORIZON_0	Horizon	Horizon	1	60	0	0	4	8	0	0	0		NONE	Null	false	200
+IDI_TF_HORIZON2	1	Armor	One-handed	244	Shield	TF_HORIZON_1	Horizon	Horizon	12	80	0	0	12	18	40	0	0		NONE	Null	false	800
+IDI_TF_HORIZON3	1	Armor	One-handed	244	Shield	TF_HORIZON_2	Horizon	Horizon	24	100	0	0	24	32	80	0	0		NONE	Null	false	2400

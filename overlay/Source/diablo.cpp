@@ -901,11 +901,14 @@ void RunGameLoop(interface_mode uMsg)
 #endif
 
 	while (gbRunGame) {
-        const auto firearm=MyPlayer->EquippedSonoWeapon();
+        const auto leftFirearm=MyPlayer->EquippedSonoHand(INVLOC_HAND_LEFT);
+        const auto rightFirearm=MyPlayer->EquippedSonoHand(INVLOC_HAND_RIGHT);
+        const bool rightMotor=two_fronts::IsGatling(rightFirearm) && (!two_fronts::IsGatling(leftFirearm) || MyPlayer->firearmClockRight.SpinFor(rightFirearm)>MyPlayer->firearmClock.SpinFor(leftFirearm));
+        const auto firearm=rightMotor?rightFirearm:leftFirearm;
         UpdateTwoFrontsMotor(two_fronts::AudioTier(firearm),
             gbActive && PauseMode==0 && !gmenu_is_active() && !gbIsMultiplayer && leveltype!=DTYPE_TOWN
             && !MyPlayer->hasNoLife() && !MyPlayer->_pLvlChanging && two_fronts::IsGatling(firearm)
-            ? MyPlayer->firearmClock.SpinFor(firearm) : 0);
+            ? (rightMotor?MyPlayer->firearmClockRight:MyPlayer->firearmClock).SpinFor(firearm) : 0);
         FirstPersonDiagnosticTick();
 
 #ifdef _DEBUG

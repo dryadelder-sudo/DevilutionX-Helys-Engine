@@ -289,6 +289,7 @@ enum item_cursor_graphic : uint8_t {
 	ICURS_TF_PISTOL = 229,
 	ICURS_TF_SNIPER = 230,
 	ICURS_TF_GATLING = 231,
+	ICURS_TF_HORIZON = 244,
 	ICURS_DEFAULT = static_cast<uint8_t>(-1),
 	// clang-format on
 };
@@ -610,6 +611,10 @@ enum item_effect_type : int8_t {
 	IPL_TF_SIPHON,
 	IPL_TF_ASCENSION,
 	IPL_TF_TRINITY,
+	IPL_TF_HORIZON_ARMOR,
+	IPL_TF_HORIZON_STATS,
+	IPL_TF_HORIZON_BLOCK,
+	IPL_TF_HORIZON_ENERGY,
 	IPL_INVALID = -1,
 };
 

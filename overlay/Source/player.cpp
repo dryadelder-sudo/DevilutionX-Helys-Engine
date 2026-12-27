@@ -213,12 +213,14 @@ void StartAttack(Player &player, Direction d, bool includesFirstFrame)
 }
 
 // All standard firearms share an immediate, authoritative native hit path.
-bool TrySonoShot(Player &player, Point target)
+bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
 {
-    const auto id=player.EquippedSonoWeapon();
+    const auto id=player.EquippedSonoHand(hand);
+    if (hand == INVLOC_HAND_RIGHT && two_fronts::FindFirearm(player.EquippedSonoHand(INVLOC_HAND_LEFT)) && !player.HelysDualFirearms()) return false;
+    auto &clock = player.SonoHandClock(hand);
     const auto *weapon=two_fronts::FindFirearm(id);
     if(weapon==nullptr)return false;
-    const auto series=player.EquippedHelysSeries();
+    const auto series=player.EquippedHelysHandSeries(hand);
     const auto profile=two_fronts::UniqueProfile(series);
     const bool helysUnique=series!=two_fronts::UniqueSeries::None;
     auto &totals=two_fronts::SonoShots[static_cast<size_t>(id)];
@@ -267,16 +269,22 @@ bool TrySonoShot(Player &player, Point target)
     if(HasAnyOf(player._pIFlags,ItemSpecialEffect::NoMana)||player._pMana<weapon->manaCost*two_fronts::ManaUnit){
         ++totals.mana;return false;
     }
-    if(!player.firearmClock.SpunUp(id)){++totals.spinup;return false;}
-    if(!player.firearmClock.Ready()){++totals.cooldown;return false;}
+    if(!clock.SpunUp(id)){++totals.spinup;return false;}
+    if(!clock.Ready()){++totals.cooldown;return false;}
     const int oldMana=player._pMana;
     const auto flags=player._pIFlags;
+    // The other firearm's weapon affixes are not an additional multiplier of this shot.
+    const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
+    const bool otherGun = other._iStatFlag && two_fronts::IsSonoItem(other.IDidx) && (other._iMagical == ITEM_QUALITY_NORMAL || other._iIdentified);
+    const int shotBonusDamage = player._pIBonusDam - (otherGun ? other._iPLDam : 0);
+    const int shotFlatDamage = player._pIBonusDamMod - (otherGun ? other._iPLDamMod : 0);
+    const int shotToHit = player.GetRangedPiercingToHit() - (otherGun ? other._iPLToHit : 0);
     const unsigned speed=HasAnyOf(flags,ItemSpecialEffect::FastestAttack)?4:
         HasAnyOf(flags,ItemSpecialEffect::FasterAttack)?3:
         HasAnyOf(flags,ItemSpecialEffect::FastAttack)?2:
         HasAnyOf(flags,ItemSpecialEffect::QuickAttack)?1:0;
     int directDamage64=0, perilDamage64=0;
-    const bool fired=player.firearmClock.Tick(0,false,true,id,distance>weapon->maxRangeTiles&&weapon->maxRangeTiles?weapon->maxRangeTiles:distance,true,player._pMana,
+    const bool fired=clock.Tick(0,false,true,id,distance>weapon->maxRangeTiles&&weapon->maxRangeTiles?weapon->maxRangeTiles:distance,true,player._pMana,
         [&](const auto &definition){
         PlayTwoFrontsSound(two_fronts::AudioTier(id),0);
         const auto impactAudio=[&](unsigned event,Point p){
@@ -340,8 +348,8 @@ bool TrySonoShot(Player &player, Point target)
         Object *object=impact.kind==ImpactKind::Object?FindObjectAtPosition(center):nullptr;
         bool directHit=false,wokeGargoyle=false;
         if(victim){
-            const int chance=helysUnique?two_fronts::HelysUniqueHitChance(player.GetRangedPiercingToHit()):
-                std::clamp(player.GetRangedPiercingToHit()-player.CalculateArmorPierce(victim->armorClass,false),5,95);
+            const int chance=helysUnique?two_fronts::HelysUniqueHitChance(shotToHit):
+                std::clamp(shotToHit-player.CalculateArmorPierce(victim->armorClass,false),5,95);
             if(std::find(damaged.begin(),damaged.end(),victim)==damaged.end()&&!victim->isImmune(MissileID::Arrow,DamageType::Physical)){
                 wokeGargoyle=victim->tryLiftGargoyle();
                 directHit=!wokeGargoyle&&(victim->mode==MonsterMode::Petrified||GenerateRnd(100)<chance);
@@ -351,8 +359,8 @@ bool TrySonoShot(Player &player, Point target)
         }
         if(!directHit&&!gravity){++totals.misses;return true;}
         const int baseDamage=RandomIntBetween(definition.minDamage,definition.maxDamage);
-        const int physical=std::max(1,baseDamage+baseDamage*player._pIBonusDam/100+
-            player._pIBonusDamMod);
+        const int physical=std::max(1,baseDamage+baseDamage*shotBonusDamage/100+
+            shotFlatDamage);
         const int damage=std::max(1,physical+player._pDamageMod);
         auto damageMonster=[&](Monster &m,int amount){
             damaged.push_back(&m);
@@ -451,6 +459,7 @@ bool TrySonoShot(Player &player, Point target)
         return true;
     },speed,helysUnique,static_cast<unsigned>(profile.cooldown));
     if(fired){
+        ++two_fronts::HelysHandShots[hand==INVLOC_HAND_RIGHT?1:0];
         ++totals.fired;totals.manaSpent+=weapon->manaCost;
         if(helysUnique){++two_fronts::HelysUniqueShots;
             two_fronts::HelysUniquePierceTargets+=std::count_if(impacts.begin(),impacts.end(),[](const auto &hit){return hit.kind==ImpactKind::Monster;});
@@ -477,19 +486,18 @@ bool TrySonoShot(Player &player, Point target)
         RedrawComponent(PanelDrawComponent::Mana);
         // Wear follows accepted shots only. The equipped firearm, not its
         // shield, is damaged. Existing indestructible items remain protected.
-        for(const auto loc:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}){
-            auto &item=player.InvBody[loc];
-            if(item.isEmpty()||!item._iStatFlag||!two_fronts::IsSonoItem(item.IDidx)||
-               two_fronts::SonoStarterItem(item.IDidx)!=id)continue;
+        {
+            auto &item=player.InvBody[hand];
+            if(!item.isEmpty()&&item._iStatFlag&&two_fronts::IsSonoItem(item.IDidx)&&two_fronts::SonoStarterItem(item.IDidx)==id){
             if(item._iDurability!=DUR_INDESTRUCTIBLE&&item._iDurability>0&&FlipCoin(two_fronts::FirearmWearFrequency(id))){
                 --item._iDurability;++totals.wear;
                 if(item._iDurability==0){
                     ++totals.broken;
-                    RemoveEquipment(player,loc,true);
+                    RemoveEquipment(player,hand,true);
                     CalcPlrInv(player,true);
                 }
             }
-            break;
+            }
         }
     }
     return fired;
@@ -504,11 +512,16 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 
 	const bool sono = two_fronts::FindFirearm(player.EquippedSonoWeapon()) != nullptr;
 	if(sono){
-        if(!TrySonoShot(player,{cx,cy}))return;
-        // Only unique fire may use sub-tick carry; bounded and paid per shot.
-        if(player.HasHelysUniqueFirearm())
-            for(unsigned n=1;n<4&&player.firearmClock.Ready();++n)
-                if(!TrySonoShot(player,{cx,cy}))break;
+        bool fired = false;
+        for (const auto hand : { INVLOC_HAND_LEFT, INVLOC_HAND_RIGHT }) {
+            if (!two_fronts::FindFirearm(player.EquippedSonoHand(hand))) continue;
+            if (!TrySonoShot(player, {cx,cy}, hand)) continue;
+            fired = true;
+            if (player.EquippedHelysHandSeries(hand) != two_fronts::UniqueSeries::None)
+                for (unsigned n=1; n<4 && player.SonoHandClock(hand).Ready(); ++n)
+                    if (!TrySonoShot(player, {cx,cy}, hand)) break;
+        }
+        if (!fired) return;
     }
 	player.firearmAnimation = sono;
 	int8_t skippedAnimationFrames = 0;
@@ -1802,6 +1815,7 @@ HeroClass GetPlayerSpriteClass(HeroClass cls)
 
 PlayerWeaponGraphic GetPlayerWeaponGraphic(player_graphic graphic, PlayerWeaponGraphic weaponGraphic)
 {
+    if (graphic==player_graphic::Block && weaponGraphic==PlayerWeaponGraphic::Bow) return PlayerWeaponGraphic::UnarmedShield;
 	if (leveltype == DTYPE_TOWN && IsAnyOf(graphic, player_graphic::Lightning, player_graphic::Fire, player_graphic::Magic)) {
 		// If the hero doesn't hold the weapon in town then we should use the unarmed animation for casting
 		switch (weaponGraphic) {
@@ -1867,9 +1881,12 @@ void Player::CalcScrolls()
 
 void Player::RegeneratePsionicMana(uint32_t elapsedMs)
 {
-	if (!IsTwoFrontsMarine() || gbIsMultiplayer || hasNoLife() || _pLvlChanging)
+	if (gbIsMultiplayer || hasNoLife() || _pLvlChanging)
         return;
-    const auto series=EquippedHelysSeries();
+    const auto leftSeries = EquippedHelysHandSeries(INVLOC_HAND_LEFT);
+    const auto rightSeries = EquippedHelysHandSeries(INVLOC_HAND_RIGHT);
+    const auto series = leftSeries == two_fronts::UniqueSeries::SuperRare || rightSeries == two_fronts::UniqueSeries::SuperRare ? two_fronts::UniqueSeries::SuperRare : leftSeries == two_fronts::UniqueSeries::Standard || rightSeries == two_fronts::UniqueSeries::Standard ? two_fronts::UniqueSeries::Standard : two_fronts::UniqueSeries::None;
+    if (!IsTwoFrontsMarine() && series == two_fronts::UniqueSeries::None) return;
     const bool unique=series!=two_fronts::UniqueSeries::None;
     const auto profile=two_fronts::UniqueProfile(series);
     if(unique){
@@ -1892,10 +1909,20 @@ void Player::RegeneratePsionicMana(uint32_t elapsedMs)
 	}
 }
 
+void Player::CreditHorizonBlock(int blockedDamage64)
+{
+    if (this != MyPlayer || gbIsMultiplayer || HasAnyOf(_pIFlags,ItemSpecialEffect::NoMana)) return;
+    const auto variant=EquippedHorizonVariant();
+    if (variant!=two_fronts::HorizonVariant::Ordinary) ++two_fronts::HelysHorizonBlocks;
+    const int credit=two_fronts::HorizonManaCredit(variant,blockedDamage64,std::max(0,_pMaxMana-_pMana));
+    if (credit<=0) return;
+    _pMana += credit;
+    two_fronts::HelysHorizonMana64+=credit;
+    _pManaBase = std::min(_pMaxManaBase,_pManaBase+credit);
+    RedrawComponent(PanelDrawComponent::Mana);
+}
 bool Player::CanUseItem(const Item &item) const
 {
-	if (two_fronts::IsSonoItem(item.IDidx) && (!IsTwoFrontsMarine() || gbIsMultiplayer))
-		return false;
 	if (!IsItemValid(*this, item))
 		return false;
 
@@ -3522,9 +3549,10 @@ void ProcessPlayers()
 			}
 
 			if (&player == MyPlayer) {
-				if (player.IsTwoFrontsMarine() && !gbIsMultiplayer && PauseMode == 0) {
-					player.RegeneratePsionicMana(gnTickDelay);
-					player.firearmClock.Advance(gnTickDelay);
+				if (!gbIsMultiplayer && PauseMode == 0) {
+                    player.RegeneratePsionicMana(gnTickDelay);
+                    player.firearmClock.Advance(gnTickDelay);
+                    player.firearmClockRight.Advance(gnTickDelay);
 				}
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
 					ApplyPlrDamage(DamageType::Physical, player, 0, 0, 4);

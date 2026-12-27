@@ -492,24 +492,35 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 
 	const ClxSprite sprite = player.currentSprite();
 	const Point spriteBufferPosition = targetBufferPosition + player.getRenderingOffset(sprite);
+    const auto drawHorizon = [&]() {
+        if (!player.HasHorizon() || player.hasNoLife()) return;
+        const bool block = player._pmode==PM_BLOCK;
+        const auto field = GetHorizonFieldSprite(block);
+        const int center=spriteBufferPosition.x+sprite.width()/2;
+        const int y=spriteBufferPosition.y-(block?0:sprite.height()/3);
+        ClxDrawBlended(out,{center-field.width()/2+(block?0:-sprite.width()/6),y},field);
+    };
 
 	if (&player == PlayerUnderCursor)
 		ClxDrawOutlineSkipColorZero(out, GetPlayerOutlineColor(player.getId()), spriteBufferPosition, sprite);
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
 		ClxDraw(out, spriteBufferPosition, sprite);
+        drawHorizon();
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
 	}
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
+        drawHorizon();
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
 	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
+    drawHorizon();
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }
 
@@ -733,7 +744,7 @@ void DrawFloorTile(const Surface &out, const Lightmap &lightmap, Point tilePosit
 void DrawItem(const Surface &out, int8_t itemIndex, Point targetBufferPosition, int lightTableIndex)
 {
 	const Item &item = Items[itemIndex];
-	const ClxSprite sprite = item.AnimInfo.currentSprite();
+	const ClxSprite sprite = two_fronts::IsHorizonItem(item.IDidx) ? GetHorizonFieldSprite(false) : item.AnimInfo.currentSprite();
 	const Point position = targetBufferPosition + item.getRenderingOffset(sprite);
 	if (!IsPlayerInStore() && (itemIndex == pcursitem || AutoMapShowItems)) {
 		ClxDrawOutlineSkipColorZero(out, GetOutlineColor(item, false), position, sprite);

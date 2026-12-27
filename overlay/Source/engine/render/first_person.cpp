@@ -1496,7 +1496,8 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
     double maxWidth, double maxHeight, double angle, int light, bool shieldPose = false)
 {
 	const int firearm = two_fronts::SonoArtIndex(item._iCurs);
-    const SpritePixels &art = DecodeSprite(firearm >= 0 ? GetSonoViewModel(firearm) : GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
+    const bool horizonShield=two_fronts::IsHorizonItem(item.IDidx);
+    const SpritePixels &art = DecodeSprite(horizonShield?GetHorizonFieldSprite(MyPlayer->_pmode==PM_BLOCK):firearm >= 0 ? GetSonoViewModel(firearm) : GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
 	if (art.width <= 0 || art.height <= 0 || maxWidth <= 0 || maxHeight <= 0)
 		return;
 	// Inventory frames may contain transparent padding. Fit the actual item,
@@ -1530,7 +1531,7 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
             if(c==0)continue;
             const uint8_t shaded=Shade(c,light);
             const auto color=system_palette[shieldPose&&shaded==0?c:shaded];
-            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(color.r,color.g,color.b);
+            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(color.r,color.g,color.b,horizonShield?145:255);
         }
         DirectInput.weapons.push_back(std::move(q));
         return;
@@ -1552,7 +1553,8 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
 			if (c != 0) {
 				// Alpha test only: no blending with the dungeon behind the item.
 				const uint8_t shaded = Shade(c, light);
-				out[{ x, y }] = shieldPose && shaded == 0 ? c : shaded;
+				const uint8_t drawColor=shieldPose && shaded == 0 ? c : shaded;
+                out[{x,y}]=horizonShield?paletteTransparencyLookup[drawColor][out[{x,y}]]:drawColor;
 			}
 		}
 	}
@@ -1560,7 +1562,7 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
 
 // Foreground model uses the same native ordered GPU triangle overlay as the
 // procedural weapon path; CPU fallback projects the very same faces.
-bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,bool zoom)
+bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,bool zoom,inv_body_loc hand=INVLOC_HAND_LEFT,bool dual=false)
 {
     const unsigned family=two_fronts::Family(id);
     static std::array<WeaponModel,3> models;
@@ -1576,16 +1578,23 @@ bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,b
         }
     }
     if(models[family].faces.empty())return false;
-    static double rotorAngle=0;
-    static uint32_t last=0;
+    static double rotorAngles[2]={};
+    static uint32_t lastTicks[2]={};
+    const unsigned handIndex=hand==INVLOC_HAND_RIGHT?1:0;
+    auto &rotorAngle=rotorAngles[handIndex];
+    auto &last=lastTicks[handIndex];
     const uint32_t now=SDL_GetTicks();
     const double dt=std::min(.10,double(now-last)/1000.0);
     last=now;
-    if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->firearmClock.SpinFor(id)/500.0,2*Pi);
+    if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->SonoHandClock(hand).SpinFor(id)/500.0,2*Pi);
     const double elapsed=two_fronts::HasPistolShot?double(now-two_fronts::LastPistolShotTick):1000.;
     const double recoil=family==0&&elapsed<180?.19*std::sin(Pi*std::pow(elapsed/180.,.45)):0.;
     auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom,recoil);
     if(faces.empty())return false;
+    if(dual) for(auto &face:faces) for(auto &point:face.points) {
+        point[0]=float(point[0]*.63+out.w()*(handIndex?.34:-.14));
+        point[1]=float(point[1]*.70+out.h()*.30);
+    }
     // Placeholder high-contrast palette. Final Two Fronts textures are a later art pass.
     const std::array<std::array<int,3>,5> base{{{{92,135,150}},{{124,128,134}},{{91,163,116}},{{162,120,183}},{{84,102,183}}}};
     const auto &tint=base[static_cast<unsigned>(id)/3];
@@ -1650,17 +1659,25 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 		const double pose = shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
 		DrawViewItem(out, *shield, out.w() * (0.18 + 0.19 * pose),
 		    out.h() * (1.06 - 0.18 * pose) + bob * (1.0 - pose),
-		    out.w() * (0.32 + 0.11 * pose), out.h() * (0.62 + 0.17 * pose),
+		    out.w() * (0.32 + (two_fronts::IsHorizonItem(shield->IDidx)?0.55:0.11) * pose), out.h() * (0.62 + (two_fronts::IsHorizonItem(shield->IDidx)?0.40:0.17) * pose),
 		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
 	} else {
 		shieldRaise = 0.0;
 	}
-	if (!weapon->isEmpty() && type != ItemType::Shield) {
+	if(MyPlayer->HelysDualFirearms()) {
+        for (auto hand : {INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}) {
+            const auto id=MyPlayer->EquippedSonoHand(hand);
+            if (!DrawFirearmModel(out,id,bob,false,hand,true))
+                DrawViewItem(out,MyPlayer->InvBody[hand],out.w()*(hand==INVLOC_HAND_RIGHT?.78:.25),out.h()*1.02+bob,out.w()*.31,out.h()*.48,0,weaponLight);
+        }
+        return;
+    }
+    if (!weapon->isEmpty() && type != ItemType::Shield) {
         if (two_fronts::IsSonoItem(weapon->IDidx)) {
             const auto id=MyPlayer->EquippedSonoWeapon();
-            if(two_fronts::FindFirearm(id)!=nullptr&&DrawFirearmModel(out,id,bob,SniperZoom))return;
+            if(two_fronts::FindFirearm(id)!=nullptr&&DrawFirearmModel(out,id,bob,SniperZoom,weapon==&MyPlayer->InvBody[INVLOC_HAND_RIGHT]?INVLOC_HAND_RIGHT:INVLOC_HAND_LEFT))return;
             ++two_fronts::WeaponModelFallbacks;
-            const bool spinning = two_fronts::IsGatling(id) && MyPlayer->firearmClock.SpinMs() > 0;
+            const bool spinning = two_fronts::IsGatling(id) && MyPlayer->SonoHandClock(weapon==&MyPlayer->InvBody[INVLOC_HAND_RIGHT]?INVLOC_HAND_RIGHT:INVLOC_HAND_LEFT).SpinFor(id) > 0;
             const double shake = spinning ? std::sin(SDL_GetTicks() * 0.09) * 0.015 : 0;
             DrawViewItem(out, *weapon, out.w() * (SniperZoom ? 0.50 : 0.66), out.h() * 1.02 + bob,
                 out.w() * 0.26, out.h() * (SniperZoom ? 0.43 : 0.56), shake, std::min(1, weaponLight));
@@ -3359,7 +3376,7 @@ void InteractWithTarget()
 
 bool SniperEquipped()
 {
-    return MyPlayer != nullptr && FirstPersonEnabled() && two_fronts::IsSniper(MyPlayer->EquippedSonoWeapon());
+    return MyPlayer != nullptr && FirstPersonEnabled() && MyPlayer->HelysSniperZoomAllowed();
 }
 void SetSniperZoom(bool zoom)
 {
@@ -3377,7 +3394,7 @@ Point FirearmCrosshairTarget()
     const auto f = Forward(Yaw);
     const auto wall = CastRay(Camera, f, TargetBlocked);
     const auto *weapon = two_fronts::FindFirearm(MyPlayer->EquippedSonoWeapon());
-    const double limit = weapon->maxRangeTiles ? weapon->maxRangeTiles : FarPlane;
+    const double limit = MyPlayer->HelysDualFirearms() ? FarPlane : weapon->maxRangeTiles ? weapon->maxRangeTiles : FarPlane;
     const double maxDepth = std::min(limit, wall.distance);
     const double eye = ViewEyeHeight();
     double depth = std::max(0.75, maxDepth - 0.1);
@@ -8641,12 +8658,19 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                     1.8,(&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position)),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
             } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
+            if (player.HasHorizon() && !player.hasNoLife()) {
+                const bool block=player._pmode==PM_BLOCK;
+                const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
+                const auto field=GetHorizonFieldSprite(block);
+                const Vec2 anchor=position-Forward(Yaw)*.04;
+                sprites.push_back({anchor,field,nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),block?1.18:1.75,ArchitectureFootHeight(position)+(block?0.:.55),false,{}});
+            }
         }
 	}
 	for (int i = 0; !NativeBenchActive()&&i < ActiveItemCount; ++i) {
 		const Item &item = Items[ActiveItems[i]];
 		if (item.AnimInfo.sprites)
-			AddSprite(sprites, item.position, item.AnimInfo.currentSprite(), 0.85, 0, nullptr, true,
+			AddSprite(sprites, item.position, two_fronts::IsHorizonItem(item.IDidx)?GetHorizonFieldSprite(false):item.AnimInfo.currentSprite(), 0.85, 0, nullptr, true,
                 { SceneEntityKind::Item, unsigned(ActiveItems[i]), item._iSeed });
 	}
 	for (const Missile &missile : Missiles) {

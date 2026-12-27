@@ -67,6 +67,8 @@ OptionalOwnedClxSpriteList pCursCels;
 OptionalOwnedClxSpriteList pCursCels2;
 OptionalOwnedClxSpriteList SonoInventorySprites;
 OptionalOwnedClxSpriteList SonoViewModels;
+OptionalOwnedClxSpriteList HorizonInventorySprite;
+OptionalOwnedClxSpriteList HorizonFieldSprites;
 
 OptionalOwnedClxSpriteList *HalfSizeItemSprites;
 OptionalOwnedClxSpriteList *HalfSizeItemSpritesRed;
@@ -461,6 +463,11 @@ void InitCursor()
 	two_fronts::TranslateSonoLaser(*SonoInventorySprites);
     SonoViewModels = LoadClx("two_fronts\\sono_laser\\viewmodels.clx");
     two_fronts::TranslateSonoLaser(*SonoViewModels);
+    HorizonInventorySprite=LoadClx("two_fronts\\event_horizon\\inventory.clx");
+    HorizonFieldSprites=LoadClx("two_fronts\\event_horizon\\field.clx");
+    if (HorizonInventorySprite->numSprites()!=1 || HorizonFieldSprites->numSprites()!=2) app_fatal("Invalid Horizon art");
+    two_fronts::TranslateHorizon(*HorizonInventorySprite);
+    two_fronts::TranslateHorizon(*HorizonFieldSprites);
 	ClearCursor();
 }
 
@@ -470,14 +477,18 @@ void FreeCursor()
 	pCursCels2 = std::nullopt;
 	SonoInventorySprites = std::nullopt;
     SonoViewModels = std::nullopt;
+    HorizonInventorySprite=std::nullopt;
+    HorizonFieldSprites=std::nullopt;
 	ClearCursor();
 }
 
 ClxSprite GetSonoViewModel(int index) { return (*SonoViewModels)[index]; }
+ClxSprite GetHorizonFieldSprite(bool block) { return (*HorizonFieldSprites)[block ? 1 : 0]; }
 
 ClxSprite GetInvItemSprite(int cursId)
 {
 	assert(cursId > 0);
+    if (cursId-CURSOR_FIRSTITEM==ICURS_TF_HORIZON) return (*HorizonInventorySprite)[0];
 	const int sonoIndex = two_fronts::SonoArtIndex(cursId - CURSOR_FIRSTITEM);
 	if (sonoIndex >= 0)
 		return (*SonoInventorySprites)[sonoIndex];
@@ -512,8 +523,8 @@ void CreateHalfSizeItemSprites()
 		return;
 	const uint32_t numInvItems = pCursCels->numSprites() - (static_cast<uint32_t>(CURSOR_FIRSTITEM) - 1)
 	    + (pCursCels2.has_value() ? pCursCels2->numSprites() : 0);
-	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, two_fronts::SonoCursorBase + two_fronts::WeaponCount)];
-	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, two_fronts::SonoCursorBase + two_fronts::WeaponCount)];
+	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_HORIZON + 1)];
+	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_HORIZON + 1)];
 	const uint8_t *redTrn = GetInfravisionTRN();
 
 	constexpr int MaxWidth = 28 * 3;
@@ -556,6 +567,7 @@ void CreateHalfSizeItemSprites()
 	}
 	for (unsigned i = 0; i < two_fronts::WeaponCount; ++i)
 		createHalfSize((*SonoInventorySprites)[i], two_fronts::SonoCursorBase + i);
+    createHalfSize((*HorizonInventorySprite)[0],ICURS_TF_HORIZON);
 }
 
 void FreeHalfSizeItemSprites()
