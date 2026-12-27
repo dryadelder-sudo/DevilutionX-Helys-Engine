@@ -2410,7 +2410,7 @@ namespace {
 
 std::string MarineMotionPath(const Player &player, const char *state)
 {
-	return std::string("two_fronts\\mk1\\motion\\")
+	return std::string("two_fronts\\") + two_fronts::MarineArmorAssetDir(two_fronts::MarineArmorFromGraphic(player._pgfxnum)) + "\\motion\\"
 	    + two_fronts::MarineVisualNames[static_cast<size_t>(player.marineVisual)] + "_" + state + ".clx";
 }
 

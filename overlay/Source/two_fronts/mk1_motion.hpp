@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 
 #include "two_fronts/class_registry.hpp"
@@ -27,24 +28,11 @@ constexpr MarineArmorSkin MarineArmorFromGraphic(uint8_t graphic)
     default: return MarineArmorSkin::Light;
     }
 }
-// Temporary color variants of the already authorized MK1 motion: recolor
-// blue/purple armor hues before native-palette quantization; preserve neutral
-// weapon metal, skin and unrelated highlights. No geometry/animation change.
-constexpr std::array<uint8_t,3> MarineArmorColor(MarineArmorSkin skin,uint8_t r,uint8_t g,uint8_t b)
+// Distinct source geometry and walking frames, not palette swaps.
+inline constexpr std::array<const char *,3> MarineArmorAssetDirs{"mk1","mk2","mk3"};
+constexpr const char *MarineArmorAssetDir(MarineArmorSkin skin)
 {
-    if(skin==MarineArmorSkin::Light || int(b)-int(r)<16 || int(b)-int(g)<12)
-        return {r,g,b};
-    if(skin==MarineArmorSkin::Medium)
-        return {static_cast<uint8_t>(r/2),b,static_cast<uint8_t>((unsigned(b)*3+g)/4)};
-    return {static_cast<uint8_t>(r/2),b,static_cast<uint8_t>(g/3)};
-}
-constexpr std::array<uint8_t,768> MarineArmorPalette(std::array<uint8_t,768> rgb,MarineArmorSkin skin)
-{
-    for(unsigned i=0;i<256;++i){
-        const auto color=MarineArmorColor(skin,rgb[3*i],rgb[3*i+1],rgb[3*i+2]);
-        for(unsigned c=0;c<3;++c)rgb[3*i+c]=color[c];
-    }
-    return rgb;
+    return MarineArmorAssetDirs[static_cast<size_t>(skin)];
 }
 constexpr bool IsArmedVisual(MarineVisual visual)
 {

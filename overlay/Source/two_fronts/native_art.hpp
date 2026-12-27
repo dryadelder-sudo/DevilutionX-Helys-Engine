@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 
 #include "engine/load_clx.hpp"
 #include "engine/assets.hpp"
@@ -14,10 +15,11 @@ void TranslateMk1Motion(Sprite &sprite, MarineArmorSkin armor = MarineArmorSkin:
 {
 	std::array<uint8_t, 768> rgb {};
 	size_t size;
-	auto handle = OpenAsset(R"(two_fronts\mk1\motion\palette.rgb)", size);
+	const std::string path=std::string("two_fronts\\")+MarineArmorAssetDir(armor)+"\\motion\\palette.rgb";
+	auto handle = OpenAsset(path.c_str(), size);
 	if (!handle.ok() || size != rgb.size() || !handle.read(rgb.data(), rgb.size()))
 		app_fatal("Invalid MK1 motion palette");
-	const auto translation = Mk1PaletteTranslation(MarineArmorPalette(rgb,armor), logical_palette);
+	const auto translation = Mk1PaletteTranslation(rgb, logical_palette);
 	ClxApplyTrans(sprite, translation.data());
 }
 
