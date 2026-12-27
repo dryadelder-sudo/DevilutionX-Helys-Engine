@@ -178,6 +178,7 @@ struct SonoShotTotals {
 };
 inline std::array<SonoShotTotals, 15> SonoShots{};
 inline std::array<uint64_t, 6> MarineVisualChanges{};
+inline std::array<uint64_t, 3> MarineArmorChanges{};
 inline uint64_t MarineStarterInventories = 0;
 inline uint64_t HelysUniqueDropRolls=0,HelysUniqueDrops=0,HelysUniqueShots=0,HelysUniquePierceTargets=0,
     HelysUniqueHpRegenerated=0,HelysUniqueManaRegenerated=0;
@@ -193,6 +194,8 @@ inline void WriteSonoShots(std::ostream &o)
     o << "MARINE_SCALE source=32x40 rendered=64x80 nearest=2 starter_inventories=" << MarineStarterInventories << '\n';
     for (size_t i=0;i<MarineVisualChanges.size();++i)
         o << "MARINE_VISUAL id=" << i << " changes=" << MarineVisualChanges[i] << '\n';
+    for(size_t i=0;i<MarineArmorChanges.size();++i)
+        o<<"MARINE_ARMOR tier="<<(i+1)<<" changes="<<MarineArmorChanges[i]<<'\n';
     o<<"WEAPON_MODELS pistol="<<WeaponModelFrames[0]<<" sniper="<<WeaponModelFrames[1]<<" gatling="<<WeaponModelFrames[2]<<" fallback="<<WeaponModelFallbacks<<'\n';
     o<<"WEAPON_AUDIO fire="<<AudioEvents[0]<<" enemy="<<AudioEvents[1]<<" wall="<<AudioEvents[2]<<" load_fail="<<AudioLoadFailures<<" motor_voice_starts="<<MotorStarts<<" motor_stops="<<MotorStops<<'\n';
     o<<"WEAPON_IMPACT_ANCHORS precise="<<PreciseImpactSpawns<<" wall="<<PreciseImpactWallSpawns

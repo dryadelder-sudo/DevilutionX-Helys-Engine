@@ -10,14 +10,14 @@
 namespace devilution::two_fronts {
 
 template <class Sprite>
-void TranslateMk1Motion(Sprite &sprite)
+void TranslateMk1Motion(Sprite &sprite, MarineArmorSkin armor = MarineArmorSkin::Light)
 {
 	std::array<uint8_t, 768> rgb {};
 	size_t size;
 	auto handle = OpenAsset(R"(two_fronts\mk1\motion\palette.rgb)", size);
 	if (!handle.ok() || size != rgb.size() || !handle.read(rgb.data(), rgb.size()))
 		app_fatal("Invalid MK1 motion palette");
-	const auto translation = Mk1PaletteTranslation(rgb, logical_palette);
+	const auto translation = Mk1PaletteTranslation(MarineArmorPalette(rgb,armor), logical_palette);
 	ClxApplyTrans(sprite, translation.data());
 }
 

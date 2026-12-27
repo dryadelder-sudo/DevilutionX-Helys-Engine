@@ -2414,7 +2414,7 @@ std::string MarineMotionPath(const Player &player, const char *state)
 	    + two_fronts::MarineVisualNames[static_cast<size_t>(player.marineVisual)] + "_" + state + ".clx";
 }
 
-OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames, bool scale = true)
+OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames, two_fronts::MarineArmorSkin armor, bool scale = true)
 {
 	auto sprites = LoadClxSheet(path.c_str());
 	if (ClxSpriteSheet { sprites }.numLists() != 8)
@@ -2427,7 +2427,7 @@ OwnedClxSpriteSheet LoadMarineMotion(const std::string &path, int expectedFrames
 				app_fatal("Two Fronts: invalid MK1 frame dimensions: " + path);
 		}
 	}
-	two_fronts::TranslateMk1Motion(sprites);
+	two_fronts::TranslateMk1Motion(sprites,armor);
 	if (!scale)
 		return sprites;
 	std::vector<uint8_t> data(8 * 4);
@@ -2465,9 +2465,11 @@ ClxSprite GetPlayerPortraitSprite(Player &player)
 	if (player.IsTwoFrontsMarine()) {
 		const bool dead = player.hasNoLife();
 		const auto path = MarineMotionPath(player, dead ? "death" : "idle");
-		if (!player.PartyInfoSprites[inDungeon] || player.PartyInfoSpriteLocations[inDungeon] != path) {
-			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames, false);
-			player.PartyInfoSpriteLocations[inDungeon] = path;
+        const auto armor=two_fronts::MarineArmorFromGraphic(player._pgfxnum);
+        const auto cacheKey=path+"#"+two_fronts::MarineArmorNames[static_cast<size_t>(armor)];
+		if (!player.PartyInfoSprites[inDungeon] || player.PartyInfoSpriteLocations[inDungeon] != cacheKey) {
+			player.PartyInfoSprites[inDungeon] = LoadMarineMotion(path, dead ? two_fronts::Mk1DeathFrames : two_fronts::Mk1IdleFrames, armor, false);
+			player.PartyInfoSpriteLocations[inDungeon] = cacheKey;
 		}
 		const auto list = (*player.PartyInfoSprites[inDungeon])[static_cast<size_t>(Direction::South)];
 		return list[dead ? list.numSprites() - 1 : 0];
@@ -2546,7 +2548,7 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 		case player_graphic::Magic: state = "cast"; frames = two_fronts::Mk1CastFrames; break;
 		default: app_fatal("Two Fronts: unsupported MK1 animation state");
 		}
-		animationData.sprites = LoadMarineMotion(MarineMotionPath(player, state), frames);
+		animationData.sprites = LoadMarineMotion(MarineMotionPath(player, state), frames, two_fronts::MarineArmorFromGraphic(player._pgfxnum));
 		return;
 	}
 

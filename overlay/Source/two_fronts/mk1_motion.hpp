@@ -15,6 +15,37 @@ inline constexpr std::array<const char *, 6> MarineVisualNames {
 	"unarmed", "pistol", "sniper", "gatling", "shield", "pistol_shield"
 };
 
+// Native graphics high nibble is the usable chest armor category; the
+// low nibble remains independent weapon animation. No additional save state.
+enum class MarineArmorSkin : uint8_t { Light, Medium, Heavy };
+inline constexpr std::array<const char *,3> MarineArmorNames{"light","medium","heavy"};
+constexpr MarineArmorSkin MarineArmorFromGraphic(uint8_t graphic)
+{
+    switch (graphic >> 4) {
+    case 1: return MarineArmorSkin::Medium;
+    case 2: return MarineArmorSkin::Heavy;
+    default: return MarineArmorSkin::Light;
+    }
+}
+// Temporary color variants of the already authorized MK1 motion: recolor
+// blue/purple armor hues before native-palette quantization; preserve neutral
+// weapon metal, skin and unrelated highlights. No geometry/animation change.
+constexpr std::array<uint8_t,3> MarineArmorColor(MarineArmorSkin skin,uint8_t r,uint8_t g,uint8_t b)
+{
+    if(skin==MarineArmorSkin::Light || int(b)-int(r)<16 || int(b)-int(g)<12)
+        return {r,g,b};
+    if(skin==MarineArmorSkin::Medium)
+        return {static_cast<uint8_t>(r/2),b,static_cast<uint8_t>((unsigned(b)*3+g)/4)};
+    return {static_cast<uint8_t>(r/2),b,static_cast<uint8_t>(g/3)};
+}
+constexpr std::array<uint8_t,768> MarineArmorPalette(std::array<uint8_t,768> rgb,MarineArmorSkin skin)
+{
+    for(unsigned i=0;i<256;++i){
+        const auto color=MarineArmorColor(skin,rgb[3*i],rgb[3*i+1],rgb[3*i+2]);
+        for(unsigned c=0;c<3;++c)rgb[3*i+c]=color[c];
+    }
+    return rgb;
+}
 constexpr bool IsArmedVisual(MarineVisual visual)
 {
 	return visual == MarineVisual::Pistol || visual == MarineVisual::Sniper
