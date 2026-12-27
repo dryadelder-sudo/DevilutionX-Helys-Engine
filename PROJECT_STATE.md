@@ -2,6 +2,9 @@
 
 ## WIP — Marine native armor appearance
 
+Verified owner-only Marine armor WIP checkpoint [Drive](https://drive.google.com/file/d/1HQzZrpcQRWv5rdqQd7H4k9zXsVtHQjJH/view?usp=drivesdk), SHA256 c9526d894343054eac3f168bef1d7efa67291e5751d0af28d992f74bdfbd38cb, 21383262 bytes, exact main cf2c9f3d2106fbb6a22aa0fe974bec9a84cc969b, full history equivalent refs and prepared WIP manifest. Routine receipt only; no dispatch.
+
+
 Post-0.9.17 WIP source 369fbbcc61a2cd03be31ec8cbaa5a10c8295a51b, 1752 prepared files, SHA256 270f40a75d663c5adb568115ccb87bd1e4a03ba5153fb6db21d07b212129a161. Native GetPlrAnimArmorId reads the usable chest item type (Arkaine's Valor is MediumArmor, not a bespoke unique skin); _pgfxnum high nibble 0/1/2 selects light/medium/heavy, low weapon nibble stays independent. Marine uses the same nibble for all existing six MK1 weapon/shield variants and all native animation states; armor change invalidates animation and preview caches, including loadgfx=false, and portrait cache keys carry the armor category. Original blue light; provisional cyan medium and green heavy recolor only blue/purple source hues before palette quantization, neutral tones unchanged. No new art, no shape change; actual Two Fronts armor/unique inventory art and flight remain future steps, no set bonuses. No new save fields, armor stats, affixes, drops, tier IDs or item types. Schema 20 MARINE_ARMOR counters; unchanged common scene path. 13 portable C++ incl actual palette/nibble assertions, 9 Python, 2 Java PASS; 102 asset inventory and attribution PASS. 0.9.17 workflow #14 (52086157079) completed success as observed at start; APK not downloaded/independently verified here. CI pin and version remain 0.9.17, no dispatch. Next authorized build: test visible equip/unequip on device, unusable chest, Valor, medium/heavy, weapon switching, save/load, death, party portrait and ISO/2D/FPS. Actual color separation after native palette quantization needs device QA.
 
 
