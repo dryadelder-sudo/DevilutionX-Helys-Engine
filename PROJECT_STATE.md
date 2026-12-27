@@ -1,5 +1,14 @@
 # Current project state — DevX – Helys Engine
 
+## Geometry Recipe Engine — secondary DEV generator (2026-12-27; staged, not built)
+
+Source branch `helys-0.9-actor-relief` at `dc7abe0dc4e7df5877aaf9f659fbb903f2ca7e42` (tree `d60c955e637cddac3479b46208470851f61b7942`); prepared WIP 1878 files, SHA-256 `892f79639f314e06c3f07524877c9e39867dcc51d6b78c7df4c3f6835ed44a4d`. Existing 0.9.20 manifest/source pin `4ba8a81d52df9dc96640c352087b10c37b67ef72` and versionCode 29 remain unchanged; corrected run #18 (52156022960) was not polled. **No new build dispatched.**
+
+- Android DEV in single-player town, FPS: **GEN RECIPE** enters a neutral isolated canvas with Ring by default; NEXT/PREV select Box, Wedge, Ring, Cylinder, convex Extrusion, Heightfield or camera-facing Billboard. FOCUS recenters; REPORT and SHOT use existing tools; BACK closes panel for walking; GEN PRIMARY exits; leaving FPS exits automatically. Actor Maker/relief/warp remain dormant. Native terrain, collision, saves and existing primary generation are not replaced.
+- `overlay/Source/engine/render/first_person_geometry_recipe.hpp` implements bounded numeric recipes, shared PropVolume/PropSharedMaterials, per-face UV, analytic 3-anchor inverse affine plane mapping and masked nearest-index rectification. Synthetic calibration atlas demonstrates reprojection without reading game art. Runtime uses the same scene triangle submission and Vulkan/CPU paths with neutral illumination, separate ArchitectureCollisionGrid for FPS preview movement. The ring hole is geometrically open; billboard is non-solid. No OBJ/GLB, game-level reconstruction, automatic source segmentation, real-image import UI, recipe authoring/export, dynamic relighting, full heightfield-following, or ISO/2D interactive preview yet.
+- Host checks PASS: new `first_person_geometry_recipe_test.cpp` (all seven primitive counts, deterministic vertices/UV, projection roundtrip and coverage, invalid inputs, ring hole and blocking, non-solid billboard); existing scene, world-core and world-probe tests. World-probe requires prepared baseline PicoSHA2, then passed. Native Android compile, device visuals/input and Vulkan/CPU parity are not verified.
+- Next: verify on-device FPS candidate only after maintainer authorizes a build; update new-version manifest and CI portable test list at that point. Then expose generic numeric authoring, calibrated visible-plane input with authorized images, explicit unknown-face fallback, reusable per-material UV/lighting, shared scene/ISO preview, and compare geometry/texture/coverage to primary generation. Inverse projection does not infer hidden surfaces or height/depth without calibration; no claim about another developer's method.
+
 ## 0.9.20 — authorized Android candidate (2026-12-27)
 
 ### 0.9.20 corrective CI-only candidate — run #17 failed before compilation (2026-12-27)
