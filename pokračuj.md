@@ -28,6 +28,10 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
+- **0.9.16 testovací kandidát** — oprava FPS hit efektů: přesná ray pozice XYZ s korekcí výšky středu spritu, kamera a hloubka, 2D/ISO beze změny. Pozice enemy je přibližná rovina spritu, zeď hranice tile; žádný mesh decal. Source `77a5a90f9cac8bff74e6cee57e9a6337e8c8bd69`, prepared 1747, digest `717877da54a177317b83d585254a07c206d96a2708f567920f6c810a57a5c4be`. Version 0.9.16/code 25, schema 17. Host testy 12 C++ + 7 Python + 2 Java prošly, 102 assetů i attribution ověřeny, CI/telefon pending. Uživatel schválil jeden build a hodinovou kontrolu/opravné buildy pouze při skutečném selhání až do úspěchu. Potom APK a vypnout sledování.
+- 0.9.15 na telefonu běží, 34078 Vulkan Direct snímků, 0 dropped, 180 shots/92 impacts, 0 audio load fails. Uživatel vidí grid snap a chybnou výšku. Opravujeme pouze vizuální anchor; další Two Fronts před stíny.
+
+
 - **0.9.15 build #12 ÚSPĚCH** — [run 52023747052](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52023747052), dokončeno 00:29:57 CET 27.12.2026. APK ARM64 org.helys.engine, code 24, původní podpis, kontrolní součty, assety a nezávislý LGPL relink ověřeny. Artifact 17941822052; source/kit 17942220608; relink 17940634944. Přesné hashe v PROJECT_STATE.md. APK uloženo v Library. Hodinová výjimka končí, žádný nový build. Další krok je test na telefonu, nikoli nová implementace.
 
 - Ověřená owner-only záloha hotového buildu: [část 1 (zdroj/historie/APK/relink)](https://drive.google.com/file/d/1Yp3gpSjlNN0ZDHZuRDr4_NFhbHi5hBnz/view) a [část 2 (odpovídající zdroj/recipient kit)](https://drive.google.com/file/d/1kxtrpysZFai8qEwULUcFzHK5VEAA8UY7/view); SHA256 a checkpoint main v PROJECT_STATE.md. Automatizace pro 0.9.15 prokazatelně pozastavena.

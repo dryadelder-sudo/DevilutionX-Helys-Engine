@@ -1,5 +1,8 @@
 # Roadmap
 
+## 0.9.16 impact acceptance
+Handset checks for FPS aim-aligned hit sprites across different camera heights, aiming up/down and along a single wall tile, distance and occlusion; 2D/ISO must remain tile-based. Host regression and schema 17. Next dual wield/manual wind-up, enchants/uniques, armor tiers, then remaining Two Fronts. Defer shadows until Two Fronts is complete: cheap contact shadow pass then optional dynamic geometry shadows, native 2D untouched, existing lights and sprite-only actors, no Actor Maker revival. No shadow implementation in this build.
+
 ## 0.9.15 progression acceptance
 Verify level 1/2/50 base stats, old save next-level catch-up, elixir cap, VIT 49/50/99/100/199/200/250 regen, all five tier sniper/Gatling shield equip in both orders, block, save/load; dual wield remains separate. Current build-only exception: hourly check/fix until success, no duplicate running build.
 
@@ -8,7 +11,7 @@ Test shared tier fire, enemy and wall audio, spin-up/decay, pause/mute/equipment
 
 ## Future rendering systems — maintainer approved 2026-12-27 (design only)
 
-After the current 0.9.15 handset acceptance and existing integration gates.
+After completing current Two Fronts gameplay integration and handset acceptance gates.
 These are reusable engine modules, not a feature build authorization or a
 commitment to a particular release number. Priorities are provisional within
 this future rendering track.

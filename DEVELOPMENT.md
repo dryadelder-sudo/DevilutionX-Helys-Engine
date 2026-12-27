@@ -1,5 +1,8 @@
 # Development and release workflow
 
+## 0.9.16 cosmetic hitscan position contract
+TraceRayImpact returns native classification plus entry/exit depths and entry normal, while TraceTileImpact remains unchanged. PreciseImpactPosition is presentation only, fixed-point encoded into TF-only missile scratch vars with marker; centered billboard uses existing FPS projection and shared GPU/CPU scene. ISO and native 2D retain the original tile animation. Depth biased 0.035 world units toward firing camera; actor center-plane is approximate. Test ray position/height/negative pitch, corner and range, encode precision and centered sprite base with two_fronts_firearm_trace_test. Schema 17 counts precise/wall/tile/fallback and collected effects. Do not equate collection with actual visible pixels.
+
 ## Two Fronts asset packaging regression (2026-12-27)
 When adding original assets under assets/two_fronts, also maintain explicit CMake/Assets.cmake entries. Run python3 ci/android/check_asset_inventory.py <prepared-engine> before native Android compile and python3 -m unittest discover -s ci/android -p 'test_*.py'; exact APK byte checks remain mandatory. Build #11 caught missing impact0.clx; regression rejects omitted, stale and duplicate entries.
 

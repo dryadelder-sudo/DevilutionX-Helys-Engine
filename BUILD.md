@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## 0.9.16 FPS impact alignment test
+VersionName 0.9.16 / versionCode 25, same permanent application/signing identity. No asset or packaging changes. Host ray/sprite center tests and schema 17 counters; one authorized Android dispatch with hourly confirmed-error correction exception (AGENTS.md). Exact CI manifest, independent recipient-kit relink and permanent key unchanged.
+
 ## 0.9.15 packaging-only correction (2026-12-27)
 Build #11 passed compile, failed APK asset integrity: CMake explicit list omitted 37 original combat effect/audio files. Corrected source list and added an early exact 102-file Two Fronts inventory regression, leaving final APK byte checks intact. Use same versionCode 24, permanent identity and one-job relink/sign; no release was signed in #11.
 

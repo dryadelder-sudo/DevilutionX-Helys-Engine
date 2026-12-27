@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## 0.9.16 FPS impact alignment
+DDA ray-depth metadata for cosmetic impact coordinates only, center-aligned camera-facing sprite on the aim ray in FPS, slight near-side bias for depth occlusion. Preserve 2D/ISO native grid visuals, stationary effect lifetime and authoritative hitscan/damage/Gravity 3x3; no floor/ceiling impacts or mesh-accurate decals. Test position and height first, then implement dual wield. Shadows after the rest of Two Fronts.
+
 ## Implemented 0.9.15 Marine progression / heavy shield
 Base stats start 30, automatic 3–4 each per level reach 200 at level 50, native attribute cap 250 (packed unspent cap 255), elixirs for further growth; preserve existing bonuses, catch up underleveled stats at next level-up. Base DEX >= 200 and VIT >= 200 unlock sniper/Gatling with shield across tiers. Base VIT every 50 doubles Magic/25 MP/sec (x16 at 200, x32 at 250). Native inventory/block, no additional shield model, dual-wield/manual wind-up remain design-stage. Device QA required.
 
