@@ -1,5 +1,8 @@
 # Current project state — DevX – Helys Engine
 
+Verified owner-only unique armor inventory art WIP checkpoint [Drive](https://drive.google.com/file/d/1O-TY8fZkx7R7wW7EIbmC3XERcYYGqbXA/view), SHA256 c0f9fc8fd54849597cfe4fbade6eb2b4d276ea208e71a653bd08cb0726636a4c, 19329343 bytes, exact source 0bf379319c4e99fac4fc6a216af7e252e981458c and main dad31b77ac62cdeca9da2786c5711ebc90f418d6. Drive confirms only owner and no sharing. No CI dispatch.
+
+
 ## WIP — three Helys unique armors, original MK2/MK3 inventory art
 
 Source 0bf379319c4e99fac4fc6a216af7e252e981458c, tree b4d7c2e16902826d59c9eb2f6b1b05f2b8496fea; 1845 prepared files, SHA256 a994de60b7553ae12d060af079f1251e7af53ac35d697d49f2d46984bb4c89c0. Maintainer approved import of original Two Fronts 0.94 inventory artwork: `Resources/Armor/Amphibious/inventory_2.png` SHA256 78fb888503a19ebb135226d7eadd148136e24e6d9d29bf65f7e59fa3d69903fd, `inventory_3.png` SHA256 43b968f5ce22fe66dc7b8c28333816e85f2ff229af7c993db6167ef6e90a63e3. Source images 320x200, visible bounds 52x95 and 49x103; 2x3 inventory format 56x84, common nearest-neighbor scale 82/103, bottom-centered, original proportions/colors. `overlay/assets/two_fronts/unique_armor/inventory.clx` contains exactly two frames: 0=MK2/Ion, 1=MK3/Gravity and Eternal, shared RGB palette. Reproduce via `overlay/tools/import_two_fronts_unique_armor.py <authorized-TwoFronts.zip> <output-dir>`. Deterministic output, lossless CLX round-trip after resize, 192 CMake assets, attribution and 7 CI Python tests PASS. **Asset staging only:** unique IDs, cursor mapping, actual item stats, powers, drops and death hook not yet implemented. Existing equipped MK2/MK3 walking skins unchanged; T3 flight remains deferred. No CI dispatch, 0.9.17 release pin unchanged.
