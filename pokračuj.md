@@ -28,6 +28,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
+- **WIP po 0.9.16 — nový durability balance:** 18fdebfb2bc3a0fb62f4f4083928cb452bc6c4a7, 1749 souborů, digest 6fbf191ae1e3aef658d48e7f6001be04406767867050c1eb440f58e1c46fa18a. Nové Firearm 84 základ, cap 250, +200 % = 250, původní procenta a wear beze změny. 255 indestructible i staré savy zachovat. C++ cílený test, 9 Python, 102 assetů a attribution PASS. Žádný nový build. Nahrazuje starší hodnoty durability níže.
+
 - **WIP po 0.9.16 — samostatná kategorie Firearm:** c8f91a62d622c51aede4540109935b6ac51434bf, 1749 souborů, digest 371906b0b834795a3be84d27307af75f4834a12ce9afead4b1f21231841277d6. Všech 15 zbraní vlastní typ a affix bit, vlastní explicitní prefix/suffix eligibility (base/HF), Bashing pro Firearm, Bow nedotčen. Stabilní ID a migrace plného savu, native ranged animace sdílená. Damage, pierce, elemental/steal direct hit, speed 10/20/30/40 %, durability cap 254/indestructible 255. 12 C++ + 9 Python + 2 nezměněné Java testy prošly. Android runtime a save round-trip pending, žádný build. Před schváleným buildem přesný pin a verze.
 
 - [Ověřená owner-only záloha Firearm WIP](https://drive.google.com/file/d/1-NhBybnhX6fK5wEkcDaNeX4IOgZCKF2P/view?usp=drivesdk), SHA256 430330d24a084603ec022382574e41d615e005c3637d64cec73805909804782b; nezaměňovat WIP manifest s aktuálním release CI pinem.

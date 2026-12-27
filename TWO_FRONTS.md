@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Firearm durability balance (latest WIP)
+New standard guns: 84 base, positive durability enchantments capped at 250, +200% reaches exactly 250. Original percentages and wear unchanged, 255 indestructible reserved, old saved durability preserved. Supersedes older durability values documented below.
+
 ## Firearm item/affix category (post-0.9.16)
 Standard guns use independent native Firearm type and Firearm affix bit with explicit entries in base/HF tables; never change Bow eligibility. Preserve all stable item IDs, reuse native ranged animation, migrate full save type by mapping and preserve saved magic names. Piercing/Puncturing/Bashing native armor penetration; 100% unique and through-target hits deferred. Firearm-only future affixes and uniques can be balanced independently. Strongest attack-speed tier gives 10/20/30/40% cooldown reduction (no windup change). Direct physical damage modifiers, direct elemental hits, leech and knockback use existing flags, physical splash retains no additional elemental/leech. Native/device acceptance pending.
 
