@@ -17,6 +17,8 @@ layout(push_constant) uniform WorldCamera {
     uint projectionMode;
     float originX;
     float isoDepthScale;
+    float pitchCos;
+    float pitchSin;
 } camera;
 void main() {
     vec4 position = clipPosition;
@@ -68,7 +70,11 @@ void main() {
             meta.w &= ~(modelSpaceTerrain | 4096u);
             return;
         }
-        float y = camera.depth.y * z + camera.lens.w * (camera.depth.x - position.z);
+        float down = camera.depth.x - position.z;
+        float tiltedDepth = camera.pitchCos * z - camera.pitchSin * down;
+        float tiltedDown = camera.pitchSin * z + camera.pitchCos * down;
+        z = tiltedDepth;
+        float y = camera.depth.y * z + camera.lens.w * tiltedDown;
         gl_Position = vec4(side * camera.lens.z,
             y * camera.depth.w + z * (camera.depth.w - 1.0),
             camera.depth.z * (z - 0.04), z);

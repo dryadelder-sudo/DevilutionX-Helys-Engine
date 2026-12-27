@@ -21,13 +21,15 @@ inline double MeshDepth(const MeshVertex &vertex, Vec2 camera, Vec2 forward)
 }
 
 // Clip before projection: stairs and roofs may cross the eye plane while walking.
-inline std::vector<MeshVertex> ClipNearPlane(const std::array<MeshVertex, 3> &triangle, Vec2 camera, Vec2 forward, double nearClip = 0.04)
+inline std::vector<MeshVertex> ClipNearPlane(const std::array<MeshVertex, 3> &triangle, Vec2 camera, Vec2 forward, double nearClip = 0.04, double eye=0, double slope=0)
 {
 	std::vector<MeshVertex> result;
 	MeshVertex previous = triangle.back();
-	double previousDepth = MeshDepth(previous, camera, forward);
+	const auto basis=PerspectiveBasis::FromSlope(slope);
+    const auto depthOf=[&](const MeshVertex& v){return basis.Depth(MeshDepth(v,camera,forward),eye-v.height);};
+    double previousDepth = depthOf(previous);
 	for (const MeshVertex &current : triangle) {
-		const double depth = MeshDepth(current, camera, forward);
+		const double depth = depthOf(current);
 		if ((depth >= nearClip) != (previousDepth >= nearClip)) {
 			const double t = (nearClip - previousDepth) / (depth - previousDepth);
 			result.push_back({ previous.position + (current.position - previous.position) * t,

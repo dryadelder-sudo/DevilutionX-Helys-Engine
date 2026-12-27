@@ -16,6 +16,7 @@ struct SoftwareMeshView {
     double horizon;
     double focal;
     int height;
+    double pitchSlope=0;
 };
 
 // Existing perspective-correct CPU triangle rasterizer, lifted out of
@@ -24,21 +25,27 @@ struct SoftwareMeshView {
 template<class SurfaceType, class ShadePixel>
 inline void RasterizeWorldTriangle(const SurfaceType &out,
     std::vector<float> &depths, const SoftwareMeshView &view,
-    const WorldTriangle &triangle, ShadePixel shade)
+    const WorldTriangle &triangle, ShadePixel shade,
+    const IndexedMaterialView* fallback=nullptr,const uint8_t* translation=nullptr,bool sprite=false,bool energy=false)
 {
     auto vertices=triangle.vertices;
     const auto *texture=triangle.material.pixels;
     const int textureWidth=triangle.material.width;
     const int textureHeight=triangle.material.height;
     const int light=triangle.material.light;
-const auto polygon = ClipNearPlane(vertices, view.camera, Forward(view.yaw));
+const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
+    const auto basis=PerspectiveBasis::FromSlope(view.pitchSlope);
+    const auto polygon = ClipNearPlane(vertices,view.camera,forward,.04,view.eyeHeight,view.pitchSlope);
 	for (size_t triangle = 1; triangle + 1 < polygon.size(); ++triangle) {
 		vertices = { polygon[0], polygon[triangle], polygon[triangle + 1] };
 		struct ScreenVertex { double x, y, reciprocal, u, v; };
 		std::array<ScreenVertex, 3> screen;
 		for (int i = 0; i < 3; ++i) {
-			const auto p = Project(view.camera, view.yaw, vertices[i].position, out.w());
-			screen[i] = { p.screenX, view.horizon + (view.eyeHeight - vertices[i].height) * view.focal / p.depth, 1 / p.depth, vertices[i].u / p.depth, vertices[i].v / p.depth };
+			const auto d=vertices[i].position-view.camera;
+            const double f=d.x*forward.x+d.y*forward.y,side=d.x*rightAxis.x+d.y*rightAxis.y;
+            const double down=view.eyeHeight-vertices[i].height,depth=basis.Depth(f,down);
+            screen[i]={out.w()*.5+view.focal*side/depth,
+                view.horizon+view.focal*basis.Down(f,down)/depth,1/depth,vertices[i].u/depth,vertices[i].v/depth};
 		}
 		const auto edge = [](const ScreenVertex &a, const ScreenVertex &b, double x, double y) { return (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x); };
 		const double area = edge(screen[0], screen[1], screen[2].x, screen[2].y);
@@ -59,10 +66,13 @@ const auto polygon = ClipNearPlane(vertices, view.camera, Forward(view.yaw));
 				if (depth > FarPlane || depth > depths[y * out.w() + x] + 0.001) continue;
 				const double u = (a * screen[0].u + b * screen[1].u + c * screen[2].u) * depth;
 				const double v = (a * screen[0].v + b * screen[1].v + c * screen[2].v) * depth;
-				const int sx = (Tile(u * textureWidth) % textureWidth + textureWidth) % textureWidth;
-				const int sy = (Tile(v * textureHeight) % textureHeight + textureHeight) % textureHeight;
-				const uint8_t color = texture[sy * textureWidth + sx];
-				if (color == 0) continue;
+				const auto texel=[&](double t,int n){return sprite||fallback?std::clamp(Tile(t*n),0,n-1):(Tile(t*n)%n+n)%n;};
+                const int sx=texel(u,textureWidth),sy=texel(v,textureHeight);
+                uint8_t color=texture[sy*textureWidth+sx];
+                if(!color&&fallback)color=fallback->pixels[texel(v,fallback->height)*fallback->width+texel(u,fallback->width)];
+                else if(!color)continue;
+                if(translation)color=translation[color];
+                if(energy&&((x+y*2)%3)!=0)continue;
 				out[{ x, y }] = shade(color, light);
 				depths[y * out.w() + x] = static_cast<float>(depth);
 			}

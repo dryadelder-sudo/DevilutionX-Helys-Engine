@@ -962,6 +962,20 @@ public:
 	{
 		return previewCelSprite ? *previewCelSprite : AnimInfo.currentSprite();
 	}
+	// Render-only guard pose; never replace the native combat animation clock.
+	[[nodiscard]] ClxSprite equipmentRenderSprite() const
+	{
+		if (_pmode != PM_BLOCK || !HasHorizon() || IsTwoFrontsMarine()) return currentSprite();
+		const double pose=two_fronts::HorizonBlockPose(true,double(AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction);
+		const auto &stand=AnimationData[static_cast<size_t>(player_graphic::Stand)];
+		const auto &attack=AnimationData[static_cast<size_t>(player_graphic::Attack)];
+		if(pose>0. && attack.sprites) {
+			const auto sprites=attack.spritesForDirection(_pdir);
+			if(sprites.numSprites())return sprites[two_fronts::HorizonGuardFrame(sprites.numSprites(),pose)];
+		}
+		if(stand.sprites)return stand.spritesForDirection(_pdir)[0];
+		return currentSprite();
+	}
 	[[nodiscard]] Displacement getRenderingOffset(const ClxSprite sprite) const
 	{
 		Displacement offset = { -CalculateSpriteTileCenterX(sprite.width()), 0 };

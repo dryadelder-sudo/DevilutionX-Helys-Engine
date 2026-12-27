@@ -84,6 +84,7 @@
 #include "engine/render/first_person_view_controls.hpp"
 #include "engine/render/first_person_iso_projection.hpp"
 #include "engine/render/first_person_scene.hpp"
+#include "engine/render/first_person_scene_world.hpp"
 #include "engine/render/first_person_vulkan_probe.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
 #include "two_fronts/material_combat.hpp"
@@ -605,6 +606,7 @@ unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
 bool RecipePreviewActive=false;
+bool RuntimeRecipeGenerator=false;
 RecipePrimitive RecipePreviewPrimitive=RecipePrimitive::Ring;
 PropVolume RecipePreviewMesh;
 ArchitectureCollisionGrid RecipePreviewCollision;
@@ -906,6 +908,7 @@ struct Billboard {
     bool warpRequested=false;
     std::optional<ClxSprite> warpNeighbor {};
     double warpWeight=0;
+    bool energyField=false;
 };
 
 bool Modal()
@@ -2311,7 +2314,20 @@ void BuildTerrainProps()
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,catalogEvent);
 #endif
     }
+    // Shared original fallback palette; actual owned runtime material is
+    // rectified by GeneratePropMaterial below when a usable patch exists.
+    auto recipeMaterials=std::make_shared<PropSharedMaterials>();
+    const std::array<uint8_t,5> recipeColors{PAL16_GRAY+9,PAL16_GRAY+7,PAL16_GRAY+5,PAL16_BEIGE+6,PAL16_GRAY+10};
+    for(size_t i=0;i<recipeColors.size();++i)(*recipeMaterials)[i].fill(recipeColors[i]);
+    [[maybe_unused]] unsigned runtimeRecipes=0;
+    const auto recipeProxy=[&](PropVolume &mesh) {
+        if(!town||!RuntimeRecipeGenerator)return false;
+        auto replacement=GenerateRuntimePropRecipe(mesh,recipeMaterials);
+        if(replacement.faces.empty())return false;
+        mesh=std::move(replacement);++runtimeRecipes;return true;
+    };
     const auto materializeWall=[&](PropVolume &mesh) {
+        if(RuntimeRecipeGenerator&&town)return false;
         if(mesh.kind!=PropPrimitive::Linear||!architectureMaterials)return false;
         auto model=ReplaceLinearArchitecture(architectureCatalog,mesh,architectureMaterials);
         if(model.kind==PropPrimitive::Native||model.faces.size()>ArchitectureTriangleBudget-archTriangles){++archWallFallback;return false;}
@@ -2327,6 +2343,7 @@ void BuildTerrainProps()
         if(!source.Valid()){++materialEmpty;return;}
         PropMaterialStats stats;
         if(!GeneratePropMaterial(mesh,source,zero,&stats)){++materialRejected;return;}
+        mesh.sharedMaterials.reset();
         ++materialBuilt;++materialKinds[size_t(mesh.kind)];materialMulticolor+=stats.colors>1;
         materialProjected+=stats.projected;materialSurface+=stats.surface;
         materialInput+=stats.sourcePixels;materialCovered+=stats.coveredPixels;
@@ -2465,6 +2482,7 @@ void BuildTerrainProps()
             ++identityBuilt;
             for(auto &prepared:meshes) {
                 auto &mesh=prepared.mesh;
+                recipeProxy(mesh);
                 if(!materializeWall(mesh))materialize(mesh,prepared.owned,false);
                 ++PropGeneratorCandidates;++identityInstances;
                 ++identityFamilies[size_t(mesh.kind)];
@@ -2489,6 +2507,19 @@ void BuildTerrainProps()
         // The entire unclaimed native art group must support a bounded
         // structural footprint. Never stamp a source scene or claim a door,
         // known prop or unrelated foliage. Only suppress after a complete fit.
+        if(town&&RuntimeRecipeGenerator&&component.structural) {
+            const auto footprint=FindArchitectureFootprint(component,ownership,MAXDUNX,MAXDUNY,&claimed);
+            if(footprint.valid) {
+                auto mesh=GenerateRuntimeBuildingRecipe(footprint.center,footprint.width,footprint.depth,footprint.height,recipeMaterials);
+                if(!mesh.faces.empty()) {
+                    materialize(mesh,component.cells,false);
+                    TerrainProps.push_back({mesh.center,{},0,std::move(mesh),0,component.cells});
+                    for(auto idx:component.cells){claimed[idx]=1;++claimedCells;}
+                    ++runtimeRecipes;
+                    continue;
+                }
+            }
+        }
         if(town&&architectureMaterials&&component.structural) {
             ++archCandidates;
             const auto footprint=FindArchitectureFootprint(component,ownership,MAXDUNX,MAXDUNY,&claimed);
@@ -2588,6 +2619,7 @@ void BuildTerrainProps()
             }
         }
         if(volume.kind==PropPrimitive::Native)continue;
+        recipeProxy(volume);
         if(!materializeWall(volume))materialize(volume,component.cells,false);
         ++PropGeneratorCounts[size_t(volume.kind)];
         for(auto idx:component.cells) {claimed[idx]=1;++claimedCells;}
@@ -2616,6 +2648,8 @@ void BuildTerrainProps()
     }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     char generatorEvent[200];
+    std::snprintf(generatorEvent,sizeof(generatorEvent),"RUNTIME RECIPE enabled=%u generated=%u",unsigned(RuntimeRecipeGenerator),runtimeRecipes);
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
     if(deleteOrigins) {
         std::snprintf(generatorEvent,sizeof(generatorEvent),"ARCH DELETE origins=%zu excludedSourceCells=%zu",
             ArchitectureDeletedOrigins.size(),size_t(std::count(ArchitectureDeletedCells.begin(),ArchitectureDeletedCells.end(),uint8_t(1))));
@@ -2801,7 +2835,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
     const auto drawMesh=[&](const PropVolume &mesh) {
         const auto p=Project(Camera,Yaw,mesh.center,out.w());
-        if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):!mesh.Visible(p,PlaneScale,FarPlane))return;
+        if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):CollectOnly?std::hypot(mesh.center.x-Camera.x,mesh.center.y-Camera.y)>FarPlane+mesh.radius:!mesh.Visible(p,PlaneScale,FarPlane))return;
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
         const int light=RecipePreviewActive?0:LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
@@ -2855,12 +2889,12 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
             continue;
         }
         const auto projection = Project(Camera, Yaw, prop.position, out.w());
-        if (IsoCapture?!IsoCaptureNear(prop.position,5):(projection.depth < 0.1 || projection.depth > FarPlane || std::abs(projection.lateral) > projection.depth * PlaneScale + 5)) continue;
-		const double scale = IsoCapture?1.:focal / (32 * projection.depth);
+        if (IsoCapture?!IsoCaptureNear(prop.position,5):CollectOnly?std::hypot(prop.position.x-Camera.x,prop.position.y-Camera.y)>FarPlane+5:(projection.depth < 0.1 || projection.depth > FarPlane || std::abs(projection.lateral) > projection.depth * PlaneScale + 5)) continue;
+		const double scale = (IsoCapture||CollectOnly)?1.:focal / (32 * projection.depth);
 		const int w = std::max(1, static_cast<int>(prop.art.width * scale));
 		const int h = std::max(1, static_cast<int>(prop.art.height * scale));
-		const int left = IsoCapture?0:static_cast<int>(projection.screenX) - w / 2;
-		const int bottom = IsoCapture?0:static_cast<int>(horizon + focal * (ViewEyeHeight() - prop.elevation) / projection.depth);
+		const int left = (IsoCapture||CollectOnly)?0:static_cast<int>(projection.screenX) - w / 2;
+		const int bottom = (IsoCapture||CollectOnly)?0:static_cast<int>(horizon + focal * (ViewEyeHeight() - prop.elevation) / projection.depth);
 		const int top = bottom - h;
 		const int light = LightAt(Tile(prop.position.x), Tile(prop.position.y), projection.depth);
         RecordScene("prop", [&](SceneFrame &scene){
@@ -3180,7 +3214,7 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
         scene.liveCapture = LiveGpuCapture;
 #endif
-        scene.view={Camera,Yaw,Pitch,ViewEyeHeight(),RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX};
+        scene.view={Camera,Yaw,Pitch,ViewEyeHeight(),RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX,!IsoCapture};
         scene.town=leveltype==DTYPE_TOWN||NativeBenchActive();
         scene.skyColor=scene.town?PAL16_BLUE+15:0;
         for(size_t n=0;n<scene.palette.size();++n) {
@@ -3371,13 +3405,29 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
                 billboard.floorContact?pixels.bottomPadding*worldScale:0.,
                 scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
                 billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode});
+                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode,{},billboard.energyField});
         });
         return;
     }
 	const Projection p = Project(Camera, Yaw, billboard.position, out.w());
-	if (p.depth < 0.08 || p.depth > FarPlane)
-		return;
+	if(CollectOnly) {
+        if(std::hypot(billboard.position.x-Camera.x,billboard.position.y-Camera.y)>FarPlane+3)return;
+        const auto neighbor=billboard.warpNeighbor&&ReliefEvidence.accepted<128?CachedActorWarpProfile(DecodeSprite(*billboard.warpNeighbor)):std::optional<ActorWarpProfile>{};
+        const auto& pixels=DecodeSprite(billboard.sprite);
+        const auto relief=ResolveActorRelief(billboard,pixels);
+        const auto warp=ResolveActorWarp(billboard,pixels,neighbor,bool(relief));
+        const double worldScale=billboard.scale/96.;
+        RecordScene("perspective sprite",[&](SceneFrame& scene){
+            scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
+                billboard.floorContact?pixels.bottomPadding*worldScale:0.,
+                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
+                billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+                billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode,warp,billboard.energyField});
+        });
+        return;
+    }
+    if (p.depth < 0.08 || p.depth > FarPlane)
+        return;
 	const double scale = focal * billboard.scale / (96 * p.depth);
 	const int width = std::max(1, static_cast<int>(billboard.sprite.width() * scale));
 	const int height = std::max(1, static_cast<int>(billboard.sprite.height() * scale));
@@ -3401,7 +3451,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
             billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
             scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
             billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
-            billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode,warp});
+            billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode,warp,billboard.energyField});
     });
     if(CollectOnly)return;
     if(relief) {
@@ -3429,7 +3479,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 				continue;
 			if (billboard.translation != nullptr)
 				color = billboard.translation[color];
-			out[{ x, y }] = Shade(color, billboard.light);
+			out[{ x, y }] = billboard.energyField?paletteTransparencyLookup[Shade(color,billboard.light)][out[{x,y}]]:Shade(color, billboard.light);
 			depths[y * out.w() + x] = static_cast<float>(p.depth);
 		}
 	}
@@ -3441,7 +3491,7 @@ void AddSprite(std::vector<Billboard> &sprites, Point tile, ClxSprite sprite, do
 		return;
 	const Vec2 position { tile.x + 0.5, tile.y + 0.5 };
 	const Projection p = Project(Camera, Yaw, position, 640);
-	if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane || std::abs(p.lateral) > p.depth * std::max(1.3, PlaneScale) + 2))
+	if (IsoCapture?!IsoCaptureNear(position,3):CollectOnly?std::hypot(position.x-Camera.x,position.y-Camera.y)>FarPlane+3:(p.depth < 0.05 || p.depth > FarPlane || std::abs(p.lateral) > p.depth * std::max(1.3, PlaneScale) + 2))
 		return;
 	sprites.push_back({ position, sprite, trn, LightAt(tile.x, tile.y, p.depth), scale, elevation, floorContact, entity });
 }
@@ -4499,7 +4549,7 @@ void FirstPersonUpdateInput()
         const auto look=ControllerLookDelta(rightStickX,rightStickY,now-FrameTime);
         FrameTime=now;
         Yaw=std::remainder(Yaw+look.x,2*Pi);
-        Pitch=ClampLookPitch(Pitch+look.y);
+        Pitch=AddLookPitch(Pitch,look.y);
         UpdateCamera();
         MousePosition={GetScreenWidth()/2,WorldHeight()/2};
         return;
@@ -6721,6 +6771,20 @@ bool RecipePreviewAvailable()
         &&!QaSandboxSession&&!AutoQaSession&&!ArchitectureEditorOpen&&!ArchitectureBlankActive()
         &&!NativeBenchPending&&!GeometryLabRunning&&!GeometryLabPending;
 }
+bool RuntimeRecipeAvailable()
+{
+    return (FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN
+        &&!gbIsMultiplayer&&!gbVanilla&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureEditorOpen
+        &&!ArchitectureBlankActive()&&!NativeBenchPending&&!GeometryLabRunning&&!GeometryLabPending;
+}
+void ToggleRuntimeRecipe()
+{
+    if(!RuntimeRecipeAvailable())return;
+    RuntimeRecipeGenerator=!RuntimeRecipeGenerator;
+    TerrainProps.clear();TerrainPropsReady=false;LastScene.reset();
+    InvalidateVulkanDirectScene();
+    BuildTerrainProps();RedrawEverything();
+}
 void FocusRecipePreview()
 {
     ArchitectureBlankCamera=RecipePreviewRoot-Forward(Yaw)*4.;
@@ -6845,7 +6909,7 @@ void CompactDevButton(int slot)
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
     case 14:{
-        if(!ActorMakerEnabled)break;
+        if(!ActorMakerEnabled){ToggleRuntimeRecipe();break;}
         WorkshopTrace trace(WorkshopAction::Enter,64);
         if(!threeD||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession||WorkshopBusy()||
             GeometryLabRunning||GeometryLabPending||ArchitectureBlankMode||ArchitectureEditorOpen){trace.Reject("context");break;}
@@ -7022,9 +7086,9 @@ void DrawCompactMenu(const Surface &out)
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
             QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"ITEMY",ActorMakerEnabled?(ActorWarpEnabled?"WARP ON":"WARP OFF"):"GEN RECIPE",
-            ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
+            ActorMakerEnabled?(ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB"):(RuntimeRecipeGenerator?"WORLD RECIPE":"WORLD MAIN"),ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
-            if((ActorMakerEnabled||i<12||i>14||(i==12&&HelysItemPickerAvailable())||(i==13&&RecipePreviewAvailable()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+            if((ActorMakerEnabled||i<12||i>14||(i==12&&HelysItemPickerAvailable())||(i==13&&RecipePreviewAvailable())||(i==14&&RuntimeRecipeAvailable()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
         if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -8138,7 +8202,7 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
 	if (!Captured) return false;
 	if (event.type == SDL_EVENT_MOUSE_MOTION) {
 		Yaw = std::remainder(Yaw + event.motion.xrel * 0.0035 * (SniperZoom ? 0.3 : 1.0), 2 * Pi);
-		if (VerticalLook) Pitch = ClampLookPitch(Pitch - event.motion.yrel * 0.0025 * (SniperZoom ? 0.3 : 1.0));
+		if (VerticalLook) Pitch = AddLookPitch(Pitch,-event.motion.yrel * 0.0025 * (SniperZoom ? 0.3 : 1.0));
 		return true;
 	}
 	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -8192,23 +8256,25 @@ void FirstPersonUpdateTarget()
 	InfoString = std::string_view {};
     if(ArchitectureBlankActive())return;
 	const double pointerX = Captured ? GetScreenWidth() * 0.5 : MousePosition.x;
-	const Vec2 forward = Forward(Yaw) + Right(Yaw) * ((2 * pointerX / GetScreenWidth() - 1) * PlaneScale);
+	const double focal=GetScreenWidth()/(2*PlaneScale);
+    const double pointerY=Captured?WorldHeight()*.5:MousePosition.y;
+    const auto basis=PerspectiveBasis::FromSlope(Pitch);
+    const double screenDown=(pointerY-WorldHeight()*.5)/focal;
+    const double flat=basis.cosine+basis.sine*screenDown;
+    const double vertical=basis.sine-basis.cosine*screenDown;
+    const Vec2 forward=Forward(Yaw)+Right(Yaw)*((pointerX-GetScreenWidth()*.5)/focal/std::max(.05,flat));
 	const RayHit wall = CastRay(Camera, forward, TargetBlocked);
 	// Native doors and shop counters can be solid in the target's own cell.
 	// Include its center while retaining the separate wall-occlusion check.
 	const double range = std::min(12.0, wall.distance + 0.75);
 	double targetDepth = std::max(0.5, std::min(wall.distance - 0.2, 8.0));
-	const double focal = GetScreenWidth() / (2 * PlaneScale);
-	const double pointerY = Captured ? WorldHeight() * 0.5 : MousePosition.y;
-	const double horizon = WorldHeight() * 0.5 + Pitch * focal;
-	if (pointerY > horizon + 1)
-		targetDepth = std::min(targetDepth, 0.8 * focal / (pointerY - horizon));
+	if(vertical<-.001)targetDepth=std::min(targetDepth,ViewEyeHeight()*std::max(.05,flat)/-vertical);
 	const Vec2 endpoint = Camera + forward * targetDepth;
 	cursPosition = { std::clamp(Tile(endpoint.x), 0, MAXDUNX - 1), std::clamp(Tile(endpoint.y), 0, MAXDUNY - 1) };
 	double nearest = range;
 	auto candidate = [&](Point tile, double width, double maxRange, bool allowSolidTarget = false) {
 		const Projection p = Project(Camera, Yaw, { tile.x + 0.5, tile.y + 0.5 }, GetScreenWidth());
-		const double aimLateral = (pointerX - GetScreenWidth() * 0.5) * p.depth / focal;
+		const double aimLateral=(pointerX-GetScreenWidth()*.5)*p.depth/focal/std::max(.05,flat);
 		if (p.depth <= 0 || p.depth > maxRange || p.depth > nearest || std::abs(p.lateral - aimLateral) > width)
 			return false;
 		const Vec2 toTarget = Vec2 { tile.x + 0.5, tile.y + 0.5 } - Camera;
@@ -8810,7 +8876,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 				continue;
 			const Vec2 position = ActorLocation(monster.position.tile, monster.animInfo, monster.direction, monster.isWalking(),!FirstPersonQaSandboxActorsFrozen());
 			const Projection p = Project(Camera, Yaw, position, width);
-			if (IsoCapture?!IsoCaptureNear(position,3):(p.depth < 0.05 || p.depth > FarPlane))
+			if (IsoCapture?!IsoCaptureNear(position,3):CollectOnly?std::hypot(position.x-Camera.x,position.y-Camera.y)>FarPlane+3:(p.depth < 0.05 || p.depth > FarPlane))
 				continue;
 			const uint8_t *trn = monster.mode == MonsterMode::Petrified ? StoneTable.data() : monster.uniqueMonsterTRN.get();
             const bool requestWarp=ActorMakerEnabled&&!NativeBenchActive()&&!IsoCapture&&ActorWarpEnabled&&ReliefMode!=ActorReliefMode::Off;
@@ -8844,9 +8910,9 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
             const auto *tint=eternal?GetHelysArmorTint():nullptr;
             if(IsoCapture) {
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
-                sprites.push_back({position,player.currentSprite(),tint,LightAt(player.position.tile.x,player.position.tile.y,0),
+                sprites.push_back({position,player.equipmentRenderSprite(),tint,LightAt(player.position.tile.x,player.position.tile.y,0),
                     1.8,(&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position)),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
-            } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, tint, false,
+            } else AddSprite(sprites, player.position.tile, player.equipmentRenderSprite(), 1.8, 0, tint, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
             if(eternal){
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
@@ -8864,9 +8930,10 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                 const Displacement facing(player._pdir);
                 const double len=std::max(1.,std::hypot(double(facing.deltaX),double(facing.deltaY)));
                 const Vec2 front{facing.deltaX/len,facing.deltaY/len};
-                const Vec2 side{-front.y,front.x};
-                const Vec2 anchor=position+front*(.12+.16*pose)+side*(.17-.13*pose);
-                sprites.push_back({anchor,field,nullptr,0,1.18,ArchitectureFootHeight(position)+.55*(1.-pose),false,{}});
+                const Vec2 left{front.y,-front.x};
+                const auto attach=two_fronts::HorizonAttach(pose);
+                const Vec2 anchor=position+front*attach.forward+left*attach.left;
+                sprites.push_back({anchor,field,nullptr,0,1.18,ArchitectureFootHeight(position)+attach.elevation,false,{},false,{},0,true});
             }
         }
 	}
@@ -8919,6 +8986,55 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 	for (const Billboard &billboard : sprites)
 		DrawBillboard(out, billboard, pixelDepths, horizon, focal);
     RecordScene("actor relief evidence",[](SceneFrame &scene){scene.reliefEvidence=ReliefEvidence;});
+}
+bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double horizon,double focal,int height)
+{
+    // At nonzero pitch the column raycaster cannot cover the full frustum.
+    // Collect the same model-space scene as Vulkan; no duplicated world.
+    if(std::abs(Pitch)<1e-8)return false;
+    const auto prior=SceneSequence;
+    struct CaptureGuard {
+        CaptureGuard(){CollectOnly=true;}
+        ~CaptureGuard(){CollectOnly=false;}
+    };
+    try {
+        CaptureNextFrame=true;
+        {
+            CaptureGuard guard;
+            BeginSceneCapture(out.w(),height,focal,horizon);
+            VisitSceneObjects(out,depths,horizon,focal,height);
+            FinishSceneCapture();
+        }
+        if(CaptureFailed||!LastScene||LastScene->sequence<=prior||!LastScene->Complete())return false;
+        const auto& scene=*LastScene;
+        depths.assign(size_t(out.w())*out.h(),FarPlane);
+        for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=scene.town?scene.skyColor:0;
+        const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon-Pitch*focal,focal,height,Pitch};
+        const auto shade=[](uint8_t c,int light){return Shade(c,light);};
+        EmitSceneWorld(scene,[&](const WorldSurfaceTriangle& face){
+            const auto& im=scene.materials.Get(face.image);
+            const auto light=face.kind==WorldSurfaceKind::Mesh?face.light:
+                LightAt(face.lightX,face.lightY,std::hypot(face.lightX-Camera.x,face.lightY-Camera.y),face.side)
+                +(face.kind==WorldSurfaceKind::Ceiling?1:0);
+            IndexedMaterialView fallback{};
+            if(face.fallback!=NoMaterial){const auto& f=scene.materials.Get(face.fallback);fallback={f.pixels.data(),f.width,f.height,light};}
+            RasterizeWorldTriangle(out,depths,view,{face.vertices,{im.pixels.data(),im.width,im.height,light}},shade,
+                face.fallback==NoMaterial?nullptr:&fallback);
+        },[](const ScenePanel&){return true;});
+        const auto right=Right(Yaw);
+        for(const auto& b:scene.billboards) {
+            const auto& im=scene.materials.Get(b.image);
+            const double base=b.elevation-b.basePadding,top=base+b.worldHeight;
+            const auto l=b.position-right*(b.worldWidth*.5),r=b.position+right*(b.worldWidth*.5);
+            const IndexedMaterialView material{im.pixels.data(),im.width,im.height,b.light};
+            const std::array<MeshVertex,4> v{{{l,top,0,0},{r,top,1,0},{r,base,1,1},{l,base,0,1}}};
+            const auto* trn=b.translation==NoMaterial?nullptr:scene.materials.Get(b.translation).pixels.data();
+            EmitWorldQuad({v,material},[&](const WorldTriangle& t){
+                RasterizeWorldTriangle(out,depths,view,t,shade,nullptr,trn,true,b.energyField);
+            });
+        }
+        return true;
+    } catch(const std::exception&){return false;}
 }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool DrawLiveVulkanWorld(const Surface &out,double horizon,double focal,int height)
@@ -9255,7 +9371,9 @@ void DrawFirstPerson(const Surface &output)
     gpuWorld=DrawLiveVulkanWorld(out,horizon,focal,height);
     if (PassiveFrameDropped && FirstPersonVulkanOwnsOutput()) return;
 #endif
-    if(!gpuWorld) {
+    const bool cpuPitch=!gpuWorld&&DrawCpuPitchWorld(out,pixelDepths,horizon,focal,height);
+    if(cpuPitch)depths.assign(width,FarPlane);
+    if(!gpuWorld&&!cpuPitch) {
     depths.assign(width,FarPlane);
     pixelDepths.resize(static_cast<size_t>(width)*out.h());
     BeginSceneCapture(width,height,focal,horizon);
@@ -9357,11 +9475,21 @@ void DrawFirstPerson(const Surface &output)
 	if (!Modal()) {
 		for (int i = 0; i < ActiveItemCount; ++i) {
 			const Item &item = Items[ActiveItems[i]];
-			const Projection p = Project(Camera, Yaw, { item.position.x + 0.5, item.position.y + 0.5 }, width);
-			const int x = static_cast<int>(p.screenX);
+			auto p = Project(Camera, Yaw, { item.position.x + 0.5, item.position.y + 0.5 }, width);
+            double labelY=horizon+focal*ViewEyeHeight()/std::max(.04,p.depth);
+            if(gpuWorld||cpuPitch) {
+                const auto basis=PerspectiveBasis::FromSlope(Pitch);
+                const double flat=p.depth;
+                p.depth=basis.Depth(flat,ViewEyeHeight());
+                if(p.depth<.25)continue;
+                p.screenX=width*.5+focal*p.lateral/p.depth;
+                labelY=viewHeight*.5+focal*basis.Down(flat,ViewEyeHeight())/p.depth;
+            }
+            if(!std::isfinite(labelY)||labelY<0||labelY>=viewHeight)continue;
+            const int x=static_cast<int>(p.screenX);
 			if (p.depth < 0.25 || p.depth > 10 || x < 0 || x >= width || (!gpuWorld&&p.depth > depths[x] + 0.1))
 				continue;
-			const int y = std::clamp(static_cast<int>(horizon + focal * ViewEyeHeight() / p.depth) - 18, 0, viewHeight - 16);
+			const int y = std::clamp(static_cast<int>(labelY) - 18, 0, viewHeight - 16);
 			if(!gpuWorld&&p.depth > pixelDepths[y * width + x] + 0.2) continue;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
             if(gpuWorld&&DirectPrepared) {

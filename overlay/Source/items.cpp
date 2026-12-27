@@ -2836,7 +2836,7 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
 	const bool horizonChanged = player.horizonVisual != player.HasHorizon();
 	player.horizonVisual = player.HasHorizon();
 	if (player.IsTwoFrontsMarine()) {
-		const auto visual = two_fronts::VisualForWeapon(player.EquippedSonoWeapon(), player.isHoldingItem(ItemType::Shield));
+		const auto visual = two_fronts::VisualForWeapon(player.EquippedSonoWeapon(), player.isHoldingItem(ItemType::Shield) && !player.HasHorizon());
         const auto oldArmor=two_fronts::MarineArmorFromGraphic(player._pgfxnum);
         const auto newArmor=two_fronts::MarineArmorFromGraphic(gfxNum);
         const bool weaponChanged=visual!=player.marineVisual;

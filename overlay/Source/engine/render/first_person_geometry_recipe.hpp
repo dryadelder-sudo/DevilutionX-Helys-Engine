@@ -20,7 +20,7 @@ struct GeometryRecipe {
     std::vector<double> samples{};
 };
 inline bool RecipeFinite(Vec2 p) {return std::isfinite(p.x)&&std::isfinite(p.y);}
-inline bool RecipeDimension(double v) {return std::isfinite(v)&&v>=.05&&v<=8;}
+inline bool RecipeDimension(double v) {return std::isfinite(v)&&v>=.05&&v<=24;}
 inline double RecipeCross(Vec2 a,Vec2 b) {return a.x*b.y-a.y*b.x;}
 
 // The three screen anchors define a visible source plane. This affine map
@@ -166,4 +166,50 @@ inline PropVolume GenerateGeometryRecipe(const GeometryRecipe &r,Vec2 root,
     for(const auto& f:out.faces)for(const auto& v:f.vertices)out.radius=std::max(out.radius,std::hypot(v.position.x-root.x,v.position.y-root.y));
     return out.faces.empty()?PropVolume{}:std::move(out);
 }
+// Generic runtime shell. Dimensions/position are supplied by the active
+// ownership classifier; no stored level positions, models, or tile IDs.
+inline PropVolume GenerateRuntimeBuildingRecipe(Vec2 center,double width,double depth,double height,
+    const std::shared_ptr<const PropSharedMaterials>& materials)
+{
+    if(!RecipeDimension(width)||!RecipeDimension(depth)||!RecipeDimension(height)||height<.5)return {};
+    const double roof=std::min(height*.36,std::min(width,depth)*.45), wall=height-roof;
+    GeometryRecipe box;box.width=width;box.depth=depth;box.height=wall;
+    auto mesh=GenerateGeometryRecipe(box,center,materials);
+    if(mesh.faces.empty())return {};
+    GeometryRecipe ridge;ridge.kind=RecipePrimitive::Wedge;ridge.width=std::min(width,depth);
+    ridge.depth=std::max(width,depth);ridge.height=roof;
+    auto top=GenerateGeometryRecipe(ridge,center,materials);
+    if(top.faces.empty())return {};
+    for(auto& f:top.faces) {
+        f.shade=3;
+        for(auto& v:f.vertices) {
+            if(width>depth){const auto d=v.position-center;v.position=center+Vec2{-d.y,d.x};}
+            v.height+=wall;
+        }
+        mesh.faces.push_back(f);
+    }
+    mesh.radius=std::hypot(width,depth)*.5;
+    return mesh;
+}
+// Change the generic mathematical proxy, not the native source ownership.
+// Keep vegetation and authored user models unchanged, and preserve footprint.
+inline PropVolume GenerateRuntimePropRecipe(const PropVolume& old,
+    const std::shared_ptr<const PropSharedMaterials>& materials)
+{
+    if(old.kind!=PropPrimitive::Linear&&old.kind!=PropPrimitive::Post&&
+       old.kind!=PropPrimitive::Block&&old.kind!=PropPrimitive::Rock)return {};
+    double x0=1e9,y0=1e9,x1=-1e9,y1=-1e9,z=0;
+    for(const auto& f:old.faces)for(const auto& v:f.vertices) {
+        x0=std::min(x0,v.position.x);x1=std::max(x1,v.position.x);
+        y0=std::min(y0,v.position.y);y1=std::max(y1,v.position.y);z=std::max(z,v.height);
+    }
+    GeometryRecipe r;r.width=x1-x0;r.depth=y1-y0;r.height=z;
+    r.kind=old.kind==PropPrimitive::Post||old.kind==PropPrimitive::Rock?RecipePrimitive::Cylinder:RecipePrimitive::Box;
+    r.segments=old.kind==PropPrimitive::Rock?10:16;
+    auto mesh=GenerateGeometryRecipe(r,{(x0+x1)*.5,(y0+y1)*.5},materials);
+    if(mesh.faces.empty())return {};
+    mesh.kind=old.kind;
+    return mesh;
+}
+
 }

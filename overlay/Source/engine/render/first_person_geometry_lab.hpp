@@ -150,9 +150,12 @@ inline bool LabClusterVisible(const LabCluster &cluster, const SceneView &view)
         const double y=(i&2?cluster.high:cluster.low)[1];
         const double z=(i&4?cluster.high:cluster.low)[2];
         const Vec2 delta{x-view.camera.x,y-view.camera.y};
-        const double d=delta.x*forward.x+delta.y*forward.y;
+        const double f=delta.x*forward.x+delta.y*forward.y;
+        const auto basis=PerspectiveBasis::FromSlope(view.perspectivePitch?view.pitch:0.);
+        const auto down=view.eyeHeight-z;
+        const double d=basis.Depth(f,down);
         const double h=2*view.focal/view.width*(delta.x*right.x+delta.y*right.y);
-        const double v=(2*view.horizon/view.height-1)*d+2*view.focal/view.height*(view.eyeHeight-z);
+        const double v=(2*(view.horizon-(view.perspectivePitch?view.pitch*view.focal:0.))/view.height-1)*d+2*view.focal/view.height*basis.Down(f,down);
         const double margin=.001*(1+std::abs(d)+std::abs(h)+std::abs(v));
         const unsigned mask=unsigned(d<.04-margin) | unsigned(d>view.farPlane+margin)*2
             | unsigned(h < -d-margin)*4 | unsigned(h > d+margin)*8

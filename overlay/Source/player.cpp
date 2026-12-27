@@ -2589,6 +2589,12 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 	if (HeadlessMode)
 		return;
 
+	// Native block timing remains authoritative. Preload shield-free pose art for
+	// Horizon presentation so a baked native buckler is never shown.
+	if (graphic == player_graphic::Block && player.HasHorizon() && !player.IsTwoFrontsMarine()) {
+		LoadPlrGFX(player, player_graphic::Stand);
+		LoadPlrGFX(player, player_graphic::Attack);
+	}
 	auto &animationData = player.AnimationData[static_cast<size_t>(graphic)];
 	if (animationData.sprites)
 		return;

@@ -1,4 +1,32 @@
 # Current project state — DevX – Helys Engine
+ 
+## 2026-12-28 — Runtime generator / perspective camera / Horizon WIP
+
+Base source dc53b9ef94e0db83b9fb297b87a4ed92ac8c25b4; owner requested
+cancellation of CI run 52187942406 (#20), GitHub accepted cancellation request.
+Do not start a new APK until the three items below are complete.
+
+- DEV WORLD MAIN / WORLD RECIPE toggles live single-player town geometry in
+  FPS and ISO3D, invalidating terrain and Vulkan scene. Existing GEN RECIPE
+  remains a separate primitive preview. Generic runtime structural footprints
+  build box + wedge shells and eligible props use box/cylinder, local runtime
+  material mapping, native fallback and existing ownership.
+- Camera uses actual perspective yaw/pitch rotation over the shared scene
+  (up/down 85 degrees), updated mouse/touch/controller input and Vulkan
+  projection. CPU pitched geometry fallback uses the same scene.
+- Horizon shares its tier-independent nine-frame expansion, actor-local left
+  attachment, gold Event variant and indexed transparency. Native block
+  timing stays authoritative; render-only shield-free stand/attack
+  approximation avoids baked buckler but is NOT the original wrist/block
+  animation. Exact hand pose across six native classes and all directions
+  remains open; no device screenshot or native compile evidence.
+- Portable C++ standalone regression tests: 20 passed (including native
+  missile tokenizer linked with parser.cpp). Nine Python catalog tests passed.
+  Native Android/Vulkan shader compile, signed APK, device and complete runtime
+  geometry appearance not verified.
+- Keep existing main CI pin unchanged. Next: finish true shieldless guard
+  pose, verify complete native build readiness, then one signed test build.
+
 
 Last reviewed: 2026-12-26.
 

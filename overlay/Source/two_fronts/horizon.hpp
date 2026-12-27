@@ -55,6 +55,20 @@ constexpr unsigned HorizonPoseFrame(double pose)
     return !(pose > 0.0) ? 0U : pose >= 1.0 ? HorizonPoseCount - 1 : unsigned(pose * (HorizonPoseCount - 1) + 0.5);
 }
 
+// Shared equipment attachment coordinates in actor-local tile units.
+// Left is always the actor's left, independent of camera direction or tier.
+struct HorizonAttachment { double forward,left,elevation; };
+constexpr HorizonAttachment HorizonAttach(double pose)
+{
+    if(!(pose>0.))pose=0.;
+    if(pose>1.)pose=1.;
+    return {.08+.30*pose,.26-.16*pose,.55*(1.-pose)};
+}
+constexpr unsigned HorizonGuardFrame(unsigned count,double pose)
+{
+    return count<2?0:unsigned(HorizonPoseFrame(pose)*(count-1)/(HorizonPoseCount-1));
+}
+
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked
 // damage once per accepted hit, all quantities in the same fixed-point units.
 // This function does not decide eligibility, damage ordering or hit acceptance.

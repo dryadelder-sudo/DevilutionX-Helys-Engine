@@ -14,15 +14,27 @@ inline double PlaneScaleForFov(int degrees)
 {
 	return std::tan(std::clamp(degrees, 60, 140) * Pi / 360.0);
 }
-// Kayo-b/DevilutionX1p fp_controls.cpp: shared maximum vertical look slope.
-// This adaptation keeps Helys projection and input ownership (SUL 1.0).
-inline constexpr double MaxLookPitch = 1.25;
+// Pitch is stored as the center ray's slope for native gameplay traces.
+// Input rotates by angular delta; projection rotates the complete camera basis.
+inline constexpr double MaxLookAngle=85.0*Pi/180.0;
+inline constexpr double MaxLookPitch=11.43005230276134;
 inline double ClampLookPitch(double pitch) { return std::clamp(pitch, -MaxLookPitch, MaxLookPitch); }
+inline double AddLookPitch(double pitch,double radians)
+{
+    return std::tan(std::clamp(std::atan(ClampLookPitch(pitch))+radians,-MaxLookAngle,MaxLookAngle));
+}
 inline double TouchLookPitch(double pitch, double dy)
 {
-	// The raycaster supports horizon shift, not unrestricted 3D camera tilt.
-	return ClampLookPitch(pitch - std::clamp(dy, -0.15, 0.15) * 2.5);
+    return AddLookPitch(pitch,-std::clamp(dy,-.15,.15)*2.5);
 }
+struct PerspectiveBasis {
+    double cosine=1,sine=0;
+    static PerspectiveBasis FromSlope(double slope) {
+        const double c=1./std::hypot(1.,slope);return {c,slope*c};
+    }
+    double Depth(double forward,double down) const {return cosine*forward-sine*down;}
+    double Down(double forward,double down) const {return sine*forward+cosine*down;}
+};
 
 struct Vec2 {
 	double x;

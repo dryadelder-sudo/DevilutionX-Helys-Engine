@@ -491,7 +491,7 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 		return;
 	}
 
-	const ClxSprite sprite = player.currentSprite();
+	const ClxSprite sprite = player.equipmentRenderSprite();
 	const Point spriteBufferPosition = targetBufferPosition + player.getRenderingOffset(sprite);
     const unsigned facing=unsigned(player._pdir)%8;
     const bool rear=facing>=3&&facing<=5;
@@ -501,9 +501,14 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
             double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction);
         const auto field = GetHorizonPoseSprite(pose,facing,player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
         const int center=spriteBufferPosition.x+sprite.width()/2;
-        constexpr int offsets[8]={-2,-3,-2,-1,2,3,2,1};
-        const int y=spriteBufferPosition.y-int((1.0-pose)*sprite.height()/3);
-        ClxDrawBlended(out,{center-field.width()/2+int(offsets[facing]*sprite.width()*(2.0-pose)/24),y},field);
+        const auto anchor=two_fronts::HorizonAttach(pose);
+        const Displacement f(player._pdir);
+        const double len=std::max(1.,std::hypot(double(f.deltaX),double(f.deltaY)));
+        const double dx=(f.deltaX*anchor.forward+f.deltaY*anchor.left)/len;
+        const double dy=(f.deltaY*anchor.forward-f.deltaX*anchor.left)/len;
+        const int x=center-field.width()/2+int(std::lround((dx-dy)*32));
+        const int y=spriteBufferPosition.y+int(std::lround((dx+dy)*16-anchor.elevation*32));
+        ClxDrawBlended(out,{x,y},field);
     };
     const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
     const auto drawThrusters=[&](bool back){

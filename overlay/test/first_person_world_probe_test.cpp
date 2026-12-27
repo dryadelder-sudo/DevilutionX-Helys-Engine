@@ -1129,6 +1129,16 @@ int main()
             assert(std::abs(reference.y * .75f - reference.w * .25f - (y * .75f - depth * .25f)) < 1e-5);
         }
     }
+    for(double slope:{-10.,-.8,0.,.8,10.}) {
+        auto view=scene.view;view.pitch=slope;view.perspectivePitch=true;
+        view.horizon=view.height*.5+slope*view.focal;
+        const auto camera=BuildWorldCameraPush(view,1);
+        const auto basis=PerspectiveBasis::FromSlope(slope);
+        const auto vertex=WorldProbeProject(view,{{2*basis.cosine,.5},1+2*basis.sine,0,0},1);
+        assert(std::abs(vertex.w-2)<1e-5&&std::abs(vertex.y)<1e-5);
+        assert(std::abs(camera.pitchCos-basis.cosine)<1e-6&&std::abs(camera.pitchSin-basis.sine)<1e-6);
+        assert(std::abs(camera.depth[1])<1e-6);
+    }
     const std::vector<uint8_t> previous(9000, 17);
     auto next = previous;
     assert(WorldDirtyRanges(next.data(), next.size(), previous).empty());

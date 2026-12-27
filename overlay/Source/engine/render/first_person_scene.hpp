@@ -85,6 +85,7 @@ struct SceneView {
     int width,height;
     bool isometric=false;
     double screenOriginX=0;
+    bool perspectivePitch=false;
 };
 struct SceneTriangle {
     std::array<MeshVertex,3> vertices;
@@ -125,6 +126,7 @@ struct SceneBillboard {
     std::shared_ptr<const ActorReliefGrid> actorRelief {};
     ActorReliefMode reliefMode=ActorReliefMode::Normal;
     std::optional<ActorWarpGrid> actorWarp {};
+    bool energyField=false;
 };
 enum class SceneDrawKind:uint8_t { Triangle,Billboard };
 struct SceneDraw { SceneDrawKind kind; size_t index; };

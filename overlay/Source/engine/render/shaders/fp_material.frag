@@ -75,6 +75,7 @@ void main() {
     uint index=sampleIndex(meta.x,coord,mesh);
     bool sprite=(flags&16u)!=0u;
     if(sprite) {
+        if((flags&1024u)!=0u && (uint(gl_FragCoord.x)+2u*uint(gl_FragCoord.y))%3u!=0u)discard;
         if(index==0u)discard; // native transparency precedes TRN and lighting
         if(meta.y!=0xffffffffu)
             index=sampleIndex(meta.y,vec2((float(index)+0.5)/256.0,0.5),false);

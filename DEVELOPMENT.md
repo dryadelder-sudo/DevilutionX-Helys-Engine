@@ -1,4 +1,14 @@
 # Development and release workflow
+ 
+### Runtime generator and camera WIP
+Live generator switch is compact DEV slot 14; slot 13 stays preview. Shared
+SceneView perspectivePitch flag controls actual pitch basis; Pitch remains
+center ray slope for native traces. WorldCameraPush adds pitchCos/pitchSin.
+Run the geometry recipe, world probe, scene and Horizon portable tests.
+The indexed Vulkan energy field uses coverage dithering, not true alpha
+compositing. Shieldless attack-pose fallback is temporary; do not describe
+it as exact native guard movement.
+
 
 This is the maintainers' repeatable workflow for the current DevX – Helys Engine
 public line. See [AGENTS.md](AGENTS.md) for mandatory continuity and signing

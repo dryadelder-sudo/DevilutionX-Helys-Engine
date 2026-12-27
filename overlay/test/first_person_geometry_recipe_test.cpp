@@ -40,5 +40,15 @@ int main()
     assert(patch.known.size()==4&&patch.known[0]==1&&patch.pixels[0]==0&&patch.known[1]==0&&patch.pixels[3]==9);
     auto invalidProfile=RecipePreset(RecipePrimitive::Extrusion);invalidProfile.profile={{0,0},{1,1},{0,1},{1,0}};
     assert(GenerateGeometryRecipe(invalidProfile,root,material).faces.empty());
+    for(const auto dims:{Vec2{4,2},Vec2{2,4}}){
+        auto building=GenerateRuntimeBuildingRecipe(root,dims.x,dims.y,3,material);
+        assert(building.faces.size()==20);
+        for(const auto& f:building.faces)for(const auto& v:f.vertices){
+            assert(std::abs(v.position.x-root.x)<=dims.x*.5+1e-8);
+            assert(std::abs(v.position.y-root.y)<=dims.y*.5+1e-8);
+            assert(v.height>=0&&v.height<=3+1e-8);
+        }
+    }
+    assert(GenerateRuntimeBuildingRecipe(root,-2,4,3,material).faces.empty());
     std::cout<<"geometry recipe: 7 primitives, inverse plane, collision, validation OK\n";
 }

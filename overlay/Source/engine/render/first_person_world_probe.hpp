@@ -51,6 +51,7 @@ struct WorldCameraPush {
     uint32_t geometryMode=0, geometryColor=0;
     uint32_t projectionMode=0;
     float originX=0, isoDepthScale=0;
+    float pitchCos=1,pitchSin=0;
 };
 inline WorldCameraPush BuildWorldCameraPush(const SceneView &view, float fraction)
 {
@@ -59,6 +60,11 @@ inline WorldCameraPush BuildWorldCameraPush(const SceneView &view, float fractio
         {float(view.camera.x), float(view.camera.y), float(2 * view.focal / view.width), float(2 * view.focal / view.height)},
         {float(view.eyeHeight), float(2 * view.horizon / view.height - 1), float(view.farPlane / (view.farPlane - .04)), fraction}};
     if(view.isometric) { result.projectionMode=1;result.originX=float(2*view.screenOriginX/view.width-1);result.isoDepthScale=float(1/(2*view.farPlane)); }
+    if(view.perspectivePitch&&!view.isometric) {
+        const auto basis=PerspectiveBasis::FromSlope(view.pitch);
+        result.pitchCos=float(basis.cosine);result.pitchSin=float(basis.sine);
+        result.depth[1]=float(2*(view.horizon-view.pitch*view.focal)/view.height-1);
+    }
     return result;
 }
 
@@ -508,14 +514,17 @@ inline WorldProbeVertex WorldProbeProject(const SceneView &view,const MeshVertex
 {
     constexpr double nearClip=.04;
     const Vec2 delta=v.position-view.camera;
-    const double depth=delta.x*forward.x+delta.y*forward.y, side=delta.x*right.x+delta.y*right.y;
+    const double flatDepth=delta.x*forward.x+delta.y*forward.y, side=delta.x*right.x+delta.y*right.y;
     const auto &color=WorldColors.at(kind);
     if(view.isometric) {
         const auto p=ProjectIso(delta,v.height,forward,right,view.focal,view.width,view.height,view.screenOriginX,view.horizon,view.farPlane);
         return {float(p.x),float(p.y),float(p.z),1,color[0]/255.f,color[1]/255.f,color[2]/255.f};
     }
+    const auto basis=PerspectiveBasis::FromSlope(view.perspectivePitch?view.pitch:0.);
+    const double down=view.eyeHeight-v.height,depth=basis.Depth(flatDepth,down);
+    const double center=view.horizon-(view.perspectivePitch?view.pitch*view.focal:0.);
     return {float(side*2*view.focal/view.width),
-        float((2*view.horizon/view.height-1)*depth+2*view.focal*(view.eyeHeight-v.height)/view.height),
+        float((2*center/view.height-1)*depth+2*view.focal*basis.Down(flatDepth,down)/view.height),
         float(view.farPlane/(view.farPlane-nearClip)*(depth-nearClip)),float(depth),
         color[0]/255.0f,color[1]/255.0f,color[2]/255.0f};
 }
@@ -581,7 +590,7 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
         b.worldWidth<=0||b.worldHeight<=0||b.basePadding<0||b.image==NoMaterial)
         throw std::runtime_error("Invalid scene billboard");
     const double depth=MeshDepth({b.position,b.elevation,0,0},view.camera,forward);
-    if(!view.isometric&&(depth<.08||depth>view.farPlane)){++result.culled;if(b.actorRelief)++result.reliefEvidence.culled;return;}
+    if(!view.isometric&&!view.perspectivePitch&&(depth<.08||depth>view.farPlane)){++result.culled;if(b.actorRelief)++result.reliefEvidence.culled;return;}
     if (b.actorRelief && result.vertices.size() <= 999999 - ActorReliefGrid::Vertices) {
         const auto reliefStart=result.vertices.size();
         if(b.reliefMode==ActorReliefMode::Grid&&result.reliefDebugFlags==0) {
@@ -665,7 +674,7 @@ inline void EmitWorldProbeBillboard(const SceneFrame &scene,const SceneBillboard
         for(size_t i=0;i<clip.size();++i) {
             auto &p=clip[i];p.u=float(quad[i].u);p.v=float(quad[i].v);
             // Sprite flag: fallback slot instead contains an optional native TRN.
-            p.image=image;p.fallback=translation;p.kind=7;p.flags=16;p.light=b.light;
+            p.image=image;p.fallback=translation;p.kind=7;p.flags=16|(b.energyField?1024U:0U);p.light=b.light;
         }
     }
     for(unsigned i:{0U,1U,2U,0U,2U,3U})result.vertices.push_back(clip[i]);
@@ -680,7 +689,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
     if(!scene.Complete() || view.width<=0 || view.height<=0 || view.farPlane<=.04 ||
         !std::isfinite(view.farPlane)||!std::isfinite(view.focal)||view.focal<=0||
         !std::isfinite(view.horizon)||!std::isfinite(view.roomHeight)||view.roomHeight<=0||
-        !std::isfinite(view.yaw)||!std::isfinite(view.eyeHeight)||
+        !std::isfinite(view.yaw)||!std::isfinite(view.pitch)||!std::isfinite(view.eyeHeight)||
         !std::isfinite(view.camera.x)||!std::isfinite(view.camera.y)||
         scene.x1<scene.x0||scene.y1<scene.y0||
         uint64_t(int64_t(scene.x1)-scene.x0)*uint64_t(int64_t(scene.y1)-scene.y0)!=scene.cells.size())
@@ -787,8 +796,8 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                     || billboard.worldWidth <= 0 || billboard.worldHeight <= 0 || billboard.basePadding < 0
                     || billboard.image == NoMaterial || result.vertices.size() > 999999 - 6)
                 throw std::runtime_error("Invalid resident billboard");
-            if (billboard.actorRelief) {
-                // Relief vertices coexist with regular persistent GPU slots.
+            if (billboard.actorRelief || billboard.energyField) {
+                // Special vertices coexist with regular persistent GPU slots.
                 EmitWorldProbeBillboard(scene,billboard,result,textured,forward,right,images,true);
                 continue;
             }
@@ -818,7 +827,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 for (const auto &billboard : scene.billboards) {
                     if (billboard.entity.kind == SceneEntityKind::Scenery && replacements && replacements->Contains(billboard.visualKey))
                 continue;
-                    if (billboard.actorRelief) continue; // already emitted above
+                    if (billboard.actorRelief || billboard.energyField) continue; // already emitted above
                     entities->Emit(billboard, result.material.Add(scene, billboard.image, images),
                         result.material.Add(scene, billboard.translation, images), result.vertices);
                 }

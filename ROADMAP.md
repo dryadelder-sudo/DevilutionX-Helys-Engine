@@ -1,4 +1,13 @@
 # Roadmap
+ 
+## Next candidate — required before CI
+- [x] Live town DEV generator toggle separate from preview.
+- [x] Shared mathematical pitch projection and vertical look inputs.
+- [x] Shared Horizon attachment and tier-independent expansion.
+- [ ] Exact shieldless native block wrist pose in all directions / classes.
+- [ ] Native compile and shader integration verification; signed build after
+  completion and device QA of FPS/ISO3D/2D.
+
 
 ## Current priority — maintainer decision 2026-12-26
 

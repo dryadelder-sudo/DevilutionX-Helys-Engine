@@ -21,6 +21,8 @@ int main(){
         if(textured)assert(split[0].size()==b.size()-7);
         b.pop_back();assert(!ParseKayoMesh(b,palette,model,error));assert(!SplitKayoMeshes(b,split));
     }
-    assert(ClampLookPitch(2)==1.25&&ClampLookPitch(-2)==-1.25);
-    assert(TouchLookPitch(1.2,-1)==1.25);
+    assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);
+    assert(ClampLookPitch(100)==MaxLookPitch&&ClampLookPitch(-100)==-MaxLookPitch);
+    assert(TouchLookPitch(1.2,-1)>1.25);
+    assert(std::abs(AddLookPitch(0,Pi/4)-1)<1e-8);
 }

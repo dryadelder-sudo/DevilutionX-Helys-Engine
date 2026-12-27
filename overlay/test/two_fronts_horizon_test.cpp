@@ -9,6 +9,9 @@ static_assert(HorizonBlockPose(true,1.0)==0.0);
 static_assert(HorizonPoseFrame(0.5)==4);
 int main()
 {
+    static_assert(HorizonAttach(1).forward>HorizonAttach(0).forward);
+    static_assert(HorizonAttach(1).left<HorizonAttach(0).left);
+    static_assert(HorizonGuardFrame(9,1)==8&&HorizonGuardFrame(9,0)==0);
     constexpr auto ordinary = HorizonProfile(HorizonVariant::Ordinary);
     constexpr auto guardian = HorizonProfile(HorizonVariant::Guardian);
     constexpr auto event = HorizonProfile(HorizonVariant::Event);
