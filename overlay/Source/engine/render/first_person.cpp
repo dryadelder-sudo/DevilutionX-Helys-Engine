@@ -8662,9 +8662,18 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 			if (list && missile._miAnimFrame <= static_cast<int>(list->numSprites())) frame = (*list)[missile._miAnimFrame - 1];
 		}
 		const bool tf = missile._mitype >= MissileID::TfLaser && missile._mitype <= MissileID::TfConventional;
-        const double bulletElevation = tf && missile.var7 ? std::clamp(missile.var5 / 1000.0 + missile.var6 / 1000.0 *
-            ((position.x-missile.var1/1000.0)*missile.var3/1000.0+(position.y-missile.var2/1000.0)*missile.var4/1000.0),0.0,RoomHeight) : 1.0;
-        sprites.push_back({ position, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : tf ? 0.8 : 0.55, portal || guardian ? 0.0 : bulletElevation, guardian,
+        // FPS-only anchored impact: native tile position is retained for 2D/ISO
+        // and animation lifetime; both Vulkan capture and CPU fallback use this
+        // same camera-facing world-space sprite with its CENTER on the hit ray.
+        Vec2 visualPosition=position;
+        double bulletElevation=1.0;
+        if(tf&&!IsoCapture&&missile.var7==two_fronts::ImpactAnchorMarker){
+            visualPosition={two_fronts::DecodeImpactCoordinate(missile.var1),two_fronts::DecodeImpactCoordinate(missile.var2)};
+            const double z=two_fronts::DecodeImpactCoordinate(missile.var3);
+            bulletElevation=two_fronts::ImpactSpriteBase(z,frame.height(),.8/96.);
+            ++two_fronts::PreciseImpactCollections;
+        }
+        sprites.push_back({ visualPosition, frame, nullptr, missile._miLightFlag ? LightAt(missile.position.tile.x, missile.position.tile.y, p.depth) : 0, portal ? 2.0 : guardian ? 1.1 : tf ? 0.8 : 0.55, portal || guardian ? 0.0 : bulletElevation, guardian,
             { SceneEntityKind::Missile, reinterpret_cast<uintptr_t>(&missile), uint64_t(missile._mitype) } });
 	}
 	std::sort(sprites.begin(), sprites.end(), [&](const Billboard &a, const Billboard &b) {

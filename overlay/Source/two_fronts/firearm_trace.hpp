@@ -42,7 +42,46 @@ TraceResult TraceShot(int x, int y, int endX, int endY, Blocked blocked, Hit hit
 // Hard walls take precedence over occupants. Native callers classify
 // intact breakables separately from ordinary solid objects.
 enum class ImpactKind { None, Wall, Object, Monster, Range };
-struct Impact { ImpactKind kind=ImpactKind::None; int x=0,y=0; };
+// Keep native tile identity authoritative. Ray distances are presentation data
+// only; tile traces deliberately leave them invalid.
+struct Impact {
+    ImpactKind kind=ImpactKind::None;
+    int x=0,y=0;
+    double entryDepth=-1,exitDepth=-1;
+    int normalX=0,normalY=0;
+};
+struct ImpactPosition {
+    double x=0,y=0,z=0;
+    bool valid=false;
+};
+inline ImpactPosition PreciseImpactPosition(const AimRay &ray,const Impact &impact)
+{
+    if(!ray.enabled||impact.entryDepth<0||!std::isfinite(impact.entryDepth)||
+        !std::isfinite(impact.exitDepth)||impact.exitDepth<impact.entryDepth||
+        !std::isfinite(ray.eye)||!std::isfinite(ray.slope)||
+        !std::isfinite(ray.x)||!std::isfinite(ray.y)||!std::isfinite(ray.dx)||!std::isfinite(ray.dy))
+        return {};
+    // The DDA hits a wall's near face. Actors are flat native sprites;
+    // place impact just in front of their approximate center-plane on the ray,
+    // constrained to the selected cell. Bias in depth, not screen coordinates.
+    double depth=impact.entryDepth;
+    if(impact.kind==ImpactKind::Object||impact.kind==ImpactKind::Monster) {
+        const double center=(impact.x+.5-ray.x)*ray.dx+(impact.y+.5-ray.y)*ray.dy;
+        depth=std::clamp(center,impact.entryDepth,impact.exitDepth);
+    } else if(impact.kind!=ImpactKind::Wall) return {};
+    depth=std::max(0.0,depth-.035);
+    return {ray.x+ray.dx*depth,ray.y+ray.dy*depth,ray.eye+ray.slope*depth,true};
+}
+// Cosmetic native missile scratch variables: fixed-point world coordinates.
+// Shared scale/marker avoid interpreting historical projectiles as new anchors.
+inline constexpr int ImpactAnchorMarker=0x48594C53;
+inline constexpr double ImpactAnchorScale=10000.;
+inline int EncodeImpactCoordinate(double v) { return int(std::lround(v*ImpactAnchorScale)); }
+inline double DecodeImpactCoordinate(int v) { return v/ImpactAnchorScale; }
+inline double ImpactSpriteBase(double z,double spriteHeight,double worldScale)
+{
+    return z-spriteHeight*worldScale*.5;
+}
 template<class Classify>
 Impact TraceTileImpact(int x,int y,int endX,int endY,Classify classify)
 {
@@ -69,13 +108,14 @@ Impact TraceRayImpact(const AimRay &ray,Classify classify)
     for(unsigned n=0;n<512;++n){
         const double t=std::min(tx,ty);
         if(t>ray.maxDepth||!std::isfinite(t))break;
+        int nx=0,ny=0;
         if(std::abs(tx-ty)<1e-8){
             if(classify(x+sx,y)==ImpactKind::Wall&&classify(x,y+sy)==ImpactKind::Wall)
-                return {ImpactKind::Wall,x,y};
-            x+=sx;y+=sy;tx+=stepX;ty+=stepY;
-        }else if(tx<ty){x+=sx;tx+=stepX;}else{y+=sy;ty+=stepY;}
+                return {ImpactKind::Wall,x,y,t,t,-sx,-sy};
+            x+=sx;y+=sy;tx+=stepX;ty+=stepY;nx=-sx;ny=-sy;
+        }else if(tx<ty){x+=sx;tx+=stepX;nx=-sx;}else{y+=sy;ty+=stepY;ny=-sy;}
         const auto kind=classify(x,y);
-        if(kind!=ImpactKind::None)return {kind,x,y};
+        if(kind!=ImpactKind::None)return {kind,x,y,t,std::min({tx,ty,ray.maxDepth}),nx,ny};
     }
     return {};
 }
@@ -99,6 +139,7 @@ inline uint32_t LastPistolShotTick=0;
 inline bool HasPistolShot=false;
 inline std::array<uint64_t,3> AudioEvents{};
 inline uint64_t AudioLoadFailures=0,MotorStarts=0,MotorStops=0;
+inline uint64_t PreciseImpactSpawns=0,PreciseImpactWallSpawns=0,PreciseImpactCollections=0,TileImpactSpawns=0,ImpactAnchorFallbacks=0;
 inline void WriteSonoShots(std::ostream &o)
 {
     o << "MARINE_SCALE source=32x40 rendered=64x80 nearest=2 starter_inventories=" << MarineStarterInventories << '\n';
@@ -106,6 +147,8 @@ inline void WriteSonoShots(std::ostream &o)
         o << "MARINE_VISUAL id=" << i << " changes=" << MarineVisualChanges[i] << '\n';
     o<<"WEAPON_MODELS pistol="<<WeaponModelFrames[0]<<" sniper="<<WeaponModelFrames[1]<<" gatling="<<WeaponModelFrames[2]<<" fallback="<<WeaponModelFallbacks<<'\n';
     o<<"WEAPON_AUDIO fire="<<AudioEvents[0]<<" enemy="<<AudioEvents[1]<<" wall="<<AudioEvents[2]<<" load_fail="<<AudioLoadFailures<<" motor_voice_starts="<<MotorStarts<<" motor_stops="<<MotorStops<<'\n';
+    o<<"WEAPON_IMPACT_ANCHORS precise="<<PreciseImpactSpawns<<" wall="<<PreciseImpactWallSpawns
+     <<" collected="<<PreciseImpactCollections<<" tile="<<TileImpactSpawns<<" fallback="<<ImpactAnchorFallbacks<<'\n';
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired

@@ -263,7 +263,23 @@ bool TrySonoShot(Player &player, Point target)
             const int tier=two_fronts::ProjectileTier(id);
             const auto type=tier<0?MissileID::TfConventional:
                 static_cast<MissileID>(static_cast<int>(MissileID::TfLaser)+tier);
-            if(AddMissile(p,p,GetDirection(from,p),type,TARGET_MONSTERS,player,0,static_cast<int>(id)))++totals.impacts;
+            if(auto *effect=AddMissile(p,p,GetDirection(from,p),type,TARGET_MONSTERS,player,0,static_cast<int>(id))){
+                ++totals.impacts;
+                const auto anchor=two_fronts::PreciseImpactPosition(aim,impact);
+                if(anchor.valid){
+                    effect->var1=two_fronts::EncodeImpactCoordinate(anchor.x);
+                    effect->var2=two_fronts::EncodeImpactCoordinate(anchor.y);
+                    effect->var3=two_fronts::EncodeImpactCoordinate(anchor.z);
+                    effect->var4=impact.normalX;
+                    effect->var5=impact.normalY;
+                    effect->var7=two_fronts::ImpactAnchorMarker;
+                    ++two_fronts::PreciseImpactSpawns;
+                    if(impact.kind==ImpactKind::Wall)++two_fronts::PreciseImpactWallSpawns;
+                }else{
+                    ++two_fronts::TileImpactSpawns;
+                    if(aim.enabled)++two_fronts::ImpactAnchorFallbacks;
+                }
+            }
         };
         if(impact.kind==ImpactKind::Wall){
             ++totals.blocked;++totals.misses;
