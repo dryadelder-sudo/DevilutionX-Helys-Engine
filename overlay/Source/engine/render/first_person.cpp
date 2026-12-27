@@ -62,6 +62,7 @@
 #include "engine/render/first_person_geometry.hpp"
 #include "engine/render/first_person_world.hpp"
 #include "engine/render/first_person_procedural_props.hpp"
+#include "engine/render/first_person_geometry_recipe.hpp"
 #include "engine/render/first_person_prop_layout.hpp"
 #include "engine/render/first_person_auto_props.hpp"
 #include "engine/render/first_person_douglas_identity.hpp"
@@ -602,6 +603,13 @@ size_t ArchitectureNextModel=0;
 unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
+bool RecipePreviewActive=false;
+RecipePrimitive RecipePreviewPrimitive=RecipePrimitive::Ring;
+PropVolume RecipePreviewMesh;
+ArchitectureCollisionGrid RecipePreviewCollision;
+Vec2 RecipePreviewRoot{};
+double RecipePreviewYaw=0,RecipePreviewPitch=0;
+std::shared_ptr<const PropSharedMaterials> RecipePreviewMaterials;
 // Dormant until a dedicated shadow-only renderer is designed.
 constexpr bool ActorMakerEnabled=false;
 bool ActorWorkshopMode=false,ActorWorkshopGrid=false;
@@ -781,7 +789,7 @@ bool NativeBenchContains(size_t index)
         return actor.index==index&&actor.itemSeed==monster.rndItemSeed&&actor.type==monster.levelType;
     })&&std::find(ActiveMonsters,ActiveMonsters+ActiveMonsterCount,index)!=ActiveMonsters+ActiveMonsterCount;
 }
-bool ActorCanvasGridActive(){return ActorWorkshopMode||NativeBenchActive();}
+bool ActorCanvasGridActive(){return ActorWorkshopMode||NativeBenchActive()||RecipePreviewActive;}
 
 bool ArchitectureDeletionScope()
 {
@@ -789,7 +797,7 @@ bool ArchitectureDeletionScope()
 }
 bool ArchitectureBlankActive()
 {
-    return NativeBenchActive()||((ArchitectureBlankMode||ActorWorkshopMode)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession);
+    return NativeBenchActive()||((ArchitectureBlankMode||ActorWorkshopMode||RecipePreviewActive)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession);
 }
 
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -2771,19 +2779,25 @@ bool IsoCaptureNear(Vec2 point,double radius=0)
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
 {
     if(NativeBenchActive())return;
-    BuildTerrainProps();
+    if(!RecipePreviewActive)BuildTerrainProps();
     const bool editing=leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
     const auto drawMesh=[&](const PropVolume &mesh) {
         const auto p=Project(Camera,Yaw,mesh.center,out.w());
         if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):!mesh.Visible(p,PlaneScale,FarPlane))return;
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
-        const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
+        const int light=RecipePreviewActive?0:LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
             const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,light)};
             SubmitSceneTriangle(out,depths,view,triangle);
         }
     };
+    if(RecipePreviewActive&&ArchitectureBlankActive()) {
+        if(RecipePreviewPrimitive==RecipePrimitive::Billboard)
+            drawMesh(GenerateGeometryRecipe(RecipePreset(RecipePreviewPrimitive),RecipePreviewRoot,RecipePreviewMaterials,Yaw));
+        else drawMesh(RecipePreviewMesh);
+        return;
+    }
     if(ActorWorkshopMode&&ArchitectureBlankActive()) {
         // Original calibration mesh; its object-space position never follows the camera.
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
@@ -3805,6 +3819,18 @@ bool DiagnosticGameplayTick()
 	return false;
 }
 
+void StopRecipePreview()
+{
+    if(!RecipePreviewActive)return;
+    RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
+    ArchitectureBlankCameraReady=false;Yaw=RecipePreviewYaw;Pitch=RecipePreviewPitch;
+    LastScene.reset();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    InvalidateVulkanDirectScene();
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"GEOMETRY RECIPE exit");
+#endif
+    RedrawEverything();
+}
 } // namespace
 
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
@@ -4347,6 +4373,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
+    RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
     ActorWorkshopHistory.reset();ActorWorkshopStatus.clear();ActorWorkshopDirty=false;ActorWorkshopCatalogOpen=false;ActorWorkshopCatalog.clear();ActorWorkshopSelected=0;ActorWorkshopProfile=0;ActorWorkshopTextureSeed.clear();
@@ -5177,6 +5204,7 @@ bool CommitArchitectureEdit(ArchitectureEdit e)
 }
 void OpenArchitectureEditor()
 {
+    if(RecipePreviewActive)return;
     if(!ArchitectureEditorAvailable()){
         ArchitectureEditorStatus="Editor needs single-player town and enough screen space";return;
     }
@@ -5189,7 +5217,7 @@ void OpenArchitectureEditor()
 }
 void ToggleArchitectureCanvas()
 {
-    if(leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession)return;
+    if(RecipePreviewActive||leveltype!=DTYPE_TOWN||gbIsMultiplayer||QaSandboxSession||AutoQaSession)return;
     FindTerrainDefaults();BuildTerrainProps();
     if(ArchitectureDirty&&!SaveArchitectureEdits())return;
     ArchitectureBlankMode=!ArchitectureBlankMode;
@@ -6670,11 +6698,54 @@ Rectangle HelysItemPickerRect(int width,int slot)
     const int w=std::min(480,width-16)/2;
     return {{8+(slot%2)*w,72+(slot/2)*30},{w,30}};
 }
+bool RecipePreviewAvailable()
+{
+    return FirstPersonEnabled()&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!gbVanilla
+        &&!QaSandboxSession&&!AutoQaSession&&!ArchitectureEditorOpen&&!ArchitectureBlankActive()
+        &&!NativeBenchPending&&!GeometryLabRunning&&!GeometryLabPending;
+}
+void FocusRecipePreview()
+{
+    ArchitectureBlankCamera=RecipePreviewRoot-Forward(Yaw)*4.;
+    ArchitectureBlankCameraReady=true;Pitch=0;CameraReady=true;
+}
+void RebuildRecipePreview()
+{
+    RecipePreviewMesh=GenerateGeometryRecipe(RecipePreset(RecipePreviewPrimitive),RecipePreviewRoot,RecipePreviewMaterials);
+    RecipePreviewCollision.Reset(MAXDUNX,MAXDUNY);
+    RecipePreviewCollision.Add(RecipePreviewMesh,true);
+    FocusRecipePreview();
+    LastScene.reset();InvalidateVulkanDirectScene();
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"GEOMETRY RECIPE "+std::string(GeometryRecipeNames[unsigned(RecipePreviewPrimitive)])
+        +" triangles="+std::to_string(RecipePreviewMesh.faces.size()));
+    RedrawEverything();
+}
+void StartRecipePreview()
+{
+    if(!RecipePreviewAvailable())return;
+    RecipePreviewYaw=Yaw;RecipePreviewPitch=Pitch;
+    RecipePreviewRoot={MAXDUNX*.5,MAXDUNY*.5};
+    RecipePreviewMaterials=RecipeCalibrationMaterials({PAL16_BLUE+7,PAL16_GRAY+10,PAL16_BEIGE+9,PAL16_BLUE+11,PAL16_ORANGE+7},PAL16_GRAY+4);
+    RecipePreviewPrimitive=RecipePrimitive::Ring;RecipePreviewActive=true;
+    RebuildRecipePreview();
+}
 void CompactDevButton(int slot)
 {
     const bool threeD=FirstPersonEnabled();
     if(NativeBenchActive()){NativeBenchButton(slot);return;}
     if(ActorWorkshopMode){WorkshopButton(slot);return;}
+    if(RecipePreviewActive){
+        switch(slot){
+        case 0:case 13:StopRecipePreview();break;
+        case 1:case 2:RecipePreviewPrimitive=static_cast<RecipePrimitive>((unsigned(RecipePreviewPrimitive)+(slot==1?1:6))%GeometryRecipeNames.size());RebuildRecipePreview();break;
+        case 3:FocusRecipePreview();RedrawEverything();break;
+        case 4:ExportPassiveReport();break;
+        case 5:RequestInGameScreenshot();break;
+        case 11:CompactDevOpen=false;break;
+        default:break;
+        }
+        RedrawEverything();return;
+    }
     if(HelysItemPickerOpen) {
         if(!HelysItemPickerAvailable()){HelysItemPickerOpen=false;return;}
         const auto entries=HelysDevItems();
@@ -6752,7 +6823,7 @@ void CompactDevButton(int slot)
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"ACTOR RELIEF mode="+std::to_string(unsigned(ReliefMode)));
         RedrawEverything();break;
     case 13:
-        if(!ActorMakerEnabled)break;
+        if(!ActorMakerEnabled){StartRecipePreview();break;}
         ActorWarpEnabled=!ActorWarpEnabled;
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,ActorWarpEnabled?"ACTOR WARP ON":"ACTOR WARP OFF");
         RedrawEverything();break;
@@ -6912,6 +6983,11 @@ void DrawCompactMenu(const Surface &out)
         for(int i=0;i<CompactDevSlots;++i)if(!tools[i].empty())draw(CompactDevRect(out.w(),i),tools[i]);
         draw(Rectangle{{8,194},{std::min(480,out.w()-16),22}},ActorWorkshopStatus+" "+std::to_string(ActorWorkshopHistory->Count())+
             "/"+std::to_string(WorkshopMaxStrokes)+" Q"+std::to_string(ActorWorkshopHistory->Volume().Resolution())+(ActorWorkshopDirty?" *":""));
+    } else if(CompactDevOpen&&RecipePreviewActive) {
+        const std::array<std::string,CompactDevSlots> controls{"GEN PRIMARY","NEXT","PREV","FOCUS","REPORT","SHOT","","","","","","BACK","","GEN RECIPE","",""};
+        for(int i=0;i<CompactDevSlots;++i)if(!controls[i].empty())draw(CompactDevRect(out.w(),i),controls[i]);
+        DrawString(out,std::string(GeometryRecipeNames[unsigned(RecipePreviewPrimitive)])+" / "+std::to_string(RecipePreviewMesh.faces.size())+" TRI",
+            Rectangle{{8,194},{std::min(480,out.w()-16),22}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     } else if(CompactDevOpen&&HelysItemPickerOpen&&HelysItemPickerAvailable()) {
         const auto entries=HelysDevItems();
         const size_t start=HelysItemPage*HelysItemsPerPage;
@@ -6928,10 +7004,10 @@ void DrawCompactMenu(const Surface &out)
             ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"ITEMY",ActorWarpEnabled?"WARP ON":"WARP OFF",
+            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"ITEMY",ActorMakerEnabled?(ActorWarpEnabled?"WARP ON":"WARP OFF"):"GEN RECIPE",
             ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
-            if((ActorMakerEnabled||i<12||i>14||(i==12&&HelysItemPickerAvailable()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+            if((ActorMakerEnabled||i<12||i>14||(i==12&&HelysItemPickerAvailable())||(i==13&&RecipePreviewAvailable()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
         if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -7887,6 +7963,7 @@ void SwitchViewControl(bool legacy)
     const auto next=legacy?ToggleLegacyView(current,allowIso):Switch3DCamera(current,allowIso);
     PreferredIso3D=next.preferIso;
     if(next.fps==Enabled&&next.iso==IsoWorldRequested){RedrawEverything();return;}
+    if(RecipePreviewActive&&!next.fps)StopRecipePreview();
     SyncFacingTransition(Enabled,next.fps);
     Enabled=next.fps;IsoWorldRequested=next.iso;
     if(!Enabled&&!IsoWorldRequested)ResetPresentedFootHeight();
@@ -8251,7 +8328,8 @@ void FirstPersonGameTick()
             ArchitectureBlankCamera=Camera;ArchitectureBlankCameraReady=true;
         }
         if(length>=.01) {
-            ArchitectureBlankCamera=ArchitectureFreeCameraStep(ArchitectureBlankCamera,movement,MAXDUNX,MAXDUNY);
+            const auto next=ArchitectureFreeCameraStep(ArchitectureBlankCamera,movement,MAXDUNX,MAXDUNY);
+            if(!RecipePreviewActive||RecipePreviewCollision.StepFits(ArchitectureBlankCamera,next))ArchitectureBlankCamera=next;
             Camera=ArchitectureBlankCamera;RedrawViewport();
         }
         PendingSteps.fill(false);
