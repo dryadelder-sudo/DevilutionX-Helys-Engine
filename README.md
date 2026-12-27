@@ -39,6 +39,9 @@ Maintainer documentation: [Project instructions](AGENTS.md) ·
 Free non-commercial use and redistribution under the Sustainable Use License;
 source-available, not OSI-approved open source. Third-party terms are independent.
 
+For any inadvertently included texture, mesh or other asset with incompatible
+license terms, see our [asset rights and correction policy](HELYS-NOTICE.txt).
+
 ## Make and import a GLB model
 
 1. Build an original static mesh in Blender (or another glTF 2.0 exporter).

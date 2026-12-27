@@ -1,5 +1,9 @@
 # Pokračuj — Helys Engine / Two Fronts
 
+## Asset rights correction policy (2026-12-28)
+
+Maintainer requested a public commitment to review and remove or replace any inadvertently included asset with incompatible license terms. See the root Helys notice and its identical overlay/Windows copies on main. Keep the upstream Sustainable Use License unchanged. Carry this notice into the next authorized prepared source and all distribution notices; no changes to the current source pin or published APK, no CI dispatch.
+
 ## 0.9.21 — Geometry Recipe Android candidate (2026-12-27)
 
 Maintainer explicitly authorized one new signed Android ARM64 build. Prior 0.9.20 [run #18](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52156022960), job 161277792994, completed SUCCESS including native compile, independent LGPL relink, package checks and signing; handset verification and standalone artifact retrieval were not requested. Retain all prior checkpoints.
