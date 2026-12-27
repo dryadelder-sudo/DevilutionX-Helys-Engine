@@ -2,6 +2,7 @@
 #include "tables/itemdat.h"
 #include "two_fronts/sono_laser.hpp"
 #include "two_fronts/helys_unique.hpp"
+#include "two_fronts/defense.hpp"
 #include "two_fronts/mk1_motion.hpp"
 namespace devilution::two_fronts {
 inline constexpr int SonoMappingBase = 20000;
@@ -9,6 +10,32 @@ inline constexpr int SonoCursorBase = ICURS_TF_PISTOL;
 inline constexpr int HorizonItemBase = IDI_TF_PISTOL + int(WeaponCount);
 inline constexpr int HorizonMappingBase = SonoMappingBase + int(WeaponCount);
 inline constexpr int HorizonUniqueMappingBase = HelysUniqueMappingBase + 2 * int(WeaponCount);
+inline constexpr int ResonanceItemIndex = HorizonItemBase + 3;
+inline constexpr int ResonanceMapping = HorizonMappingBase + 3;
+inline constexpr int ResonanceUniqueMapping = HorizonUniqueMappingBase + 6;
+constexpr bool IsResonanceItem(int idx) { return idx == ResonanceItemIndex; }
+constexpr bool IsResonanceMapping(int idx) { return idx == ResonanceMapping; }
+constexpr bool IsResonanceUniqueMapping(int idx) { return idx == ResonanceUniqueMapping; }
+inline int ResonanceUniqueIndex() {
+    const auto it=UniqueItemMappingIdsToIndices.find(ResonanceUniqueMapping);
+    return it==UniqueItemMappingIdsToIndices.end()?-1:it->second;
+}
+inline bool IsResonanceUnique(int idx,int uid) { return IsResonanceItem(idx)&&uid>=0&&uid==ResonanceUniqueIndex(); }
+inline constexpr int DefenseItemBase=ResonanceItemIndex+1;
+inline constexpr int DefenseMappingBase=ResonanceMapping+1;
+inline constexpr int DefenseUniqueMappingBase=ResonanceUniqueMapping+1;
+inline constexpr int DefenseItemCount=5;
+constexpr bool IsDefenseItem(int idx) {return idx>=DefenseItemBase&&idx<DefenseItemBase+DefenseItemCount;}
+constexpr bool IsDefenseMapping(int idx) {return idx>=DefenseMappingBase&&idx<DefenseMappingBase+DefenseItemCount;}
+constexpr bool IsDefenseUniqueMapping(int idx) {return idx>=DefenseUniqueMappingBase&&idx<DefenseUniqueMappingBase+DefenseItemCount;}
+inline int DefenseUniqueIndex(int idx) {
+    if(!IsDefenseItem(idx))return -1;
+    const auto it=UniqueItemMappingIdsToIndices.find(DefenseUniqueMappingBase+idx-DefenseItemBase);
+    return it==UniqueItemMappingIdsToIndices.end()?-1:it->second;
+}
+inline DefenseKind DefenseItemKind(int idx,int uid) {
+    return IsDefenseItem(idx)&&uid>=0&&uid==DefenseUniqueIndex(idx)?static_cast<DefenseKind>(idx-DefenseItemBase):DefenseKind::None;
+}
 constexpr bool IsHorizonItem(int idx) { return idx >= HorizonItemBase && idx < HorizonItemBase + 3; }
 constexpr bool IsHorizonMapping(int idx) { return idx >= HorizonMappingBase && idx < HorizonMappingBase + 3; }
 constexpr bool IsHorizonUniqueMapping(int idx) { return idx >= HorizonUniqueMappingBase && idx < HorizonUniqueMappingBase + 6; }

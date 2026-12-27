@@ -67,7 +67,7 @@ OptionalOwnedClxSpriteList pCursCels;
 OptionalOwnedClxSpriteList pCursCels2;
 OptionalOwnedClxSpriteList SonoInventorySprites;
 OptionalOwnedClxSpriteList SonoViewModels;
-OptionalOwnedClxSpriteList HorizonInventorySprite;
+OptionalOwnedClxSpriteList HorizonInventorySprite,ResonanceInventorySprite,DefenseArmorSprites,DefenseAmuletSprite,HelysThrusterSprites;
 OptionalOwnedClxSpriteList HorizonFieldSprites;
 OptionalOwnedClxSpriteList HorizonDirectionalSprites,HorizonGoldSprites;
 
@@ -464,6 +464,17 @@ void InitCursor()
 	two_fronts::TranslateSonoLaser(*SonoInventorySprites);
     SonoViewModels = LoadClx("two_fronts\\sono_laser\\viewmodels.clx");
     two_fronts::TranslateSonoLaser(*SonoViewModels);
+    HelysThrusterSprites=LoadClx("two_fronts\\resonance\\thrusters.clx");
+    if(HelysThrusterSprites->numSprites()!=8)app_fatal("Invalid Helys thruster art");
+    two_fronts::TranslateHelysPalette(*HelysThrusterSprites,"two_fronts\\resonance\\thrusters.rgb");
+    DefenseArmorSprites=LoadClx("two_fronts\\unique_armor\\inventory.clx");
+    DefenseAmuletSprite=LoadClx("two_fronts\\amulet\\inventory.clx");
+    if(DefenseArmorSprites->numSprites()!=2||DefenseAmuletSprite->numSprites()!=1)app_fatal("Invalid defensive item art");
+    two_fronts::TranslateHelysPalette(*DefenseArmorSprites,"two_fronts\\unique_armor\\palette.rgb");
+    two_fronts::TranslateHelysPalette(*DefenseAmuletSprite,"two_fronts\\amulet\\palette.rgb");
+    ResonanceInventorySprite=LoadClx("two_fronts\\resonance\\inventory.clx");
+    if(ResonanceInventorySprite->numSprites()!=1)app_fatal("Invalid Resonance art");
+    two_fronts::TranslateHelysPalette(*ResonanceInventorySprite,"two_fronts\\resonance\\palette.rgb");
     HorizonInventorySprite=LoadClx("two_fronts\\event_horizon\\inventory.clx");
     HorizonFieldSprites=LoadClx("two_fronts\\event_horizon\\field.clx");
     if (HorizonInventorySprite->numSprites()!=1 || HorizonFieldSprites->numSprites()!=2) app_fatal("Invalid Horizon art");
@@ -484,6 +495,10 @@ void FreeCursor()
 	SonoInventorySprites = std::nullopt;
     SonoViewModels = std::nullopt;
     HorizonInventorySprite=std::nullopt;
+    ResonanceInventorySprite=std::nullopt;
+    DefenseArmorSprites=std::nullopt;
+    HelysThrusterSprites=std::nullopt;
+    DefenseAmuletSprite=std::nullopt;
     HorizonFieldSprites=std::nullopt;
     HorizonDirectionalSprites=std::nullopt;
     HorizonGoldSprites=std::nullopt;
@@ -491,11 +506,36 @@ void FreeCursor()
 }
 
 ClxSprite GetSonoViewModel(int index) { return (*SonoViewModels)[index]; }
+ClxSprite GetHelysThrusters(unsigned facing) {return (*HelysThrusterSprites)[facing%8];}
+const uint8_t *GetHelysArmorTint()
+{
+    static std::array<uint8_t,256> result{};
+    static uint64_t previous=0;
+    uint64_t hash=1469598103934665603ULL;
+    for(const auto &c:logical_palette){hash=(hash^c.r)*1099511628211ULL;hash=(hash^c.g)*1099511628211ULL;hash=(hash^c.b)*1099511628211ULL;}
+    if(hash!=previous){
+        previous=hash;
+        for(int i=0;i<256;++i){
+            result[i]=static_cast<uint8_t>(i);
+            const auto &c=logical_palette[i];
+            const int hi=std::max({int(c.r),int(c.g),int(c.b)}),lo=std::min({int(c.r),int(c.g),int(c.b)});
+            if(hi-lo>28||hi<45)continue; // conservative neutral-metal approximation
+            const int r=hi*3/5,g=std::min(255,hi*9/10+18),b=std::min(255,hi+28);
+            int err=3*255*255+1;
+            for(int j=128;j<256;++j){const auto &p=logical_palette[j];const int dr=r-p.r,dg=g-p.g,db=b-p.b,e=dr*dr+dg*dg+db*db;if(e<err){err=e;result[i]=static_cast<uint8_t>(j);}}
+        }
+    }
+    return result.data();
+}
 ClxSprite GetHorizonFieldSprite(bool block,unsigned direction,bool gold) { return (*(gold?HorizonGoldSprites:HorizonDirectionalSprites))[(direction%8)*2+(block?1:0)]; }
 
 ClxSprite GetInvItemSprite(int cursId)
 {
 	assert(cursId > 0);
+    if (cursId-CURSOR_FIRSTITEM==ICURS_TF_ION_ARMOR) return (*DefenseArmorSprites)[0];
+    if (cursId-CURSOR_FIRSTITEM==ICURS_TF_GRAVITY_ARMOR) return (*DefenseArmorSprites)[1];
+    if (cursId-CURSOR_FIRSTITEM==ICURS_TF_AEGIS) return (*DefenseAmuletSprite)[0];
+    if (cursId-CURSOR_FIRSTITEM==ICURS_TF_RESONANCE) return (*ResonanceInventorySprite)[0];
     if (cursId-CURSOR_FIRSTITEM==ICURS_TF_HORIZON) return (*HorizonInventorySprite)[0];
 	const int sonoIndex = two_fronts::SonoArtIndex(cursId - CURSOR_FIRSTITEM);
 	if (sonoIndex >= 0)
@@ -531,8 +571,8 @@ void CreateHalfSizeItemSprites()
 		return;
 	const uint32_t numInvItems = pCursCels->numSprites() - (static_cast<uint32_t>(CURSOR_FIRSTITEM) - 1)
 	    + (pCursCels2.has_value() ? pCursCels2->numSprites() : 0);
-	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_HORIZON + 1)];
-	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_HORIZON + 1)];
+	HalfSizeItemSprites = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_AEGIS + 1)];
+	HalfSizeItemSpritesRed = new OptionalOwnedClxSpriteList[std::max<uint32_t>(numInvItems, ICURS_TF_AEGIS + 1)];
 	const uint8_t *redTrn = GetInfravisionTRN();
 
 	constexpr int MaxWidth = 28 * 3;
@@ -576,6 +616,10 @@ void CreateHalfSizeItemSprites()
 	for (unsigned i = 0; i < two_fronts::WeaponCount; ++i)
 		createHalfSize((*SonoInventorySprites)[i], two_fronts::SonoCursorBase + i);
     createHalfSize((*HorizonInventorySprite)[0],ICURS_TF_HORIZON);
+    createHalfSize((*ResonanceInventorySprite)[0],ICURS_TF_RESONANCE);
+    createHalfSize((*DefenseArmorSprites)[0],ICURS_TF_ION_ARMOR);
+    createHalfSize((*DefenseArmorSprites)[1],ICURS_TF_GRAVITY_ARMOR);
+    createHalfSize((*DefenseAmuletSprite)[0],ICURS_TF_AEGIS);
 }
 
 void FreeHalfSizeItemSprites()

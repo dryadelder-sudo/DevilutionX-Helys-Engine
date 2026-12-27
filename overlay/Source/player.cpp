@@ -223,6 +223,7 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
     if(weapon==nullptr)return false;
     const auto series=player.EquippedHelysHandSeries(hand);
     const auto profile=two_fronts::UniqueProfile(series);
+    const unsigned resonance=player.ResonanceCount();
     const bool helysUnique=series!=two_fronts::UniqueSeries::None;
     auto &totals=two_fronts::SonoShots[static_cast<size_t>(id)];
     ++totals.attempts;
@@ -272,14 +273,13 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
     }
     if(!clock.SpunUp(id)){++totals.spinup;return false;}
     if(!clock.Ready()){++totals.cooldown;return false;}
-    const int oldMana=player._pMana;
     const auto flags=player._pIFlags;
     // The other firearm's weapon affixes are not an additional multiplier of this shot.
     const auto &other = player.InvBody[hand == INVLOC_HAND_LEFT ? INVLOC_HAND_RIGHT : INVLOC_HAND_LEFT];
     const bool otherGun = other._iStatFlag && two_fronts::IsSonoItem(other.IDidx) && (other._iMagical == ITEM_QUALITY_NORMAL || other._iIdentified);
-    const int shotBonusDamage = player._pIBonusDam - (otherGun ? other._iPLDam : 0);
-    const int shotFlatDamage = player._pIBonusDamMod - (otherGun ? other._iPLDamMod : 0);
-    const int shotToHit = player.GetRangedPiercingToHit() - (otherGun ? other._iPLToHit : 0);
+    const int shotBonusDamage = player._pIBonusDam - (otherGun ? player.ResonanceEffect(other._iPLDam) : 0);
+    const int shotFlatDamage = player._pIBonusDamMod - (otherGun ? player.ResonanceEffect(other._iPLDamMod) : 0);
+    const int shotToHit = player.GetRangedPiercingToHit() - (otherGun ? player.ResonanceEffect(other._iPLToHit) : 0);
     const unsigned speed=HasAnyOf(flags,ItemSpecialEffect::FastestAttack)?4:
         HasAnyOf(flags,ItemSpecialEffect::FasterAttack)?3:
         HasAnyOf(flags,ItemSpecialEffect::FastAttack)?2:
@@ -413,8 +413,9 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
                 const int before=std::max(0,victim->hitPoints);
                 int direct=damage;
                 if(helysUnique){
-                    direct*=two_fronts::UniqueDamageMultiplier(GenerateRnd(100)<5);
-                    const int recoil=std::max(0,physical+player._pIGetHit)*64;
+                    const bool devastation=resonance?GenerateRnd(10000)<player.ResonanceChance(5):GenerateRnd(100)<5;
+                    direct*=two_fronts::ResonanceMultiplier(2,resonance)*(devastation?two_fronts::ResonanceMultiplier(3,resonance):1);
+                    const int recoil=std::max(0,player.ResonanceEffect(physical)+player._pIGetHit)*64;
                     perilDamage64+=recoil;
                 }
                 damageMonster(*victim,direct);
@@ -431,9 +432,9 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
                     else M_StartHit(*victim,player,extra);
                 };
                 if(helysUnique){
-                    element(DamageType::Fire,MissileID::FireArrow,profile.element,profile.element);
-                    element(DamageType::Lightning,MissileID::LightningArrow,profile.element,profile.element);
-                    element(DamageType::Magic,MissileID::BoneSpirit,profile.element,profile.element);
+                    element(DamageType::Fire,MissileID::FireArrow,player.ResonanceEffect(profile.element),player.ResonanceEffect(profile.element));
+                    element(DamageType::Lightning,MissileID::LightningArrow,player.ResonanceEffect(profile.element),player.ResonanceEffect(profile.element));
+                    element(DamageType::Magic,MissileID::BoneSpirit,player.ResonanceEffect(profile.element),player.ResonanceEffect(profile.element));
                 }
                 if(HasAnyOf(flags,ItemSpecialEffect::FireArrows))element(DamageType::Fire,MissileID::FireArrow,player._pIFMinDam,player._pIFMaxDam);
                 if(HasAnyOf(flags,ItemSpecialEffect::LightningArrows))element(DamageType::Lightning,MissileID::LightningArrow,player._pILMinDam,player._pILMaxDam);
@@ -460,7 +461,7 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
         };
         for(const auto &hit:impacts)resolveImpact(hit);
         return true;
-    },speed,helysUnique,static_cast<unsigned>(profile.cooldown));
+    },speed,helysUnique,static_cast<unsigned>(two_fronts::ResonanceCooldown(profile.cooldown,resonance)),resonance);
     if(fired){
         ++two_fronts::HelysHandShots[hand==INVLOC_HAND_RIGHT?1:0];
         ++totals.fired;totals.manaSpent+=weapon->manaCost;
@@ -472,12 +473,15 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
             two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;
             two_fronts::LastPistolHandShotTick[h]=two_fronts::LastPistolShotTick;two_fronts::HasPistolHandShot[h]=true;
         }
-        player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
+        player._pManaBase=player._pMana+player._pMaxManaBase-player._pMaxMana;
+        const int beforePerilHp=player._pHitPoints,beforePerilMana=player._pMana;
         if(perilDamage64>0)ApplyPlrDamage(DamageType::Physical,player,0,1,perilDamage64);
         auto &leech=two_fronts::HelysLeech[hand==INVLOC_HAND_RIGHT?1:0];
+        leech.perilHpPaid+=std::max(0,beforePerilHp-player._pHitPoints);
+        leech.perilManaPaid+=std::max(0,beforePerilMana-player._pMana);
         leech.resolved+=resolvedDamage64;leech.loss+=directDamage64;leech.peril+=perilDamage64;
-        // Steal applies to actual direct physical loss only, after shot cost and Peril.
-        if(directDamage64>0&&!player.hasNoLife()){
+        // Native-style steal uses resolved direct physical damage, including overkill, after shot cost and Peril.
+        if(resolvedDamage64>0&&!player.hasNoLife()){
             // Remove the other firearm from the leech-affix union, preserving all other equipped items.
             ItemSpecialEffect leechFlags=ItemSpecialEffect::None;
             for(int i=0;i<NUM_INVLOC;++i) {
@@ -488,18 +492,20 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
             const int manaPct=helysUnique?profile.steal:HasAnyOf(leechFlags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(leechFlags,ItemSpecialEffect::StealMana3)?3:0;
             const int lifePct=helysUnique?profile.steal:HasAnyOf(leechFlags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(leechFlags,ItemSpecialEffect::StealLife3)?3:0;
             if(manaPct&&!HasAnyOf(flags,ItemSpecialEffect::NoMana)){
-                leech.mpRequested+=directDamage64*manaPct/100;
-                const int gain=two_fronts::LeechCredit(directDamage64,manaPct,player._pMana,player._pMaxMana);
+                const int64_t requested=two_fronts::ResonanceCredit(resolvedDamage64,manaPct,resonance);
+                leech.mpRequested+=requested;
+                const int gain=static_cast<int>(std::min<int64_t>(requested,std::max(0,player._pMaxMana-player._pMana)));
                 leech.mpAwarded+=gain;
                 player._pMana=std::min(player._pMaxMana,player._pMana+gain);
-                player._pManaBase=std::min(player._pMaxManaBase,player._pManaBase+gain);
+                player._pManaBase=player._pMana+player._pMaxManaBase-player._pMaxMana;
             }
             if(lifePct){
-                leech.hpRequested+=directDamage64*lifePct/100;
-                const int gain=two_fronts::LeechCredit(directDamage64,lifePct,player._pHitPoints,player._pMaxHP);
+                const int64_t requested=two_fronts::ResonanceCredit(resolvedDamage64,lifePct,resonance);
+                leech.hpRequested+=requested;
+                const int gain=static_cast<int>(std::min<int64_t>(requested,std::max(0,player._pMaxHP-player._pHitPoints)));
                 leech.hpAwarded+=gain;
                 player._pHitPoints=std::min(player._pMaxHP,player._pHitPoints+gain);
-                player._pHPBase=std::min(player._pMaxHPBase,player._pHPBase+gain);
+                player._pHPBase=player._pHitPoints+player._pMaxHPBase-player._pMaxHP;
                 RedrawComponent(PanelDrawComponent::Health);
             }
         }
@@ -509,7 +515,7 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
         {
             auto &item=player.InvBody[hand];
             if(!item.isEmpty()&&item._iStatFlag&&two_fronts::IsSonoItem(item.IDidx)&&two_fronts::SonoStarterItem(item.IDidx)==id){
-            if(item._iDurability!=DUR_INDESTRUCTIBLE&&item._iDurability>0&&FlipCoin(two_fronts::FirearmWearFrequency(id))){
+            if(!player.ResonanceProtectsEquipment()&&item._iDurability!=DUR_INDESTRUCTIBLE&&item._iDurability>0&&FlipCoin(two_fronts::FirearmWearFrequency(id))){
                 --item._iDurability;++totals.wear;
                 if(item._iDurability==0){
                     ++totals.broken;
@@ -777,6 +783,7 @@ bool DoWalk(Player &player)
 
 bool WeaponDecay(Player &player, int ii)
 {
+    if(player.ResonanceProtectsEquipment()) return false;
 	if (!player.InvBody[ii].isEmpty() && player.InvBody[ii]._iClass == ICLASS_WEAPON && HasAnyOf(player.InvBody[ii]._iDamAcFlags, ItemSpecialEffectHf::Decay)) {
 		player.InvBody[ii]._iPLDam -= 5;
 		if (player.InvBody[ii]._iPLDam <= -100) {
@@ -791,6 +798,7 @@ bool WeaponDecay(Player &player, int ii)
 
 bool DamageWeapon(Player &player, unsigned damageFrequency)
 {
+    if(player.ResonanceProtectsEquipment()) return false;
 	if (&player != MyPlayer) {
 		return false;
 	}
@@ -941,11 +949,11 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 		break;
 	}
 
-	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Devastation) && GenerateRnd(100) < 5) {
-		dam *= 3;
+	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Devastation) && (player.ResonanceCount()?GenerateRnd(10000)<player.ResonanceChance(5):GenerateRnd(100)<5)) {
+		dam *= two_fronts::ResonanceMultiplier(3,player.ResonanceCount());
 	}
 
-	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Doppelganger) && monster.type().type != MT_DIABLO && !monster.isUnique() && GenerateRnd(100) < 10) {
+	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Doppelganger) && monster.type().type != MT_DIABLO && !monster.isUnique() && (player.ResonanceCount()?GenerateRnd(10000)<player.ResonanceChance(10):GenerateRnd(100)<10)) {
 		AddDoppelganger(monster);
 	}
 
@@ -964,9 +972,9 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 		if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::Peril)) {
 			dam2 += player._pIGetHit << 6;
 			if (dam2 >= 0) {
-				ApplyPlrDamage(DamageType::Physical, player, 0, 1, dam2);
+				ApplyPlrDamage(DamageType::Physical, player, 0, 1, player.ResonanceEffect(dam2));
 			}
-			dam *= 2;
+			dam *= two_fronts::ResonanceMultiplier(2,player.ResonanceCount());
 		}
 #ifdef _DEBUG
 		if (DebugGodMode) {
@@ -980,7 +988,7 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 
 	int skdam = 0;
 	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::RandomStealLife)) {
-		skdam = GenerateRnd(dam / 8);
+		skdam = player.ResonanceEffect(GenerateRnd(dam / 8));
 		player._pHitPoints += skdam;
 		if (player._pHitPoints > player._pMaxHP) {
 			player._pHitPoints = player._pMaxHP;
@@ -993,10 +1001,10 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 	}
 	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3 | ItemSpecialEffect::StealMana5) && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana3)) {
-			skdam = 3 * dam / 100;
+			skdam = static_cast<int>(two_fronts::ResonanceCredit(dam,3,player.ResonanceCount()));
 		}
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealMana5)) {
-			skdam = 5 * dam / 100;
+			skdam = static_cast<int>(two_fronts::ResonanceCredit(dam,5,player.ResonanceCount()));
 		}
 		player._pMana += skdam;
 		if (player._pMana > player._pMaxMana) {
@@ -1010,10 +1018,10 @@ bool PlrHitMonst(Player &player, Monster &monster, bool adjacentDamage = false)
 	}
 	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3 | ItemSpecialEffect::StealLife5)) {
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife3)) {
-			skdam = 3 * dam / 100;
+			skdam = static_cast<int>(two_fronts::ResonanceCredit(dam,3,player.ResonanceCount()));
 		}
 		if (HasAnyOf(player._pIFlags, ItemSpecialEffect::StealLife5)) {
-			skdam = 5 * dam / 100;
+			skdam = static_cast<int>(two_fronts::ResonanceCredit(dam,5,player.ResonanceCount()));
 		}
 		player._pHitPoints += skdam;
 		if (player._pHitPoints > player._pMaxHP) {
@@ -1276,6 +1284,7 @@ bool DoRangeAttack(Player &player)
 
 void DamageParryItem(Player &player)
 {
+    if(player.ResonanceProtectsEquipment()) return;
 	if (&player != MyPlayer) {
 		return;
 	}
@@ -1320,6 +1329,7 @@ bool DoBlock(Player &player)
 
 void DamageArmor(Player &player)
 {
+    if(player.ResonanceProtectsEquipment()) return;
 	if (&player != MyPlayer) {
 		return;
 	}
@@ -1906,12 +1916,15 @@ void Player::RegeneratePsionicMana(uint32_t elapsedMs)
     const auto leftSeries = EquippedHelysHandSeries(INVLOC_HAND_LEFT);
     const auto rightSeries = EquippedHelysHandSeries(INVLOC_HAND_RIGHT);
     const auto series = leftSeries == two_fronts::UniqueSeries::SuperRare || rightSeries == two_fronts::UniqueSeries::SuperRare ? two_fronts::UniqueSeries::SuperRare : leftSeries == two_fronts::UniqueSeries::Standard || rightSeries == two_fronts::UniqueSeries::Standard ? two_fronts::UniqueSeries::Standard : two_fronts::UniqueSeries::None;
-    if (!IsTwoFrontsMarine() && series == two_fronts::UniqueSeries::None) return;
+    helysEmergencyCooldownMs=elapsedMs>=helysEmergencyCooldownMs?0:helysEmergencyCooldownMs-elapsedMs;
+    const int defensiveRegen=two_fronts::DefenseStats(EquippedDefense(INVLOC_CHEST)).regenBonus+two_fronts::DefenseStats(EquippedDefense(INVLOC_AMULET)).regenBonus;
+    if (!IsTwoFrontsMarine() && series == two_fronts::UniqueSeries::None && defensiveRegen==0) return;
     const bool unique=series!=two_fronts::UniqueSeries::None;
     const auto profile=two_fronts::UniqueProfile(series);
-    if(unique){
+    const int regen=100+ResonanceEffect((unique?profile.regenPercent-100:0)+defensiveRegen);
+    if(unique||defensiveRegen>0){
         const int oldHp=_pHitPoints;
-        helysHpRegeneration.Tick(elapsedMs,false,static_cast<uint16_t>(std::clamp(_pBaseVit,0,255)),_pMaxHP,_pHitPoints,0,1,profile.regenPercent);
+        helysHpRegeneration.Tick(elapsedMs,false,static_cast<uint16_t>(std::clamp(_pBaseVit,0,255)),_pMaxHP,_pHitPoints,0,1,regen);
         if(_pHitPoints!=oldHp){
             two_fronts::HelysUniqueHpRegenerated+=_pHitPoints-oldHp;
             _pHPBase=std::min(_pMaxHPBase,_pHPBase+_pHitPoints-oldHp);
@@ -1920,7 +1933,7 @@ void Player::RegeneratePsionicMana(uint32_t elapsedMs)
     }
     if(HasAnyOf(_pIFlags,ItemSpecialEffect::NoMana))return;
     const int oldMana = _pMana;
-    psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana, static_cast<uint16_t>(std::clamp(_pBaseVit, 0, 255)),1U,profile.regenPercent);
+    psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana, static_cast<uint16_t>(std::clamp(_pBaseVit, 0, 255)),1U,regen);
 	if (_pMana != oldMana) {
         if(unique)two_fronts::HelysUniqueManaRegenerated+=_pMana-oldMana;
 		_pManaBase = std::min(_pManaBase + _pMana - oldMana, _pMaxManaBase);
@@ -1934,7 +1947,7 @@ void Player::CreditHorizonBlock(int blockedDamage64)
     if (this != MyPlayer || gbIsMultiplayer || HasAnyOf(_pIFlags,ItemSpecialEffect::NoMana)) return;
     const auto variant=EquippedHorizonVariant();
     if (variant!=two_fronts::HorizonVariant::Ordinary) ++two_fronts::HelysHorizonBlocks;
-    const int credit=two_fronts::HorizonManaCredit(variant,blockedDamage64,std::max(0,_pMaxMana-_pMana));
+    const int credit=static_cast<int>(std::min<int64_t>(std::max(0,_pMaxMana-_pMana),two_fronts::ResonanceCredit(blockedDamage64,two_fronts::HorizonProfile(variant).energyConversionPercent,ResonanceCount())));
     if (credit<=0) return;
     _pMana += credit;
     two_fronts::HelysHorizonMana64+=credit;
@@ -3369,9 +3382,23 @@ void StripTopGold(Player &player)
 void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*= 0*/, int frac /*= 0*/, DeathReason deathReason /*= DeathReason::MonsterOrTrap*/)
 {
 	int totalDamage = (dam << 6) + frac;
+    player.helysIgnoredLastDamage=false;player.helysLastIncoming64=0;
 	if (totalDamage > 0 && &player == MyPlayer && !player.hasNoLife() && FirstPersonQaEnabled())
 		return;
-	if (&player == MyPlayer && !player.hasNoLife()) {
+	if (totalDamage>0&&minHP==0&&&player==MyPlayer&&!player.hasNoLife()) {
+        const auto amulet=player.EquippedDefense(INVLOC_AMULET);
+        const auto defense=two_fronts::DefenseStats(amulet);
+        if(defense.ignore>0&&GenerateRnd(10000)<player.ResonanceChance(defense.ignore)) {
+            player.helysIgnoredLastDamage=true;
+            return;
+        }
+        totalDamage=two_fronts::DamageAfterAegis(totalDamage,amulet,player.ResonanceCount());
+        if(totalDamage==0){player.helysIgnoredLastDamage=true;return;}
+        player.helysLastIncoming64=totalDamage;
+        const auto armor=player.EquippedDefense(INVLOC_CHEST);
+        player.helysAdaptivePercent=two_fronts::AdaptiveAfterHit(player.helysAdaptivePercent,armor,0);
+    }
+    if (&player == MyPlayer && !player.hasNoLife()) {
 		lua::OnPlayerTakeDamage(&player, totalDamage, static_cast<int>(damageType));
 	}
 	if (totalDamage > 0 && player.pManaShield && HasNoneOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
@@ -3399,6 +3426,20 @@ void ApplyPlrDamage(DamageType damageType, Player &player, int dam, int minHP /*
 
 	if (totalDamage == 0)
 		return;
+    if(minHP==0&&&player==MyPlayer&&totalDamage>=player._pHitPoints&&!player.hasNoLife()){
+        const auto armor=two_fronts::DefenseStats(player.EquippedDefense(INVLOC_CHEST));
+        if(armor.emergencyRestore>0&&(armor.absolute||player.helysEmergencyCooldownMs==0)){
+            const int percent=std::min(100,player.ResonanceEffect(armor.emergencyRestore));
+            const int hp=std::max(64,static_cast<int>(int64_t(player._pMaxHP)*percent/100));
+            const int mp=static_cast<int>(int64_t(player._pMaxMana)*percent/100);
+            SetPlayerHitPoints(player,std::min(hp,player._pMaxHP));
+            player._pMana=HasAnyOf(player._pIFlags,ItemSpecialEffect::NoMana)?0:mp;
+            player._pManaBase=player._pMana+player._pMaxManaBase-player._pMaxMana;
+            player.helysEmergencyCooldownMs=armor.cooldownMs;
+            RedrawComponent(PanelDrawComponent::Mana);
+            return;
+        }
+    }
 
 	RedrawComponent(PanelDrawComponent::Health);
 	player._pHitPoints -= totalDamage;
@@ -3575,7 +3616,7 @@ void ProcessPlayers()
                     player.firearmClockRight.Advance(gnTickDelay);
 				}
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::DrainLife) && leveltype != DTYPE_TOWN) {
-					ApplyPlrDamage(DamageType::Physical, player, 0, 0, 4);
+					ApplyPlrDamage(DamageType::Physical, player, 0, 0, player.ResonanceEffect(4));
 				}
 				if (player.pManaShield && HasAnyOf(player._pIFlags, ItemSpecialEffect::NoMana)) {
 					NetSendCmd(true, CMD_REMSHIELD);

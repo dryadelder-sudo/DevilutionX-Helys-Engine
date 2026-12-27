@@ -1,0 +1,6 @@
+id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
+	0	Armor	Armor	246	MediumArmor	TF_DEF_ION	Ion Bastion	Ion Bastion	1	255	0	0	30	40	0	0	0		NONE	Null	false	1000
+	0	Armor	Armor	247	HeavyArmor	TF_DEF_GRAVITY	Gravity Bastion	Gravity Bastion	1	255	0	0	50	70	0	0	0		NONE	Null	false	1000
+	0	Armor	Armor	247	HeavyArmor	TF_DEF_ETERNAL	Eternal Bastion	Eternal Bastion	1	255	0	0	50	70	0	0	0		NONE	Null	false	1000
+	0	Misc	Amulet	248	Amulet	TF_DEF_GUARDIAN	Guardian Aegis	Guardian Aegis	1	0	0	0	0	0	0	0	0		AMULET	Null	false	1000
+	0	Misc	Amulet	248	Amulet	TF_DEF_ABSOLUTE	Absolute Aegis	Absolute Aegis	1	0	0	0	0	0	0	0	0		AMULET	Null	false	1000

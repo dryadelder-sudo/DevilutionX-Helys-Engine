@@ -23,7 +23,8 @@ class HorizonCatalog(unittest.TestCase):
         import re
         text=Path('Source/items.cpp').read_text(); body=text.split('int8_t ItemCAnimTbl[] = {',1)[1].split('};',1)[0]
         vals=[int(x) for x in re.findall(r'\b\d+\b',body)]
-        self.assertEqual(len(vals),245); self.assertEqual(vals[244],7)
+        self.assertEqual(len(vals),249); self.assertEqual(vals[244],7)
+        self.assertEqual(vals[245:249],[12,17,17,12])
         self.assertTrue(Path('assets/two_fronts/event_horizon/inventory.clx').is_file())
     def test_direction_frames(self):
         import struct

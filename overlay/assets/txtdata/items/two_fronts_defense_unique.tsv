@@ -1,0 +1,6 @@
+name	cursorGraphic	uniqueBaseItem	minLevel	value	power0	power0.value1	power0.value2	power1	power1.value1	power1.value2	power2	power2.value1	power2.value2	power3	power3.value1	power3.value2	power4	power4.value1	power4.value2	power5	power5.value1	power5.value2
+Helys Ion Bastion		TF_DEF_ION	1	50000	TF_DEFENSE	0	0															
+Helys Gravity Bastion		TF_DEF_GRAVITY	1	50000	TF_DEFENSE	1	1															
+Helys Eternal Bastion		TF_DEF_ETERNAL	1	50000	TF_DEFENSE	2	2															
+Helys Guardian Aegis		TF_DEF_GUARDIAN	1	50000	TF_DEFENSE	3	3															
+Helys Absolute Aegis		TF_DEF_ABSOLUTE	1	50000	TF_DEFENSE	4	4															

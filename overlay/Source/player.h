@@ -33,6 +33,7 @@
 #include "two_fronts/sono_laser.hpp"
 #include "two_fronts/mk1_motion.hpp"
 #include "two_fronts/native_items.hpp"
+#include "two_fronts/resonance.hpp"
 #include "two_fronts/equip_policy.hpp"
 #include "utils/attributes.h"
 #include "utils/enum_traits.h"
@@ -253,6 +254,11 @@ struct Player {
 	two_fronts::FirearmClock firearmClock; // left hand
 	two_fronts::FirearmClock firearmClockRight;
 	bool firearmAnimation = false;
+    int helysAdaptivePercent=0;
+    two_fronts::DefenseKind helysAdaptiveKind=two_fronts::DefenseKind::None;
+    uint32_t helysEmergencyCooldownMs=0;
+    bool helysIgnoredLastDamage=false;
+    int helysLastIncoming64=0;
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
 	void RegeneratePsionicMana(uint32_t elapsedMs);
 	int _pIMinDam;
@@ -637,7 +643,7 @@ public:
 	 */
 	int GetArmor() const
 	{
-		return _pIBonusAC + _pIAC + (IsTwoFrontsMarine() ? _pStrength : _pDexterity) / 5;
+		return _pIBonusAC + _pIAC + (IsTwoFrontsMarine() ? _pStrength : _pDexterity) / 5 + (_pIAC*ResonanceEffect(helysAdaptivePercent)/100);
 	}
 
 	/**
@@ -689,6 +695,30 @@ public:
 	 * @brief Return block chance
 	 * @param useLevel - indicate if player's level should be added to block chance (the only case where it isn't is blocking a trap)
 	 */
+    two_fronts::DefenseKind EquippedDefense(inv_body_loc loc) const {
+        if(gbIsMultiplayer||gbVanilla)return two_fronts::DefenseKind::None;
+        const auto &item=InvBody[loc];
+        return !item.isEmpty()&&item._iStatFlag&&item._iIdentified&&item._iMagical==ITEM_QUALITY_UNIQUE?two_fronts::DefenseItemKind(item.IDidx,item._iUid):two_fronts::DefenseKind::None;
+    }
+    bool HelysImmuneToAttributeLoss() const {
+        return two_fronts::IsGodlikeDefense(EquippedDefense(INVLOC_CHEST))||two_fronts::IsGodlikeDefense(EquippedDefense(INVLOC_AMULET));
+    }
+    bool HelysImmuneToKnockback() const { return HelysImmuneToAttributeLoss(); }
+    int HelysReflectDamage(int actualDamage) const {
+        return static_cast<int>(std::min<int64_t>(INT32_MAX,int64_t(std::max(0,actualDamage))*ResonanceEffect(two_fronts::DefenseStats(EquippedDefense(INVLOC_AMULET)).reflect)/100));
+    }
+    unsigned ResonanceCount(bool requireUsable=true) const {
+        if (gbIsMultiplayer || gbVanilla) return 0;
+        unsigned count=0;
+        for (auto loc : {INVLOC_RING_LEFT,INVLOC_RING_RIGHT}) {
+            const auto &item=InvBody[loc];
+            if (!item.isEmpty()&&(!requireUsable||item._iStatFlag)&&item._iIdentified&&item._iMagical==ITEM_QUALITY_UNIQUE&&two_fronts::IsResonanceUnique(item.IDidx,item._iUid)) ++count;
+        }
+        return count;
+    }
+    int ResonanceEffect(int value) const { return two_fronts::ResonanceScale(value,ResonanceCount()); }
+    int ResonanceChance(int percent) const { return two_fronts::ResonanceChance(percent,ResonanceCount()); }
+    bool ResonanceProtectsEquipment() const { return ResonanceCount()!=0; }
     bool HasHorizon() const {
         for (auto loc : {INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT})
             if (!InvBody[loc].isEmpty() && InvBody[loc]._iStatFlag && two_fronts::IsHorizonItem(InvBody[loc].IDidx)) return true;
@@ -707,7 +737,7 @@ public:
     void CreditHorizonBlock(int blockedDamage64);
 	int GetBlockChance(bool useLevel = true) const
 	{
-		int blkper = _pDexterity + getBaseToBlock() + two_fronts::HorizonProfile(EquippedHorizonVariant()).blockBonusPercent;
+		int blkper = _pDexterity + getBaseToBlock() + ResonanceEffect(two_fronts::HorizonProfile(EquippedHorizonVariant()).blockBonusPercent);
 		if (useLevel)
 			blkper += getCharacterLevel() * 2;
 		return blkper;

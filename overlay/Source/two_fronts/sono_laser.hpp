@@ -23,8 +23,8 @@ constexpr unsigned AudioTier(StarterItem item) {
     const unsigned i=static_cast<unsigned>(item)/3;
     return i==0?1:i==1?0:i;
 }
-inline constexpr std::array<StarterItem, 16> MarineStartingInventory {
-    StarterItem::WarriorBuckler, StarterItem::Pistol, StarterItem::Sniper, StarterItem::Gatling, StarterItem::ConventionalPistol, StarterItem::ConventionalSniper, StarterItem::ConventionalGatling, StarterItem::PlasmaPistol, StarterItem::PlasmaSniper, StarterItem::PlasmaGatling, StarterItem::ResonancePistol, StarterItem::ResonanceSniper, StarterItem::ResonanceGatling, StarterItem::GravityPistol, StarterItem::GravitySniper, StarterItem::GravityGatling
+inline constexpr std::array<StarterItem, 2> MarineStartingInventory {
+    StarterItem::Pistol, StarterItem::WarriorBuckler
 };
 
 struct FirearmDefinition {
@@ -132,7 +132,7 @@ public:
 	// if the projectile cannot be created; rejected shots cost no mana.
 	template <typename Emit>
 	bool Tick(uint32_t elapsedMs, bool paused, bool trigger, StarterItem item,
-	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent)
+	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false, unsigned uniqueCooldown = HelysUniqueCooldownPercent, unsigned resonance=0)
 	{
 		if (paused)
 			return false;
@@ -158,7 +158,7 @@ public:
 		mana64 -= weapon->manaCost * ManaUnit;
 		// Carry sub-tick timing error for uninterrupted fire. No catch-up
 		// volley or cooldown reset on weapon swaps, pauses, or release.
-		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (helysUnique ? 100 - std::min(uniqueCooldown,80U) : 100 - 10 * std::min(attackSpeedTier, 4U)) / 100);
+		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (helysUnique ? 100 - std::min(uniqueCooldown,resonance?95U:80U) : 100 - std::min(95U,10 * std::min(attackSpeedTier, 4U)*(100+50*std::min(resonance,2U))/100)) / 100);
 		const int64_t carry = continuous_ && item == previousItem_ && helysUnique==previousUnique_ && uniqueCooldown==previousUniqueCooldown_
 		    ? std::max<int64_t>(remainingMs_, helysUnique ? 1 - 4*interval : 1 - interval)
 		    : 0;
@@ -192,7 +192,7 @@ public:
 		}
 		// Magic / 25 mana per second, doubled per 50 base vitality (max x32).
 		const unsigned multiplier = 1U << std::min<unsigned>(vitality / 50, 5);
-		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit * multiplier * (bonusPercent?std::min(bonusPercent,600U):100*std::min(bonusMultiplier,6U));
+		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit * multiplier * (bonusPercent?std::min(bonusPercent,3200U):100*std::min(bonusMultiplier,6U));
 		const uint64_t gain = numerator / 2500000;
 		remainder_ = numerator % 2500000;
 		const uint64_t room = static_cast<uint64_t>(static_cast<int64_t>(maxMana64) - mana64);

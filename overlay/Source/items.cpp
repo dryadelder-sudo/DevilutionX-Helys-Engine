@@ -130,7 +130,7 @@ int8_t ItemCAnimTbl[] = {
 	36, 36, 37, 38, 38, 38, 38, 38, 41, 42,
 	8, 8, 8, 17, 0, 6, 8, 11, 11, 3,
 	3, 1, 6, 6, 6, 1, 8, 6, 11, 3,
-	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 7
+	6, 8, 1, 6, 6, 17, 40, 0, 0, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 7, 12, 17, 17, 12
 };
 
 /** Maps of drop sounds effect of placing the item in the inventory. */
@@ -526,9 +526,9 @@ void CalcSelfItems(Player &player)
 	bool changeflag;
 	do {
 		// cap stats to 0
-		const int currstr = std::max(0, sa + player._pBaseStr);
-		const int currmag = std::max(0, ma + player._pBaseMag);
-		const int currdex = std::max(0, da + player._pBaseDex);
+		const int currstr = std::max(0, two_fronts::ResonanceScale(sa,player.ResonanceCount(false)) + player._pBaseStr);
+		const int currmag = std::max(0, two_fronts::ResonanceScale(ma,player.ResonanceCount(false)) + player._pBaseMag);
+		const int currdex = std::max(0, two_fronts::ResonanceScale(da,player.ResonanceCount(false)) + player._pBaseDex);
 
 		changeflag = false;
 		// Iterate over equipped items and remove stat bonuses if they are not valid
@@ -715,6 +715,18 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 
     const auto horizon = two_fronts::HorizonProfile(power.param1==1?two_fronts::HorizonVariant::Guardian:two_fronts::HorizonVariant::Event);
 	switch (power.type) {
+    case IPL_TF_DEFENSE: {
+        const auto stats=two_fronts::DefenseStats(static_cast<two_fronts::DefenseKind>(power.param1));
+        if(stats.armor){
+            item._iPLAC+=stats.acPercent;
+            item._iMaxDur=item._iDurability=DUR_INDESTRUCTIBLE;
+            item._iFlags|=ItemSpecialEffect::FastestHitRecovery;
+        }
+        item._iPLStr+=stats.attributes;item._iPLDex+=stats.attributes;item._iPLMag+=stats.attributes;item._iPLVit+=stats.attributes;
+        item._iPLFR+=stats.resists;item._iPLLR+=stats.resists;item._iPLMR+=stats.resists;
+        item._iPLGetHit-=stats.absorb;
+        break;
+    }
     case IPL_TF_HORIZON_ARMOR:
         item._iPLAC += horizon.armorPercent;
         break;
@@ -728,7 +740,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
         item._iFlags |= ItemSpecialEffect::FastestHitRecovery | ItemSpecialEffect::FastBlock;
         item._iPLGetHit -= horizon.flatAbsorption;
         break;
-    case IPL_TF_HORIZON_ENERGY: break;
+    case IPL_TF_HORIZON_ENERGY: case IPL_TF_RESONANCE: break;
 	case IPL_TF_ANNIHILATION:
         item._iPLDam += profile.damage;
         item._iPLDamMod += profile.flat;
@@ -1470,7 +1482,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 	std::vector<uint8_t> validUniques;
 	int index = 0;
 	for (const UniqueItem &itemData : UniqueItems) {
-		if (!two_fronts::IsHelysUniqueMapping(itemData.mappingId) && !two_fronts::IsHorizonUniqueMapping(itemData.mappingId) && itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
+		if (!two_fronts::IsHelysUniqueMapping(itemData.mappingId) && !two_fronts::IsHorizonUniqueMapping(itemData.mappingId) && !two_fronts::IsResonanceUniqueMapping(itemData.mappingId) && !two_fronts::IsDefenseUniqueMapping(itemData.mappingId) && itemData.UIItemId == baseItemId && lvl >= itemData.UIMinLvl) {
 			validUniques.push_back(index);
 		}
 		index++;
@@ -1480,7 +1492,7 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 
 _unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
 {
-	if (GenerateRnd(100) > uper || two_fronts::IsSonoItem(item.IDidx) || two_fronts::IsHorizonItem(item.IDidx))
+	if (GenerateRnd(100) > uper || two_fronts::IsSonoItem(item.IDidx) || two_fronts::IsHorizonItem(item.IDidx) || two_fronts::IsResonanceItem(item.IDidx) || two_fronts::IsDefenseItem(item.IDidx))
         return UITEM_INVALID; // only dedicated rare monster roll generates Helys uniques
 
 	auto validUniques = GetValidUniques(lvl, AllItemsList[item.IDidx].iItemId);
@@ -2435,7 +2447,7 @@ bool IsItemAvailable(int i)
 	if (i < 0 || i >= static_cast<int>(AllItemsList.size()))
 		return false;
 
-	if (two_fronts::IsSonoItem(i) || two_fronts::IsHorizonItem(i))
+	if (two_fronts::IsSonoItem(i) || two_fronts::IsHorizonItem(i) || two_fronts::IsResonanceItem(i) || two_fronts::IsDefenseItem(i))
 		return !gbIsSpawn && !gbIsMultiplayer && !gbVanilla;
 	if (gbIsSpawn) {
 		if (i >= 62 && i <= 70)
@@ -2547,7 +2559,8 @@ void InitItems()
 int GetBonusAC(const Item &item)
 {
     const auto horizonSeries=two_fronts::HorizonSeries(item.IDidx,item._iUid);
-    const int flat = horizonSeries==two_fronts::UniqueSeries::None ? 0 : two_fronts::HorizonProfile(horizonSeries==two_fronts::UniqueSeries::Standard?two_fronts::HorizonVariant::Guardian:two_fronts::HorizonVariant::Event).flatArmor;
+    const int defenseFlat=two_fronts::DefenseStats(two_fronts::DefenseItemKind(item.IDidx,item._iUid)).flatAc;
+    const int flat = defenseFlat + (horizonSeries==two_fronts::UniqueSeries::None ? 0 : two_fronts::HorizonProfile(horizonSeries==two_fronts::UniqueSeries::Standard?two_fronts::HorizonVariant::Guardian:two_fronts::HorizonVariant::Event).flatArmor);
 	if (item._iPLAC != 0) {
 		int tempAc = item._iAC;
 		tempAc *= item._iPLAC;
@@ -2717,15 +2730,18 @@ void CalcPlrLifeMana(Player &player, int vitality, int magic, int life, int mana
 	magic = (magic * playerClassAttributes.itmMana) >> 6;
 	mana += (magic << 6);
 
+	const int maxPool=player.ResonanceEffect(two_fronts::DefenseStats(player.EquippedDefense(INVLOC_CHEST)).maxPoolBonus);
+    life+=static_cast<int>(int64_t(std::max(0,life+player._pMaxHPBase))*maxPool/100);
 	player._pMaxHP = std::clamp(life + player._pMaxHPBase, 1 << 6, 2000 << 6);
-	player._pHitPoints = std::min(life + player._pHPBase, player._pMaxHP);
+	player._pHitPoints = std::min(player._pMaxHP-player._pMaxHPBase + player._pHPBase, player._pMaxHP);
 
 	if (&player == MyPlayer && player.hasNoLife()) {
 		SetPlayerHitPoints(player, 0);
 	}
 
+	mana+=static_cast<int>(int64_t(std::max(0,mana+player._pMaxManaBase))*maxPool/100);
 	player._pMaxMana = std::clamp(mana + player._pMaxManaBase, 0, 2000 << 6);
-	player._pMana = std::min(mana + player._pManaBase, player._pMaxMana);
+	player._pMana = std::min(player._pMaxMana-player._pMaxManaBase + player._pManaBase, player._pMaxMana);
 }
 
 void CalcPlrBlockFlag(Player &player)
@@ -2917,7 +2933,7 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 	int life = 0;
 	int mana = 0;
 
-	int8_t splLvlAdd = 0;
+	int splLvlAdd = 0;
 	int targetAc = 0;
 
 	int minFireDam = 0;
@@ -2964,6 +2980,18 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 		}
 	}
 
+    const auto amulet=two_fronts::DefenseStats(player.EquippedDefense(INVLOC_AMULET));
+    bonusAc+=ac*amulet.acPercent/100;
+    const auto armorKind=player.EquippedDefense(INVLOC_CHEST);
+    if(armorKind!=player.helysAdaptiveKind){player.helysAdaptiveKind=armorKind;player.helysAdaptivePercent=0;}
+    player.helysAdaptivePercent=std::min(player.helysAdaptivePercent,two_fronts::DefenseStats(armorKind).adaptiveCap);
+    const auto scale=[&](int value){return player.ResonanceEffect(value);};
+    dam=scale(dam); toHit=scale(toHit); bonusAc=scale(bonusAc);
+    strength=scale(strength); magic=scale(magic); dexterity=scale(dexterity); vitality=scale(vitality);
+    fireRes=scale(fireRes); lightRes=scale(lightRes); magicRes=scale(magicRes);
+    damMod=scale(damMod); getHit=scale(getHit); lightRadius=10+scale(lightRadius-10);
+    life=scale(life); mana=scale(mana); splLvlAdd=scale(splLvlAdd); targetAc=scale(targetAc);
+    minFireDam=scale(minFireDam); maxFireDam=scale(maxFireDam); minLightDam=scale(minLightDam); maxLightDam=scale(maxLightDam);
 	CalcPlrDamage(player, minDamage, maxDamage);
 	CalcPlrPrimaryStats(player, strength, magic, dexterity, vitality);
 	player._pIAC = ac;
@@ -2978,7 +3006,7 @@ void CalcPlrItemVals(Player &player, bool loadgfx)
 	CalcPlrDamageMod(player);
 	player._pISpells = spells;
 	EnsureValidReadiedSpell(player);
-	player._pISplLvlAdd = splLvlAdd;
+	player._pISplLvlAdd = static_cast<int8_t>(std::clamp(splLvlAdd,-128,127));
 	player._pIEnAc = targetAc;
 	CalcPlrResistances(player, flags, fireRes, lightRes, magicRes);
 	CalcPlrLifeMana(player, vitality, magic, life, mana);
@@ -3095,28 +3123,39 @@ void CreateStartingItem(Player &player, _item_indexes itemData)
 }
 } // namespace
 
-unsigned UpgradeMarineTestInventory(Player &player)
+std::vector<HelysDevItemEntry> HelysDevItems()
 {
-    if(&player!=MyPlayer||gbIsMultiplayer||gbVanilla||!player.IsTwoFrontsMarine()||player.hasNoLife()||leveltype!=DTYPE_TOWN)return 0;
-    unsigned count=0;
-    const auto upgrade=[&](Item &item){
-        if(item.isEmpty()||item._iMagical!=ITEM_QUALITY_NORMAL||!two_fronts::IsSonoItem(item.IDidx))return;
-        const int uid=two_fronts::HelysUniqueIndex(item.IDidx);
-        if(uid<0)return;
-        const auto id=item.IDidx;
-        const auto seed=item._iSeed;
-        InitializeItem(item,id);
-        item._iSeed=seed;
-        item._iCreateInfo=1;
-        GetUniqueItem(player,item,static_cast<_unique_items>(uid));
-        item._iIdentified=true;
-        item.updateRequiredStatsCacheForPlayer(player);
-        ++count;
-    };
-    for(auto &item:player.InvBody)upgrade(item);
-    for(int i=0;i<player._pNumInv;++i)upgrade(player.InvList[i]);
-    if(count)CalcPlrInv(player,true);
-    return count;
+    std::vector<HelysDevItemEntry> result;
+    for (size_t uid=0;uid<UniqueItems.size();++uid) {
+        const auto mapping=UniqueItems[uid].mappingId;
+        if(!two_fronts::IsHelysUniqueMapping(mapping)&&!two_fronts::IsHorizonUniqueMapping(mapping)&&!two_fronts::IsResonanceUniqueMapping(mapping)&&!two_fronts::IsDefenseUniqueMapping(mapping))continue;
+        for(size_t idx=0;idx<AllItemsList.size();++idx) {
+            if(AllItemsList[idx].iItemId!=UniqueItems[uid].UIItemId)continue;
+            const auto series=two_fronts::IsSonoItem(idx)?two_fronts::HelysSeries(idx,uid):two_fronts::HorizonSeries(idx,uid);
+            const auto name=std::string(UniqueItems[uid].UIName);
+            result.push_back({static_cast<int>(idx),static_cast<int>(uid),name,
+                two_fronts::IsHorizonItem(idx)?"T"+std::to_string(idx-two_fronts::HorizonItemBase+1):"",series==two_fronts::UniqueSeries::SuperRare||two_fronts::IsGodlikeDefense(two_fronts::DefenseItemKind(idx,uid))});
+            break;
+        }
+    }
+    return result;
+}
+bool GrantHelysDevItem(Player &player,const HelysDevItemEntry &entry)
+{
+    if(&player!=MyPlayer||gbIsMultiplayer||gbVanilla||player.hasNoLife()||leveltype!=DTYPE_TOWN)return false;
+    const auto entries=HelysDevItems();
+    if(std::none_of(entries.begin(),entries.end(),[&](const auto &e){return e.itemIndex==entry.itemIndex&&e.uniqueIndex==entry.uniqueIndex;}))return false;
+    Item item {};
+    item._iSeed=AdvanceRndSeed();
+    SetRndSeed(item._iSeed);
+    GetItemAttrs(item,static_cast<_item_indexes>(entry.itemIndex),1);
+    item._iCreateInfo=1;
+    GetUniqueItem(player,item,static_cast<_unique_items>(entry.uniqueIndex));
+    item._iIdentified=true;
+    item.updateRequiredStatsCacheForPlayer(player);
+    if(!AutoPlaceItemInInventory(player,item,false))return false;
+    CalcPlrInv(player,true);
+    return true;
 }
 
 void CreatePlrItems(Player &player)
@@ -3165,21 +3204,8 @@ void CreatePlrItems(Player &player)
 
 	InitCursor();
 	if (player.IsTwoFrontsMarine() && !gbIsMultiplayer) {
-		for (const auto starter : two_fronts::MarineStartingInventory) {
-			Item item;
-			InitializeItem(item, two_fronts::SonoNativeIndex(starter));
-			GenerateNewSeed(item);
-            if(two_fronts::IsSonoItem(item.IDidx)){
-                const int uid=two_fronts::HelysUniqueIndex(item.IDidx);
-                if(uid<0)app_fatal("Two Fronts: missing starter unique");
-                item._iCreateInfo=1;
-                GetUniqueItem(player,item,static_cast<_unique_items>(uid));
-                item._iIdentified=true;
-            }
-			item.updateRequiredStatsCacheForPlayer(player);
-			if (!AutoPlaceItemInInventory(player, item, false))
-				app_fatal("Two Fronts: starter inventory does not fit");
-		}
+        for (const auto starter : two_fronts::MarineStartingInventory)
+            CreateStartingItem(player,two_fronts::SonoNativeIndex(starter));
 		++two_fronts::MarineStarterInventories;
 	}
 	for (const _item_indexes itemData : loadout.items) {
@@ -3608,13 +3634,18 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn /*= fa
                 const auto kind=two_fronts::IsHorizonItem(idx)?two_fronts::EquipKind::Horizon:i%3==0?two_fronts::EquipKind::Pistol:i%3==1?two_fronts::EquipKind::Sniper:two_fronts::EquipKind::Gatling;
                 if (two_fronts::HelysClassAllows(MyPlayer->HelysEquipClass(),{kind,series==two_fronts::UniqueSeries::SuperRare?two_fronts::EquipRarity::Godlike:two_fronts::EquipRarity::Tamed})) pool.push_back(idx);
             }
+            if (series==two_fronts::UniqueSeries::Standard) pool.push_back(static_cast<_item_indexes>(two_fronts::ResonanceItemIndex));
+            for(int i=0;i<two_fronts::DefenseItemCount;++i)
+                if(two_fronts::IsGodlikeDefense(static_cast<two_fronts::DefenseKind>(i))==(series==two_fronts::UniqueSeries::SuperRare))
+                    pool.push_back(static_cast<_item_indexes>(two_fronts::DefenseItemBase+i));
             const auto firearm=pool[two_fronts::HelysUniqueRandomBelow(static_cast<unsigned>(pool.size()),[](){return GenerateRandomNumber();})];
-            const int uid=two_fronts::IsHorizonItem(firearm)?two_fronts::HorizonUniqueIndex(firearm,series):two_fronts::HelysUniqueIndex(firearm,series);
+            const int uid=two_fronts::IsDefenseItem(firearm)?two_fronts::DefenseUniqueIndex(firearm):two_fronts::IsResonanceItem(firearm)?two_fronts::ResonanceUniqueIndex():two_fronts::IsHorizonItem(firearm)?two_fronts::HorizonUniqueIndex(firearm,series):two_fronts::HelysUniqueIndex(firearm,series);
             if(uid>=0){
                 const int ii=AllocateItem();
                 auto &rare=Items[ii];
                 GetSuperItemSpace(position,ii);
                 rare._iSeed=AdvanceRndSeed();
+                SetRndSeed(rare._iSeed);
                 GetItemAttrs(rare,firearm,1);
                 rare._iCreateInfo=1;
                 GetUniqueItem(*MyPlayer,rare,static_cast<_unique_items>(uid));
@@ -3701,9 +3732,9 @@ void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t 
 		return;
 	}
 
-	if ((two_fronts::IsSonoItem(idx)||two_fronts::IsHorizonItem(idx))&&(icreateinfo&CF_UNIQUE)!=0) {
+	if ((two_fronts::IsSonoItem(idx)||two_fronts::IsHorizonItem(idx)||two_fronts::IsResonanceItem(idx)||two_fronts::IsDefenseItem(idx))&&(icreateinfo&CF_UNIQUE)!=0) {
         const auto series=(dwBuff&CF_UIDOFFSET)==2?two_fronts::UniqueSeries::Standard:two_fronts::UniqueSeries::SuperRare;
-        const int uid=two_fronts::IsHorizonItem(idx) ? two_fronts::HorizonUniqueIndex(idx,series) : two_fronts::HelysUniqueIndex(idx,series);
+        const int uid=two_fronts::IsDefenseItem(idx) ? two_fronts::DefenseUniqueIndex(idx) : two_fronts::IsResonanceItem(idx) ? two_fronts::ResonanceUniqueIndex() : two_fronts::IsHorizonItem(idx) ? two_fronts::HorizonUniqueIndex(idx,series) : two_fronts::HelysUniqueIndex(idx,series);
         if(uid>=0){
             item._iSeed=iseed;
             SetRndSeed(iseed);
@@ -4076,6 +4107,14 @@ bool DoOil(Player &player, int cii)
 	const bool standard=two_fronts::HelysSeries(item.IDidx,item._iUid)==two_fronts::UniqueSeries::Standard;
     const bool tame=two_fronts::HorizonSeries(item.IDidx,item._iUid)==two_fronts::UniqueSeries::Standard;
     switch (plidx) {
+    case IPL_TF_RESONANCE: return _("All equipment effects +50%; no equipment wear");
+    case IPL_TF_DEFENSE: {
+        const auto kind=two_fronts::DefenseItemKind(item.IDidx,item._iUid);
+        if(kind==two_fronts::DefenseKind::Eternal)return _("Adaptive armor; Death Denial; +500% HP/MP");
+        if(kind==two_fronts::DefenseKind::Absolute)return _("95% ignore & reduction; 500% reflection");
+        if(kind==two_fronts::DefenseKind::Guardian)return _("15% ignore; 30% reduction; 50% reflection");
+        return _("Adaptive armor; Emergency Protocol; +25% HP/MP");
+    }
     case IPL_TF_HORIZON_ARMOR: return tame?_("+100% AC, +30 AC"):_("+500% AC, +200 AC");
     case IPL_TF_HORIZON_STATS: return tame?_("+100 all stats, +50% all resist"):_("+100 all stats, +100% all resist");
     case IPL_TF_HORIZON_BLOCK: return tame?_("+25% block, -30 damage, indestructible"):_("+100% block, -200 damage, indestructible");

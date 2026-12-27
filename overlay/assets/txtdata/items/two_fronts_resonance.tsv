@@ -1,0 +1,2 @@
+id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
+	0	Misc	Ring	245	Ring	TF_RESONANCE	Resonance Ring	Resonance	1	0	0	0	0	0	0	0	0		RING	Null	false	1000

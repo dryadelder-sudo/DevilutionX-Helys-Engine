@@ -190,7 +190,7 @@ inline uint32_t LastPistolShotTick=0;
 inline bool HasPistolShot=false;
 inline std::array<uint32_t,2> LastPistolHandShotTick{};
 inline std::array<bool,2> HasPistolHandShot{};
-struct LeechTotals { uint64_t resolved=0,loss=0,peril=0,hpRequested=0,mpRequested=0,hpAwarded=0,mpAwarded=0; };
+struct LeechTotals { uint64_t resolved=0,loss=0,peril=0,perilHpPaid=0,perilManaPaid=0,hpRequested=0,mpRequested=0,hpAwarded=0,mpAwarded=0; };
 inline std::array<LeechTotals,2> HelysLeech{};
 inline std::array<uint64_t,3> AudioEvents{};
 inline uint64_t AudioLoadFailures=0,MotorStarts=0,MotorStops=0;
@@ -213,6 +213,7 @@ inline void WriteSonoShots(std::ostream &o)
     for (size_t i=0;i<HelysLeech.size();++i) {
         const auto &l=HelysLeech[i];
         o<<"HELYS_LEECH hand="<<i<<" resolved64="<<l.resolved<<" loss64="<<l.loss<<" peril64="<<l.peril
+         <<" peril_hp_paid64="<<l.perilHpPaid<<" peril_mp_paid64="<<l.perilManaPaid
          <<" hp_requested64="<<l.hpRequested<<" mp_requested64="<<l.mpRequested
          <<" hp_awarded64="<<l.hpAwarded<<" mp_awarded64="<<l.mpAwarded<<'\n';
     }

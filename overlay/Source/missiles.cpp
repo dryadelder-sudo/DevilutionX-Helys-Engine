@@ -1151,13 +1151,13 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 			dam = RandomIntBetween(mind << 6, maxd << 6);
 			if (monster == nullptr)
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::HalfTrapDamage))
-					dam /= 2;
+					dam=static_cast<int>(int64_t(dam)*(100-std::min(100,player.ResonanceEffect(50)))/100);
 			dam += player._pIGetHit * 64;
 		} else {
 			dam = RandomIntBetween(mind, maxd);
 			if (monster == nullptr)
 				if (HasAnyOf(player._pIFlags, ItemSpecialEffect::HalfTrapDamage))
-					dam /= 2;
+					dam=static_cast<int>(int64_t(dam)*(100-std::min(100,player.ResonanceEffect(50)))/100);
 			dam += player._pIGetHit;
 		}
 
@@ -1183,6 +1183,12 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 		dam -= dam * resper / 100;
 		if (&player == MyPlayer) {
 			ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
+            if(player.helysIgnoredLastDamage)return true;
+            const int reflection=player.HelysReflectDamage(player.helysLastIncoming64);
+            if(monster!=nullptr&&reflection>0&&!monster->hasNoLife()){
+                ApplyMonsterDamage(DamageType::Physical,*monster,reflection);
+                if(monster->hasNoLife())M_StartKill(*monster,player);else M_StartHit(*monster,player,reflection);
+            }
 		}
 
 		if (!player.hasNoLife()) {
@@ -1193,6 +1199,12 @@ bool PlayerMHit(Player &player, Monster *monster, int dist, int mind, int maxd, 
 
 	if (&player == MyPlayer) {
 		ApplyPlrDamage(damageType, player, 0, 0, dam, deathReason);
+            if(player.helysIgnoredLastDamage)return true;
+            const int reflection=player.HelysReflectDamage(player.helysLastIncoming64);
+            if(monster!=nullptr&&reflection>0&&!monster->hasNoLife()){
+                ApplyMonsterDamage(DamageType::Physical,*monster,reflection);
+                if(monster->hasNoLife())M_StartKill(*monster,player);else M_StartHit(*monster,player,reflection);
+            }
 	}
 
 	if (!player.hasNoLife()) {

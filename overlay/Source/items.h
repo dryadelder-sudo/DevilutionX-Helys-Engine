@@ -7,6 +7,8 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <vector>
 
 #include "DiabloUI/ui_flags.hpp"
 #include "cursor.h"
@@ -511,7 +513,15 @@ int GetGoldCursor(int value);
  */
 void SetPlrHandGoldCurs(Item &gold);
 void CreatePlrItems(Player &player);
-unsigned UpgradeMarineTestInventory(Player &player);
+struct HelysDevItemEntry {
+    int itemIndex;
+    int uniqueIndex;
+    std::string name;
+    std::string tier;
+    bool godlike;
+};
+std::vector<HelysDevItemEntry> HelysDevItems();
+bool GrantHelysDevItem(Player &player,const HelysDevItemEntry &entry);
 bool ItemSpaceOk(Point position);
 int AllocateItem();
 /**

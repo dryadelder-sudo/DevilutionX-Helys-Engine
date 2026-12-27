@@ -11,6 +11,17 @@
 #include "two_fronts/material_combat.hpp"
 
 namespace devilution::two_fronts {
+template<class Sprite>
+void TranslateHelysPalette(Sprite &sprite,const char *path)
+{
+    std::array<uint8_t,768> rgb{};
+    size_t size;
+    auto handle=OpenAsset(path,size);
+    if(!handle.ok()||size!=rgb.size()||!handle.read(rgb.data(),rgb.size()))app_fatal("Invalid Helys item palette");
+    const auto translation=Mk1PaletteTranslation(rgb,logical_palette);
+    ClxApplyTrans(sprite,translation.data());
+}
+
 
 template <class Sprite>
 void TranslateMk1Motion(Sprite &sprite, MarineArmorSkin armor = MarineArmorSkin::Light)

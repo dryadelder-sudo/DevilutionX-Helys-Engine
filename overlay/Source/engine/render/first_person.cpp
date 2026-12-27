@@ -630,6 +630,10 @@ std::vector<WorkshopCatalogEntry> ActorWorkshopCatalog;
 Vec2 ArchitectureBlankCamera{};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
+bool HelysItemPickerOpen=false;
+size_t HelysItemPage=0;
+std::string HelysItemPickerStatus;
+constexpr size_t HelysItemsPerPage=6;
 // Experimental, opt-in; regular sprites and native simulation remain unchanged.
 ActorReliefMode ReliefMode=ActorReliefMode::Off;
 bool ActorWarpEnabled=false;
@@ -6657,11 +6661,37 @@ void WorkshopButton(int slot)
         ActorWorkshopStatus="EDIT READY";
     RedrawEverything();
 }
+bool HelysItemPickerAvailable()
+{
+    return MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!gbVanilla&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureBlankActive()&&!ActorWorkshopMode&&!NativeBenchActive();
+}
+Rectangle HelysItemPickerRect(int width,int slot)
+{
+    const int w=std::min(480,width-16)/2;
+    return {{8+(slot%2)*w,72+(slot/2)*30},{w,30}};
+}
 void CompactDevButton(int slot)
 {
     const bool threeD=FirstPersonEnabled();
     if(NativeBenchActive()){NativeBenchButton(slot);return;}
     if(ActorWorkshopMode){WorkshopButton(slot);return;}
+    if(HelysItemPickerOpen) {
+        if(!HelysItemPickerAvailable()){HelysItemPickerOpen=false;return;}
+        const auto entries=HelysDevItems();
+        const size_t last=entries.empty()?0:(entries.size()-1)/HelysItemsPerPage;
+        if(slot==6){if(HelysItemPage>0)--HelysItemPage;}
+        else if(slot==7){if(HelysItemPage<last)++HelysItemPage;}
+        else if(slot==8){HelysItemPickerOpen=false;}
+        else if(slot>=0&&slot<6){
+            const auto idx=HelysItemPage*HelysItemsPerPage+slot;
+            if(idx<entries.size()){
+                const bool ok=GrantHelysDevItem(*MyPlayer,entries[idx]);
+                HelysItemPickerStatus=ok?"Granted "+entries[idx].name:"Inventory full or unavailable";
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"HELYS ITEM PICKER unique="+std::to_string(entries[idx].uniqueIndex)+" ok="+std::to_string(ok));
+            }
+        }
+        RedrawEverything();return;
+    }
     switch(slot) {
     case 0:
         OpenArchitectureEditor();
@@ -6712,10 +6742,8 @@ void CompactDevButton(int slot)
     case 11:CompactDevOpen=false;break;
     case 12:
         if(!ActorMakerEnabled){
-            if(MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureBlankActive()){
-                const unsigned upgraded=UpgradeMarineTestInventory(*MyPlayer);
-                ArchitectureEditorStatus="RARE KIT: "+std::to_string(upgraded);
-                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"MARINE RARE KIT converted="+std::to_string(upgraded));
+            if(HelysItemPickerAvailable()){
+                HelysItemPickerOpen=true;HelysItemPage=0;HelysItemPickerStatus="Select an item; tap to grant";
                 RedrawEverything();
             }
             break;
@@ -6790,7 +6818,11 @@ bool HandleCompactTouch(Point point,SDL_FingerID id,uint32_t type)
         if(slot==1)CompactSwitchView(false);
         else if(slot==2)CompactSwitchView(true);
         else if(slot==3)FirstPersonCycleRenderer();
-        else{CompactDevOpen=!CompactDevOpen;QaSandboxMenuOpen=false;}
+        else{CompactDevOpen=!CompactDevOpen;QaSandboxMenuOpen=false;HelysItemPickerOpen=false;}
+        return hit();
+    }
+    if(CompactDevOpen&&HelysItemPickerOpen) {
+        for(int i=0;i<9;++i)if(HelysItemPickerRect(width,i).contains(point)){CompactDevButton(i);return hit();}
         return hit();
     }
     if(CompactDevOpen) {
@@ -6880,15 +6912,26 @@ void DrawCompactMenu(const Surface &out)
         for(int i=0;i<CompactDevSlots;++i)if(!tools[i].empty())draw(CompactDevRect(out.w(),i),tools[i]);
         draw(Rectangle{{8,194},{std::min(480,out.w()-16),22}},ActorWorkshopStatus+" "+std::to_string(ActorWorkshopHistory->Count())+
             "/"+std::to_string(WorkshopMaxStrokes)+" Q"+std::to_string(ActorWorkshopHistory->Volume().Resolution())+(ActorWorkshopDirty?" *":""));
+    } else if(CompactDevOpen&&HelysItemPickerOpen&&HelysItemPickerAvailable()) {
+        const auto entries=HelysDevItems();
+        const size_t start=HelysItemPage*HelysItemsPerPage;
+        for(size_t i=0;i<HelysItemsPerPage&&start+i<entries.size();++i){
+            const auto &entry=entries[start+i];
+            draw(HelysItemPickerRect(out.w(),static_cast<int>(i)),entry.name+(entry.tier.empty()?"":" "+entry.tier)+(entry.godlike?" (G)":" (R)"));
+        }
+        draw(HelysItemPickerRect(out.w(),6),"PREV");draw(HelysItemPickerRect(out.w(),7),"NEXT");
+        draw(HelysItemPickerRect(out.w(),8),"BACK");
+        draw(HelysItemPickerRect(out.w(),9),std::to_string(HelysItemPage+1)+"/"+std::to_string(std::max<size_t>(1,(entries.size()+HelysItemsPerPage-1)/HelysItemsPerPage)));
+        DrawString(out,HelysItemPickerStatus,Rectangle{{8,224},{std::min(480,out.w()-16),24}},{.flags=UiFlags::ColorWhite|UiFlags::AlignCenter});
     } else if(CompactDevOpen) {
         const std::array<std::string,CompactDevSlots> names{
             ActorWorkshopMode?"FOCUS":"WORLD EDITOR",ArchitectureBlankActive()?"GENERATED":"BLANK CANVAS",
             "FOV "+std::to_string(TouchFovPresets[TouchFovIndex]),CaptureFailed?"CAP ERR":"CAP",
             "REPORT","SHOT",VkWorldLabel,VkProbeLabel,
-            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"RARE KIT",ActorWarpEnabled?"WARP ON":"WARP OFF",
+            QaSandboxSession?(QaSandboxPause.mode==QaPauseMode::Actors?"LAB ACTORS":QaSandboxPause.mode==QaPauseMode::All?"LAB PAUSED":"LAB MENU"):"QA LAB","AUTO QA",CompactHud?"HUD ON":"HUD OFF","BACK",ActorMakerEnabled?std::array<const char *,4>{"RELIEF OFF","RELIEF ON","RELIEF DEEP","RELIEF GRID"}[unsigned(ReliefMode)]:"ITEMY",ActorWarpEnabled?"WARP ON":"WARP OFF",
             ActorWorkshopMode?"EXIT ACTOR":"ACTOR LAB",ActorWorkshopMode?(ActorWorkshopGrid?"GRID ON":"GRID OFF"):"LIVE BENCH"};
         for(int i=0;i<CompactDevSlots;++i)
-            if((ActorMakerEnabled||i<12||i>14||(i==12&&leveltype==DTYPE_TOWN&&MyPlayer!=nullptr&&MyPlayer->IsTwoFrontsMarine()&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureBlankActive()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
+            if((ActorMakerEnabled||i<12||i>14||(i==12&&HelysItemPickerAvailable()))&&!names[i].empty()&&(!ActorWorkshopMode||i==0||i==4||i==5||i==11||i==14||i==15))
                 draw(CompactDevRect(out.w(),i),names[i]);
         if(!ActorWorkshopMode&&!ArchitectureEditorAvailable()&&!ArchitectureEditorStatus.empty())
             DrawString(out,ArchitectureEditorStatus,Rectangle{{8,194},{std::min(480,out.w()-16),18}},
@@ -8702,12 +8745,22 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 	}
 	for (const Player &player : Players) {
 		if (!NativeBenchActive()&&(&player != MyPlayer || IsoCapture) && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites) {
+            const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
+            const auto *tint=eternal?GetHelysArmorTint():nullptr;
             if(IsoCapture) {
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
-                sprites.push_back({position,player.currentSprite(),nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),
+                sprites.push_back({position,player.currentSprite(),tint,LightAt(player.position.tile.x,player.position.tile.y,0),
                     1.8,(&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position)),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
-            } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, nullptr, false,
+            } else AddSprite(sprites, player.position.tile, player.currentSprite(), 1.8, 0, tint, false,
                 { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
+            if(eternal){
+                const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
+                const auto direction=IsoCapture?player._pdir:ViewDirection(player._pdir,position);
+                const Displacement facing(player._pdir);
+                const double len=std::max(1.,std::hypot(double(facing.deltaX),double(facing.deltaY)));
+                const Vec2 anchor=position-Vec2{facing.deltaX/len,facing.deltaY/len}*.15;
+                sprites.push_back({anchor,GetHelysThrusters(unsigned(direction)),nullptr,0,.68,ArchitectureFootHeight(position)+.62,false,{}});
+            }
             if (player.HasHorizon() && !player.hasNoLife()) {
                 const bool block=player._pmode==PM_BLOCK;
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());

@@ -157,6 +157,10 @@ bool IsHellfireSpellBookValid(const Item &spellBook)
 
 bool IsItemValid(const Player &player, const Item &item)
 {
+	if (two_fronts::IsDefenseItem(item.IDidx))
+        return !gbIsMultiplayer && !gbVanilla && item._iMagical==ITEM_QUALITY_UNIQUE && two_fronts::DefenseItemKind(item.IDidx,item._iUid)!=two_fronts::DefenseKind::None;
+    if (two_fronts::IsResonanceItem(item.IDidx))
+        return !gbIsMultiplayer && !gbVanilla && item._iMagical==ITEM_QUALITY_UNIQUE && two_fronts::IsResonanceUnique(item.IDidx,item._iUid);
 	if (two_fronts::IsSonoItem(item.IDidx) || two_fronts::IsHorizonItem(item.IDidx))
 		return !gbIsMultiplayer && !gbVanilla && two_fronts::HelysClassAllows(player.HelysEquipClass(), player.HelysEquipItem(item));
 	if (!gbIsMultiplayer)

@@ -1185,9 +1185,9 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 #endif
 	int ac = player.GetArmor();
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::ACAgainstDemons) && monster.data().monsterClass == MonsterClass::Demon)
-		ac += 40;
+		ac += player.ResonanceEffect(40);
 	if (HasAnyOf(player.pDamAcFlags, ItemSpecialEffectHf::ACAgainstUndead) && monster.data().monsterClass == MonsterClass::Undead)
-		ac += 20;
+		ac += player.ResonanceEffect(20);
 	hit += 2 * (monster.level(sgGameInitInfo.nDifficulty) - player.getCharacterLevel())
 	    + 30
 	    - ac;
@@ -1224,11 +1224,17 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 			dam = std::max(dam - reflectedDamage, 0);
 		}
 		ApplyPlrDamage(DamageType::Physical, player, 0, 0, dam);
+        if(player.helysIgnoredLastDamage)return;
+        const int reflection=player.HelysReflectDamage(player.helysLastIncoming64);
+        if(reflection>0&&!monster.hasNoLife()){
+            ApplyMonsterDamage(DamageType::Physical,monster,reflection);
+            if(monster.hasNoLife())M_StartKill(monster,player);else M_StartHit(monster,player,reflection);
+        }
 	}
 
 	// Reflect can also kill a monster, so make sure the monster is still alive
 	if (HasAnyOf(player._pIFlags, ItemSpecialEffect::Thorns) && monster.mode != MonsterMode::Death) {
-		const int mdam = (GenerateRnd(3) + 1) << 6;
+		const int mdam = player.ResonanceEffect((GenerateRnd(3) + 1) << 6);
 		ApplyMonsterDamage(DamageType::Physical, monster, mdam);
 		if (monster.hasNoLife())
 			M_StartKill(monster, player);
@@ -1244,7 +1250,7 @@ void MonsterAttackPlayer(Monster &monster, Player &player, int hit, int minDam, 
 		return;
 	}
 	StartPlrHit(player, dam, false);
-	if ((monster.flags & MFLAG_KNOCKBACK) != 0) {
+	if ((monster.flags & MFLAG_KNOCKBACK) != 0 && !player.HelysImmuneToKnockback()) {
 		if (player._pmode != PM_GOTHIT)
 			StartPlrHit(player, 0, true);
 
@@ -3885,6 +3891,7 @@ void ApplyMonsterDamage(DamageType damageType, Monster &monster, int damage)
 
 void MonsterReducePlayerAttribute(Monster &monster, Player &player)
 {
+    if(player.HelysImmuneToAttributeLoss())return;
 	if (&player != MyPlayer)
 		return;
 
@@ -4603,6 +4610,7 @@ void MissToMonst(Missile &missile, Point position)
 		if (IsAnyOf(monster.type().type, MT_NSNAKE, MT_RSNAKE, MT_BSNAKE, MT_GSNAKE))
 			return;
 
+		if(player->HelysImmuneToKnockback()||player->helysIgnoredLastDamage)return;
 		if (player->_pmode != PM_GOTHIT && player->_pmode != PM_DEATH)
 			StartPlrHit(*player, 0, true);
 		const Point newPosition = oldPosition + GetDirection(missile.position.start, oldPosition);

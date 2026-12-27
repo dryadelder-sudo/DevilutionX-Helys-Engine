@@ -503,13 +503,21 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
         const int y=spriteBufferPosition.y-(block?0:sprite.height()/3);
         ClxDrawBlended(out,{center-field.width()/2+(block?offsets[facing]*sprite.width()/24:offsets[facing]*sprite.width()/12),y},field);
     };
+    const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
+    const auto drawThrusters=[&](bool back){
+        if(!eternal||back==rear)return;
+        const auto pack=GetHelysThrusters(facing);
+        ClxDraw(out,{spriteBufferPosition.x+sprite.width()/2-pack.width()/2,spriteBufferPosition.y-sprite.height()/4},pack);
+    };
+    drawThrusters(true);
     drawHorizon(true);
 
 	if (&player == PlayerUnderCursor)
 		ClxDrawOutlineSkipColorZero(out, GetPlayerOutlineColor(player.getId()), spriteBufferPosition, sprite);
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
-		ClxDraw(out, spriteBufferPosition, sprite);
+		if(eternal)ClxDrawTRN(out,spriteBufferPosition,sprite,GetHelysArmorTint());else ClxDraw(out, spriteBufferPosition, sprite);
+        drawThrusters(false);
         drawHorizon(false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
@@ -517,13 +525,20 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
+        drawThrusters(false);
         drawHorizon(false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
-	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
+	if(eternal){
+        std::array<uint8_t,256> tint{};
+        const auto *translation=GetHelysArmorTint();
+        for(size_t i=0;i<tint.size();++i)tint[i]=LightTables[lightTableIndex][translation[i]];
+        ClxDrawTRN(out,spriteBufferPosition,sprite,tint.data());
+    }else ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
+    drawThrusters(false);
     drawHorizon(false);
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }

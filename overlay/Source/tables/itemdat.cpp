@@ -556,6 +556,8 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
     if (value == "TF_HORIZON_STATS") return IPL_TF_HORIZON_STATS;
     if (value == "TF_HORIZON_BLOCK") return IPL_TF_HORIZON_BLOCK;
     if (value == "TF_HORIZON_ENERGY") return IPL_TF_HORIZON_ENERGY;
+    if (value == "TF_RESONANCE") return IPL_TF_RESONANCE;
+    if (value == "TF_DEFENSE") return IPL_TF_DEFENSE;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -649,6 +651,14 @@ void LoadItemDat()
     LoadItemDatFromFile(horizons,horizonFilename,two_fronts::HorizonMappingBase);
     if (AllItemsList.size() != two_fronts::HorizonItemBase + 3)
         DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon item catalog");
+    const std::string_view resonanceFile="txtdata\\items\\two_fronts_resonance.tsv";
+    auto resonance=DataFile::loadOrDie(resonanceFile);
+    LoadItemDatFromFile(resonance,resonanceFile,two_fronts::ResonanceMapping);
+    if(AllItemsList.size()!=two_fronts::ResonanceItemIndex+1) DisplayFatalErrorAndExit("Two Fronts","Invalid Resonance item catalog");
+    const std::string_view defenseFile="txtdata\\items\\two_fronts_defense.tsv";
+    auto defense=DataFile::loadOrDie(defenseFile);
+    LoadItemDatFromFile(defense,defenseFile,two_fronts::DefenseMappingBase);
+    if(AllItemsList.size()!=two_fronts::DefenseItemBase+two_fronts::DefenseItemCount) DisplayFatalErrorAndExit("Two Fronts","Invalid defensive item catalog");
 	lua::ItemDataLoaded();
 }
 
@@ -726,6 +736,20 @@ void LoadUniqueItemDat()
             if(idx<0 || idx>=255 || UniqueItems[idx].UIItemId != AllItemsList[two_fronts::HorizonItemBase+i].iItemId || UniqueItems[idx].UINumPL!=4)
                 DisplayFatalErrorAndExit("Two Fronts", "Invalid Horizon unique catalog");
         }
+    const std::string_view resonanceFile="txtdata\\items\\two_fronts_resonance_unique.tsv";
+    auto resonance=DataFile::loadOrDie(resonanceFile);
+    LoadUniqueItemDatFromFile(resonance,resonanceFile,two_fronts::ResonanceUniqueMapping);
+    const int uid=two_fronts::ResonanceUniqueIndex();
+    if(uid<0||uid>=255||UniqueItems[uid].UIItemId!=AllItemsList[two_fronts::ResonanceItemIndex].iItemId||UniqueItems[uid].UINumPL!=1)
+        DisplayFatalErrorAndExit("Two Fronts","Invalid Resonance unique catalog");
+    const std::string_view defenseFile="txtdata\\items\\two_fronts_defense_unique.tsv";
+    auto defense=DataFile::loadOrDie(defenseFile);
+    LoadUniqueItemDatFromFile(defense,defenseFile,two_fronts::DefenseUniqueMappingBase);
+    for(int idx=two_fronts::DefenseItemBase;idx<two_fronts::DefenseItemBase+two_fronts::DefenseItemCount;++idx){
+        const int defensiveUid=two_fronts::DefenseUniqueIndex(idx);
+        if(defensiveUid<0||defensiveUid>=255||UniqueItems[defensiveUid].UIItemId!=AllItemsList[idx].iItemId||UniqueItems[defensiveUid].UINumPL!=1)
+            DisplayFatalErrorAndExit("Two Fronts","Invalid defensive unique catalog");
+    }
 	lua::UniqueItemDataLoaded();
 }
 

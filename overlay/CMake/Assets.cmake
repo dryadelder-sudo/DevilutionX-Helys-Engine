@@ -51,6 +51,10 @@ set(devilutionx_assets
   two_fronts/models/minigun-CC-BY-3.0.txt
   two_fronts/models/sniper-CC-BY-3.0.txt
   two_fronts/models/pistol-CC-BY-4.0.txt
+  two_fronts/resonance/inventory.clx
+  two_fronts/resonance/palette.rgb
+  two_fronts/resonance/thrusters.clx
+  two_fronts/resonance/thrusters.rgb
   two_fronts/event_horizon/inventory.clx
   two_fronts/event_horizon/field.clx
   two_fronts/event_horizon/field_directions.clx
@@ -195,6 +199,10 @@ set(devilutionx_assets
   two_fronts/mk1/walk.clx
   txtdata/items/two_fronts_sono.tsv
   txtdata/items/two_fronts_unique.tsv
+  txtdata/items/two_fronts_defense.tsv
+  txtdata/items/two_fronts_defense_unique.tsv
+  txtdata/items/two_fronts_resonance.tsv
+  txtdata/items/two_fronts_resonance_unique.tsv
   txtdata/items/two_fronts_horizon.tsv
   txtdata/items/two_fronts_horizon_unique.tsv
   two_fronts/sono_laser/floor.clx
