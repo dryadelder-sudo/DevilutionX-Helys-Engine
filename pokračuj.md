@@ -1,5 +1,13 @@
 # Pokračuj — Helys Engine / Two Fronts
 
+## 0.9.22 — Horizon block poses and generic FPL import (2026-12-28; partial integration)
+
+Exact source `dc53b9ef94e0db83b9fb297b87a4ed92ac8c25b4`, tree `1ea362322aade08ed0f5c92572687047e7b5c8d5`, versionCode 31; manifest 1882 files, digest `9816a39bb33fa1c01b869a85384fae118bd0c9b1b05f29405e5054f739121535`. Maintainer requested one signed Android build with Horizon correction and Kayo-style MAIN FPS/ISO3D. Current candidate is **partial**: existing Helys world stays the primary generator, neither Kayo's world/level placement nor his renderer is imported. No outside mesh or texture packs bundled. The generic local FPL1/FPL2 importer splits multi-mesh input, bounds geometry, retains UV, ignores embedded textures, uses original procedural surfaces and registers stable shared-world custom catalog slots. Existing Vulkan and FPS firearm/shield effects remain in place. Android SAF accepts .fpl/.bin via model staging alongside .glb. Increased vertical-look slope and enabled mouse vertical input; not full perspective camera rotation.
+
+Horizon uses original Helys sprites projected to eight directions and nine energy sizes, driven by native block progress (raise, hold, retract), independent of armor tier. Stand/walk native shield graphic suppressed for Horizon; native block wrist movement retained, but its baked buckler may still be visible during block. Existing normal shields unchanged. FPS Horizon size reduced; gold Event variant retained. No loot catalogue change. All classes and hand attachment accuracy require handset validation. No protected game assets added.
+
+Host checks: 20 C++ contracts (19 portable tests + native missile tokenizer), 10 CI and 9 catalog Python tests, two Java contracts via local compiler module, 201 CMake asset inventory and attribution passed. Native Android compilation/signing and real-device validation pending. Next: verify restricted pre-CI checkpoint, owner-dispatch one authorized signed build, report link without polling. Remaining work: generalized automatic scene placement and genuine fully rotated perspective camera; no exact existing level/asset reconstruction, no BTSX/Daggerfall. Test Horizon across tiers/directions/classes, especially native block art and FPS/ISO alignment.
+
 ## Asset rights correction policy (2026-12-28)
 
 Maintainer requested a public commitment to review and remove or replace any inadvertently included asset with incompatible license terms. See the root Helys notice and its identical overlay/Windows copies on main. Keep the upstream Sustainable Use License unchanged. Carry this notice into the next authorized prepared source and all distribution notices; no changes to the current source pin or published APK, no CI dispatch.
