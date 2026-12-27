@@ -30,6 +30,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 - **WIP po 0.9.16 — damage a názvy schválené uživatelem:** zdroj cff47cf973c0e5268e0b00c22b013c2593edf7b1, digest 842eefe18775d84e8692d83ef4370f7da0c03428a24a1324bc3d3f82e5d18d03, 1747 souborů. Pistole/Gatling: Conventional 1–4, Sono-Laser 3–7, Sono-Plasma 5–9, Sono-Resonance 10–15, Gravity 15–20; sniper 12/24/32/56/76. Názvy s pomlčkou a mezerami shodné v tabulce a registru. 12 C++ + 7 Python + 2 Java prošlo. CI pin zůstává na ověřeném 0.9.16, žádný nový build. Před dalším schváleným buildem aktualizovat verzi a přesný pin. Další opravy: Gravity AoE i při fyzickém zásahu stěny/neúspěšném rollu, skutečný vizuál 3×3 a spojovací geometrie sniperky. Detaily diagnostiky v PROJECT_STATE.md.
 
+- [Ověřená owner-only záloha damage WIP](https://drive.google.com/file/d/1G9SSA3W47eGmyuiG9rGSZYNamvGXm5_a/view), SHA256 ae8ec6699a2ad4f57d72278d5124fd9330c6271224e02f0ea824adfb89514620; nezaměňovat WIP manifest s aktuálním release CI pinem.
+
 - **0.9.16 build #13 ÚSPĚCH** — [run 52037976696](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52037976696). ARM64 org.helys.engine 0.9.16/code 25, původní podpis, přesný zdroj, APK a LGPL relink ověřeny; artifact 17947551398, source/kit 17946519849, relink 17947850504. Samostatný APK uložen do Library. Přesné hashe v PROJECT_STATE.md. Další krok je test FPS hit anchor na telefonu, žádný nový build.
 
 - Ověřená owner-only záloha 0.9.16: [část 1](https://drive.google.com/file/d/18rD25NTuGL8qLIDfQqWz0rUth7i7NdSa/view) a [část 2](https://drive.google.com/file/d/1Q9OsFDE2d72N5YxgTL_nFfixagB3jR8V/view), přesná SHA256 a checkpoint main v PROJECT_STATE.md. Hodinová automatizace pozastavena.
