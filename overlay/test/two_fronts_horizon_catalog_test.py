@@ -48,6 +48,13 @@ class HorizonCatalog(unittest.TestCase):
         renderer=Path('Source/engine/render/first_person.cpp').read_text()
         self.assertIn('HorizonViewScale(maxWidth,maxHeight)',renderer)
         self.assertNotIn('std::min(maxWidth/128.,maxHeight/192.)',renderer)
+    def test_original_guard_routes(self):
+        player=Path('Source/player.h').read_text().split('ClxSprite equipmentRenderSprite() const',1)[1].split('getRenderingOffset',1)[0]
+        self.assertIn('player_graphic::Stand',player)
+        self.assertNotIn('player_graphic::Attack',player)
+        self.assertNotIn('IsTwoFrontsMarine()',player)
+        self.assertIn('EmitHorizonGuard',Path('Source/engine/render/scrollrt.cpp').read_text())
+        self.assertIn('EmitHorizonGuard',Path('Source/engine/render/first_person.cpp').read_text())
     def test_tier3_only_unique_routing(self):
         src=Path('Source/two_fronts/native_items.hpp').read_text()
         self.assertIn('HorizonUniqueItem = HorizonItemBase + 2',src)

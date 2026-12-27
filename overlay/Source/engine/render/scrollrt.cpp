@@ -7,6 +7,8 @@
 #include "engine/render/first_person.hpp"
 
 #include <cmath>
+#include <array>
+#include <vector>
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include <chrono>
 
@@ -478,6 +480,43 @@ uint8_t GetPlayerOutlineColor(int id)
 	return PlayerOutlineColors[id];
 }
 
+// Original Helys arm mesh projected into the native 2D view.
+// Painter ordering is local to the arm; the owning actor controls front/back.
+void DrawHorizonGuard2D(const Surface& out,Point root,Direction facing,double pose,
+    double bodyHeight,double fieldHeight,bool gold)
+{
+    const Displacement f(facing);
+    const double len=std::max(1.,std::hypot(double(f.deltaX),double(f.deltaY)));
+    struct Vertex {double x,y,depth;};
+    struct Face {std::array<Vertex,3> v;double depth;uint8_t color;};
+    const auto project=[&](two_fronts::HorizonGuardPoint p) {
+        const double dx=(f.deltaX*p.forward+f.deltaY*p.left)/len;
+        const double dy=(f.deltaY*p.forward-f.deltaX*p.left)/len;
+        return Vertex{root.x+(dx-dy)*32,root.y+(dx+dy)*16-p.z*32,dx+dy+p.z*.5};
+    };
+    std::vector<Face> faces;faces.reserve(96);
+    two_fronts::EmitHorizonGuard(two_fronts::HorizonGuardRig(pose,bodyHeight,fieldHeight),
+        [&](const two_fronts::HorizonGuardFace& face){
+            const std::array<Vertex,3> v{project(face.points[0]),project(face.points[1]),project(face.points[2])};
+            faces.push_back({v,(v[0].depth+v[1].depth+v[2].depth)/3.,two_fronts::HorizonGuardColor(face.material,gold)});
+        });
+    std::sort(faces.begin(),faces.end(),[](const Face& a,const Face& b){return a.depth<b.depth;});
+    const auto edge=[](const Vertex& a,const Vertex& b,double x,double y){return (b.x-a.x)*(y-a.y)-(b.y-a.y)*(x-a.x);};
+    for(const auto& face:faces) {
+        const auto& v=face.v;
+        const double area=edge(v[0],v[1],v[2].x,v[2].y);
+        if(std::abs(area)<1e-6)continue;
+        const int x0=std::max(0,int(std::floor(std::min({v[0].x,v[1].x,v[2].x}))));
+        const int x1=std::min(out.w()-1,int(std::ceil(std::max({v[0].x,v[1].x,v[2].x}))));
+        const int y0=std::max(0,int(std::floor(std::min({v[0].y,v[1].y,v[2].y}))));
+        const int y1=std::min(out.h()-1,int(std::ceil(std::max({v[0].y,v[1].y,v[2].y}))));
+        for(int y=y0;y<=y1;++y)for(int x=x0;x<=x1;++x) {
+            if(edge(v[0],v[1],x+.5,y+.5)*area>=0&&edge(v[1],v[2],x+.5,y+.5)*area>=0
+                &&edge(v[2],v[0],x+.5,y+.5)*area>=0)out[{x,y}]=face.color;
+        }
+    }
+}
+
 /**
  * @brief Render a player sprite
  * @param out Output buffer
@@ -497,9 +536,10 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
     const bool rear=facing>=3&&facing<=5;
     const auto drawHorizon = [&](bool back) {
         if (rear!=back || !player.HasHorizon() || player.hasNoLife()) return;
-        const double pose = two_fronts::HorizonBlockPose(player._pmode == PM_BLOCK,
-            double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction);
-        const auto field = GetHorizonPoseSprite(pose,facing,player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
+        const double pose = two_fronts::HorizonGuardPhase(two_fronts::HorizonBlockPose(player._pmode == PM_BLOCK,
+            double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction));
+        const bool gold=player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event;
+        const auto field = GetHorizonPoseSprite(pose,facing,gold);
         const int center=spriteBufferPosition.x+sprite.width()/2;
         const auto anchor=two_fronts::HorizonAttach(pose);
         const Displacement f(player._pdir);
@@ -508,6 +548,9 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
         const double dy=(f.deltaY*anchor.forward-f.deltaX*anchor.left)/len;
         const int x=center-field.width()/2+int(std::lround((dx-dy)*32));
         const int y=spriteBufferPosition.y+int(std::lround((dx+dy)*16-anchor.elevation*32));
+        if(player._pmode==PM_BLOCK)
+            DrawHorizonGuard2D(out,{center,spriteBufferPosition.y},player._pdir,pose,
+                double(sprite.height())/32.,double(field.height())/32.,gold);
         ClxDrawBlended(out,{x,y},field);
     };
     const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();

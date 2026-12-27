@@ -2589,12 +2589,10 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 	if (HeadlessMode)
 		return;
 
-	// Native block timing remains authoritative. Preload shield-free pose art for
-	// Horizon presentation so a baked native buckler is never shown.
-	if (graphic == player_graphic::Block && player.HasHorizon() && !player.IsTwoFrontsMarine()) {
+	// The original Helys gauntlet is an independent articulated guard layer.
+	// Native combat timing stays intact, but the baked buckler is not drawn.
+	if (graphic == player_graphic::Block && player.HasHorizon())
 		LoadPlrGFX(player, player_graphic::Stand);
-		LoadPlrGFX(player, player_graphic::Attack);
-	}
 	auto &animationData = player.AnimationData[static_cast<size_t>(graphic)];
 	if (animationData.sprites)
 		return;

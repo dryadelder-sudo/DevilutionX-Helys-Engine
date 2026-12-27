@@ -6,8 +6,11 @@ SceneView perspectivePitch flag controls actual pitch basis; Pitch remains
 center ray slope for native traces. WorldCameraPush adds pitchCos/pitchSin.
 Run the geometry recipe, world probe, scene and Horizon portable tests.
 The indexed Vulkan energy field uses coverage dithering, not true alpha
-compositing. Shieldless attack-pose fallback is temporary; do not describe
-it as exact native guard movement.
+compositing. The approved original Helys guard replaces the attack-pose fallback.
+HorizonGuardRig/EmitHorizonGuard provide original articulated alloy geometry,
+shared wrist attachment and nine pose phases; DrawHorizonGuard2D projects it
+and VisitSceneObjects submits it to the shared world. Native combat clock
+and shieldless stand body retained. No native guard artwork is reconstructed.
 
 
 This is the maintainers' repeatable workflow for the current DevX – Helys Engine

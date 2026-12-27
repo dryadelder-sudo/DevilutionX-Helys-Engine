@@ -1,6 +1,9 @@
 #pragma once
 
 #include <cstdint>
+#include <array>
+#include <algorithm>
+#include <cmath>
 #include <string_view>
 
 namespace devilution::two_fronts {
@@ -70,9 +73,70 @@ constexpr unsigned HorizonFrameHeight(unsigned frame) {return 42+(HorizonFullHei
 constexpr double HorizonViewScale(double width,double height) {
     return width/HorizonFullWidth<height/HorizonFullHeight?width/HorizonFullWidth:height/HorizonFullHeight;
 }
-constexpr unsigned HorizonGuardFrame(unsigned count,double pose)
+// Original articulated Helys guard gauntlet. Body art is not altered:
+// the mechanical sleeve replaces the block presentation as a separate layer.
+// Dimensions are actor-local tile units; wrist is the actual field center.
+struct HorizonGuardPoint {
+    double forward,left,z;
+    constexpr HorizonGuardPoint operator+(HorizonGuardPoint b) const {return {forward+b.forward,left+b.left,z+b.z};}
+    constexpr HorizonGuardPoint operator-(HorizonGuardPoint b) const {return {forward-b.forward,left-b.left,z-b.z};}
+    constexpr HorizonGuardPoint operator*(double n) const {return {forward*n,left*n,z*n};}
+};
+constexpr double HorizonGuardPhase(double pose) {
+    return double(HorizonPoseFrame(pose))/(HorizonPoseCount-1);
+}
+struct HorizonGuardJoints {HorizonGuardPoint shoulder,elbow,wrist;double radius;};
+inline HorizonGuardJoints HorizonGuardRig(double pose,double bodyHeight,double fieldHeight)
 {
-    return count<2?0:unsigned(HorizonPoseFrame(pose)*(count-1)/(HorizonPoseCount-1));
+    pose=HorizonGuardPhase(pose);
+    bodyHeight=std::clamp(bodyHeight,.75,3.);
+    const auto anchor=HorizonAttach(pose);
+    const double r=std::clamp(bodyHeight*.065,.055,.14);
+    return {{-.035,.22,bodyHeight*.72},
+        {-.10+.26*pose,.34-.13*pose,bodyHeight*(.54+.10*pose)},
+        {anchor.forward,anchor.left,anchor.elevation+fieldHeight*.5},r};
+}
+struct HorizonGuardFace {std::array<HorizonGuardPoint,3> points;unsigned material;};
+// Native global palette ramps (gray, blue, gold); no source art needed.
+constexpr uint8_t HorizonGuardColor(unsigned face,bool gold) {
+    return face==4?(gold?194:178):face==0?252:face==1?248:face==2?244:241;
+}
+inline HorizonGuardPoint HorizonGuardCross(HorizonGuardPoint a,HorizonGuardPoint b) {
+    return {a.left*b.z-a.z*b.left,a.z*b.forward-a.forward*b.z,a.forward*b.left-a.left*b.forward};
+}
+inline HorizonGuardPoint HorizonGuardUnit(HorizonGuardPoint a) {
+    const double n=std::sqrt(a.forward*a.forward+a.left*a.left+a.z*a.z);
+    return n>1e-8?a*(1./n):HorizonGuardPoint{1,0,0};
+}
+// Six-sided alloy segments, knuckle and emitter cuff. Explicit caps and
+// alternating facets create an original readable mechanical silhouette.
+template<class Submit>
+inline void EmitHorizonGuard(const HorizonGuardJoints& rig,Submit&& submit)
+{
+    const auto segment=[&](HorizonGuardPoint a,HorizonGuardPoint b,double ra,double rb,unsigned accent) {
+        const auto axis=HorizonGuardUnit(b-a);
+        const auto u=HorizonGuardUnit(HorizonGuardCross(axis,std::abs(axis.z)<.9?HorizonGuardPoint{0,0,1}:HorizonGuardPoint{0,1,0}));
+        const auto v=HorizonGuardCross(axis,u);
+        std::array<HorizonGuardPoint,6> from{},to{};
+        for(unsigned i=0;i<6;++i) {
+            const double angle=double(i)*3.14159265358979323846/3.;
+            const auto normal=u*std::cos(angle)+v*std::sin(angle);
+            from[i]=a+normal*ra;to[i]=b+normal*rb;
+        }
+        for(unsigned i=0;i<6;++i) {
+            const auto n=(i+1)%6;const unsigned m=accent?accent:1+i%3;
+            submit(HorizonGuardFace{{from[i],to[i],to[n]},m});
+            submit(HorizonGuardFace{{from[i],to[n],from[n]},m});
+            submit(HorizonGuardFace{{a,from[n],from[i]},0});
+            submit(HorizonGuardFace{{b,to[i],to[n]},0});
+        }
+    };
+    const auto upper=rig.elbow-rig.shoulder;
+    const auto lower=rig.wrist-rig.elbow;
+    segment(rig.shoulder,rig.elbow,rig.radius*1.2,rig.radius*.88,0);
+    segment(rig.elbow-upper*.10,rig.elbow+lower*.12,rig.radius,rig.radius,2);
+    segment(rig.elbow,rig.wrist,rig.radius*.92,rig.radius*.67,0);
+    segment(rig.wrist-lower*.20,rig.wrist+lower*.04,rig.radius*1.08,rig.radius*.96,4);
 }
 
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked

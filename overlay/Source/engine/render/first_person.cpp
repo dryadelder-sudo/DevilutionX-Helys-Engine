@@ -1727,7 +1727,7 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 	shieldRaise += std::clamp(goal - shieldRaise, -dt * 9.0, dt * 13.0);
 	if (shield != nullptr) {
 		const bool horizon = two_fronts::IsHorizonItem(shield->IDidx);
-        const double pose = horizon ? two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,progress) : shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
+        const double pose = horizon ? two_fronts::HorizonGuardPhase(two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,progress)) : shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
 		DrawViewItem(out, *shield, out.w() * (0.18 + 0.27 * pose),
 		    out.h() * (1.02 - 0.14 * pose) + bob * (1.0 - pose),
 		    out.w() * (horizon ? 0.33 : 0.27 + 0.11 * pose), out.h() * (horizon ? 0.60 : 0.48 + 0.17 * pose),
@@ -8927,7 +8927,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                 sprites.push_back({anchor,GetHelysThrusters(unsigned(direction)),nullptr,0,.68,ArchitectureFootHeight(position)+.62,false,{}});
             }
             if (player.HasHorizon() && !player.hasNoLife()) {
-                const double pose=two_fronts::HorizonBlockPose(player._pmode==PM_BLOCK,double(player.AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction);
+                const double pose=two_fronts::HorizonGuardPhase(two_fronts::HorizonBlockPose(player._pmode==PM_BLOCK,double(player.AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction));
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
                 const auto direction=IsoCapture?player._pdir:ViewDirection(player._pdir,position);
                 const auto field=GetHorizonPoseSprite(pose,unsigned(direction),player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
@@ -8937,7 +8937,22 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                 const Vec2 left{front.y,-front.x};
                 const auto attach=two_fronts::HorizonAttach(pose);
                 const Vec2 anchor=position+front*attach.forward+left*attach.left;
-                sprites.push_back({anchor,field,nullptr,0,1.18,ArchitectureFootHeight(position)+attach.elevation,false,{},false,{},0,true});
+                const double feet=&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position);
+                if(player._pmode==PM_BLOCK) {
+                    const bool gold=player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event;
+                    const auto rig=two_fronts::HorizonGuardRig(pose,player.equipmentRenderSprite().height()*1.8/96.,field.height()*1.18/96.);
+                    const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
+                    two_fronts::EmitHorizonGuard(rig,[&](const two_fronts::HorizonGuardFace& face){
+                        std::array<MeshVertex,3> vertices;
+                        for(size_t i=0;i<3;++i) {
+                            const auto& p=face.points[i];
+                            vertices[i]={position+front*p.forward+left*p.left,feet+p.z,0,0};
+                        }
+                        const uint8_t color=two_fronts::HorizonGuardColor(face.material,gold);
+                        SubmitSceneTriangle(out,pixelDepths,view,{vertices,{&color,1,1,0}});
+                    });
+                }
+                sprites.push_back({anchor,field,nullptr,0,1.18,feet+attach.elevation,false,{},false,{},0,true});
             }
         }
 	}

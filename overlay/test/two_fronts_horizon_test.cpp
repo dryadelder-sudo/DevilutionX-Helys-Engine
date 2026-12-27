@@ -11,7 +11,31 @@ int main()
 {
     static_assert(HorizonAttach(1).forward>HorizonAttach(0).forward);
     static_assert(HorizonAttach(1).left<HorizonAttach(0).left);
-    static_assert(HorizonGuardFrame(9,1)==8&&HorizonGuardFrame(9,0)==0);
+    static_assert(HorizonGuardPhase(0)==0&&HorizonGuardPhase(1)==1);
+    // All nine phases are original articulated geometry. Test generic body
+    // sizes (including all tier/class proportions) and all world directions.
+    for(double body:{.8,1.3,1.7,2.1,2.8,3.3})for(unsigned i=0;i<HorizonPoseCount;++i) {
+        const double phase=double(i)/8;
+        const double fieldHeight=HorizonFrameHeight(i)*1.18/96.;
+        const auto joints=HorizonGuardRig(phase,body,fieldHeight);
+        const auto screen=HorizonAttach(phase);
+        assert(std::abs(joints.wrist.forward-screen.forward)<1e-10);
+        assert(std::abs(joints.wrist.left-screen.left)<1e-10);
+        assert(std::abs(joints.wrist.z-screen.elevation-fieldHeight*.5)<1e-10);
+        unsigned faces=0;
+        EmitHorizonGuard(joints,[&](const HorizonGuardFace& face){
+            ++faces;
+            assert(face.material<=4);
+            for(const auto& p:face.points)for(unsigned d=0;d<8;++d) {
+                const double a=d*3.14159265358979323846/4;
+                const double x=std::cos(a)*p.forward+std::sin(a)*p.left;
+                const double y=std::sin(a)*p.forward-std::cos(a)*p.left;
+                assert(std::isfinite(x)&&std::isfinite(y)&&std::isfinite(p.z));
+            }
+        });
+        assert(faces==96);
+    }
+    assert(HorizonGuardRig(1,1.7,1.77).wrist.forward>HorizonGuardRig(0,1.7,.52).wrist.forward);
     static_assert(HorizonFrameWidth(0)==28&&HorizonFrameHeight(0)==42);
     static_assert(HorizonFrameWidth(8)==96&&HorizonFrameHeight(8)==144);
     static_assert(HorizonViewScale(192,288)==2);

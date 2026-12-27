@@ -1,5 +1,26 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.23 candidate — original Horizon guard / live recipes / perspective camera
+
+Maintainer explicitly accepted an original Helys arm animation instead of
+the native baked-buckler block art. Native combat timing remains authoritative;
+all Horizon-equipped classes (including Marine) use shield-free stand body
+during block plus a new articulated alloy shoulder, elbow and emitter cuff.
+Analytic rig, 96 triangles, nine synchronized phases, shared wrist/field
+attachment; 2D projected mesh and actual world mesh for ISO3D/remote FPS.
+Self-FPS retains existing weapon overlay and shared shield extension. No
+native artwork reconstructed, no new external assets; all arm geometry is
+original. No gameplay timing or tier art changes. T3-only unique catalog and
+fixed FPS frame envelope from previous WIP retained.
+
+20 strict standalone C++ tests (including native missile parser), 11 catalog
+Python checks, 10 CI Python checks, both Java transport contracts, attribution
+and 201-file asset inventory passed. Prior #20 confirmed cancelled. Prepare
+0.9.23 code 32 once, same permanent key and application ID. Native compilation,
+shader execution, physical hand placement and performance on device remain
+unverified; candidate is for internal handset verification, not promotion.
+
+
 ### 2026-12-28 — Horizon completion gate
 
 Maintainer explicitly requires 100% Horizon completion before new CI. Removed
