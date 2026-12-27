@@ -1,5 +1,8 @@
 # Current project state — DevX – Helys Engine
 
+Verified owner-only Event Horizon shield art WIP checkpoint [Drive](https://drive.google.com/file/d/1hQS-a942W5Zub8gyukDA2K2GkOujbpSU/view), SHA256 9e598362ff9b23784b27e20ee126cbf09593cbe659b17621e4853cb19dc368c8, 23498488 bytes, exact source 8a395529b067aa5467236680691315972e0fc6a2 and main f186a562d58a2002195e3add5458b35a7c3fac94. Drive confirms only owner and no sharing. Original generated source and approved two-state concept preserved. No CI dispatch.
+
+
 ## WIP — Helys Event Horizon original expandable shield
 
 Source 8a395529b067aa5467236680691315972e0fc6a2, tree dfbe1cd3e3d241f6671b57507feb7fadbfb9d678; 1850 prepared files, SHA256 3a2e6f8510bb4b8954bb371b8b41466d9e4d53654baec16f7f438a3e745a4bf8. Maintainer approved original generated personal forearm-mounted silver/navy gravity emitter, translucent cyan pointed kite shield (not the Two Fronts Gravity Shield base facility). Standby = compact shield, block = rapid expansion to cover full crouched/standing character from above helmet to ground; retract after actual block animation; same simulation state/phase in native 2D, ISO3D and FPS. No new physical wall/collision or invulnerability based merely on visual expansion. FPS field translucent enough to preserve visibility; active animation synchronized with native block, not separate timed hit mechanics. Do not copy a third-party shield or replace regular shields.
