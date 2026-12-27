@@ -1,5 +1,8 @@
 # Development and release workflow
 
+## Post-0.9.16 WIP Gravity / model / durability contract
+`GravityWallCenter` selects near-side reachable wall blast origin; `VisitGravityReachableFootprint` defines both damage and visual tile selection. Snapshot eligible victims/objects pre-break, never duplicate direct and splash damage; immune/golem/waking gargoyle protection unchanged. Central precise FPS hit marker preserved; neighbor sprite world centers have same bounded height. Each physical burst has at most nine cosmetic requests; native capacity does not gate damage. Schema 18 reports gravity_bursts, gravity_cells, gravity_visuals, gravity_visual_drops, wear, broken. Native 255 indestructible sentinel preserved; new 200 durability and family-specific accepted-shot wear frequencies normalize expected wear by cadence. Sniper HWM repair script is deterministic against reviewed pre-repair blob; retain CC BY credit and original source. Host tests validate footprint/LOS, geometry/raster gap, table/durability/cadence and schema; Android/handset tests separate.
+
 ## Standard firearm tier balance contract (post-0.9.16 WIP)
 Keep `overlay/Source/two_fronts/sono_laser.hpp` and `overlay/assets/txtdata/items/two_fronts_sono.tsv` synchronized. The portable `two_fronts_sono_laser_test` reads the actual TSV from prepared-engine cwd and checks all 15 full names and damage ranges against the registry and approved tier bounds. Do not reorder IDs (Laser first historically); sniper damage is 4×(pistol max−1). Short family labels remain intentionally compact. Re-pin/version only on authorized release build.
 

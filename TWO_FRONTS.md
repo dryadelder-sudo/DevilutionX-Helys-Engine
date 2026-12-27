@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Post-0.9.16 WIP combat fixes
+Gravity triggers splash on physical wall/monster/object contact (including failed primary roll), not empty/range misses. Reachable 3×3 cells, visible-side wall origin, LOS/corner blocking, one full primary and half surrounding damage (failed center may take half), no self damage, native object break and immunity unchanged. Exact central FPS anchor plus neighboring tile-centered cosmetic sprites; native 2D/ISO tiles. Visual capacity failures counted, damage independent. Sniper shared model adds original 80-triangle stepped sleeve between body and barrel; credited asset retained. Newly created standard weapons have repairable durability 200; wear only accepted shots, probabilities 1/40 pistol, 1/14 sniper, 1/200 Gatling. Existing indestructible 255 items retained. Handset and native compile pending, no build authorized.
+
 ## Approved post-0.9.16 WIP standard firearm balance
 Pistol and Gatling per-hit base damage (no cadence/mana/range changes): Conventional 1–4, Sono-Laser 3–7, Sono-Plasma 5–9, Sono-Resonance 10–15, Gravity 15–20. Sniper fixed 4×(pistol max−1): 12/24/32/56/76. Exact full name format: tier + space + Pistol / Sniper Rifle / Gatling. Stable registry order, IDs, short family labels and save format unchanged. Registry and native item TSV must agree for all 15; regression reads actual TSV. This supersedes provisional 0.9.12 bounds. No build authorized yet. Gravity wall/miss AoE and missing sniper geometry remain separate defects.
 
