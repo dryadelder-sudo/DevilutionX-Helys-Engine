@@ -1,5 +1,11 @@
 # Pokračuj — Helys Engine / Two Fronts
 
+## Horizon family — maintainer design update (2026-12-27, open WIP)
+
+**Approved:** The shield base name is **Horizon**. All its tiers, ordinary enchanted variants and both unique variants share the original cyan expandable shield appearance and inventory art, as an explicit exception to tier-specific equipment art. Native 2D and ISO3D use the same art identity, silhouette, body-relative size, colors and standby/block state; retain prior FPS parity and translucent visibility. Camera projection/orientation may differ, but tier/rarity/affix does not change the visual asset. Ordinary Horizon uses the native shield category and ordinary eligible shield prefixes/suffixes, not a separate firearm-style affix pool. This is additive: existing shields are unchanged. Godlike unique remains **Helys Event Horizon** with its previously approved powers. The tier count, base defense and requirements remain to be decided; do not infer them from armor or firearms.
+
+**Tamed proposal (awaiting maintainer approval): Helys Guardian Horizon**, standard unique, intended 5% pool (denominator and interaction with other Helys items TBD); +100% AC, +30 flat AC, +25 percentage points block bonus (final cap TBD), +100 all attributes, +50% all resist, +30 flat damage absorption, indestructible, Fastest Hit Recovery, Fastest Block, Omnidirectional Block, Energy Conversion at 25% of actual eligible blocked damage, capped at max MP once per accepted hit. Native successful block behavior is preserved; no separate Godlike Absolute Block extension. No Death Denial or set bonus. These are design proposals, not item data or implemented mechanics. Confirm name, numbers and block/damage ordering before creating IDs, drop rolls or renderer hooks. Do not duplicate the already staged asset. No source/CI pin/version change or dispatch in this design note.
+
 Verified owner-only Event Horizon shield art WIP checkpoint [Drive](https://drive.google.com/file/d/1hQS-a942W5Zub8gyukDA2K2GkOujbpSU/view), SHA256 9e598362ff9b23784b27e20ee126cbf09593cbe659b17621e4853cb19dc368c8, 23498488 bytes, exact source 8a395529b067aa5467236680691315972e0fc6a2 and main f186a562d58a2002195e3add5458b35a7c3fac94. Drive confirms only owner and no sharing. Original generated source and approved two-state concept preserved. No CI dispatch.
 
 
