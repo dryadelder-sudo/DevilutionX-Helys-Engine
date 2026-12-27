@@ -38,6 +38,7 @@
 #include "qol/stash.h"
 #include "stores.h"
 #include "tables/playerdat.hpp"
+#include "two_fronts/native_items.hpp"
 #include "utils/algorithm/container.hpp"
 #include "utils/endian_read.hpp"
 #include "utils/endian_swap.hpp"
@@ -369,7 +370,10 @@ struct LevelConversionData {
 	}
 	const auto itemIndex = static_cast<_item_indexes>(findIt->second);
 	item.IDidx = itemIndex;
-	if (AllItemsList[itemIndex].itype == ItemType::Firearm)
+    if (two_fronts::IsSonoItem(itemIndex)&&item._iMagical==ITEM_QUALITY_UNIQUE&&
+        !two_fronts::IsHelysUniqueItem(itemIndex,item._iUid))
+        return false;
+    if (AllItemsList[itemIndex].itype == ItemType::Firearm)
 		item._itype = ItemType::Firearm;
 
 	item.dwBuff = file.NextLE<uint32_t>();

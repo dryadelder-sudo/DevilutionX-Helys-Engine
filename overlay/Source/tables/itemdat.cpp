@@ -546,6 +546,12 @@ std::expected<item_effect_type, std::string> ParseItemEffectType(std::string_vie
 	if (value == "ACUNDEAD") return IPL_ACUNDEAD;
 	if (value == "MANATOLIFE") return IPL_MANATOLIFE;
 	if (value == "LIFETOMANA") return IPL_LIFETOMANA;
+    if (value == "TF_ANNIHILATION") return IPL_TF_ANNIHILATION;
+    if (value == "TF_PRECISION") return IPL_TF_PRECISION;
+    if (value == "TF_OVERDRIVE") return IPL_TF_OVERDRIVE;
+    if (value == "TF_SIPHON") return IPL_TF_SIPHON;
+    if (value == "TF_ASCENSION") return IPL_TF_ASCENSION;
+    if (value == "TF_TRINITY") return IPL_TF_TRINITY;
 	return std::unexpected("Unknown enum value");
 }
 
@@ -690,6 +696,16 @@ void LoadUniqueItemDat()
 	UniqueItems.clear();
 	UniqueItemMappingIdsToIndices.clear();
 	LoadUniqueItemDatFromFile(dataFile, filename, 0);
+    const std::string_view firearmFile = "txtdata\\items\\two_fronts_unique.tsv";
+    auto firearms = DataFile::loadOrDie(firearmFile);
+    LoadUniqueItemDatFromFile(firearms, firearmFile, two_fronts::HelysUniqueMappingBase);
+    if (UniqueItems.size() > 128)
+        DisplayFatalErrorAndExit("Two Fronts", "Unique catalog exceeds legacy save flag capacity");
+    for(unsigned i=0;i<two_fronts::WeaponCount;++i){
+        const int idx=two_fronts::HelysUniqueIndex(IDI_TF_PISTOL+i);
+        if(idx<0||UniqueItems[idx].UIItemId!=AllItemsList[IDI_TF_PISTOL+i].iItemId||UniqueItems[idx].UINumPL!=6)
+            DisplayFatalErrorAndExit("Two Fronts", "Invalid Helys Unique catalog");
+    }
 
 	lua::UniqueItemDataLoaded();
 }

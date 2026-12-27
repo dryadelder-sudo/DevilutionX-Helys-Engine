@@ -218,6 +218,7 @@ bool TrySonoShot(Player &player, Point target)
     const auto id=player.EquippedSonoWeapon();
     const auto *weapon=two_fronts::FindFirearm(id);
     if(weapon==nullptr)return false;
+    const bool helysUnique=player.HasHelysUniqueFirearm();
     auto &totals=two_fronts::SonoShots[static_cast<size_t>(id)];
     ++totals.attempts;
     const Point from=player.position.tile;
@@ -243,8 +244,24 @@ bool TrySonoShot(Player &player, Point target)
         if(aimed&&m&&m->isPossibleToHit()&&!(m->flags&MFLAG_GOLEM))return ImpactKind::Monster;
         return ImpactKind::None;
     };
-    const auto impact=aim.enabled?two_fronts::TraceRayImpact(aim,classify):
-        two_fronts::TraceTileImpact(from.x,from.y,target.x,target.y,classify);
+    std::vector<two_fronts::Impact> impacts;
+    auto collect=[&](const two_fronts::Impact &hit){
+        if(!helysUnique||impacts.size()>=128)return false;
+        impacts.push_back(hit);
+        return true;
+    };
+    Point traceEnd=target;
+    if(helysUnique&&!aim.enabled){
+        const int dx=target.x-from.x,dy=target.y-from.y;
+        const int length=std::max(std::abs(dx),std::abs(dy));
+        const int reach=weapon->maxRangeTiles?weapon->maxRangeTiles:std::max(64,length);
+        if(length>0&&reach>length)traceEnd={from.x+dx*reach/length,from.y+dy*reach/length};
+    }
+    const auto terminal=aim.enabled?two_fronts::TraceRayImpacts(aim,classify,collect):
+        two_fronts::TraceTileImpacts(from.x,from.y,traceEnd.x,traceEnd.y,classify,collect);
+    if(terminal.kind!=ImpactKind::None&&terminal.kind!=ImpactKind::Range)
+        impacts.push_back(terminal);
+    if(impacts.empty())impacts.push_back(terminal);
     if(HasAnyOf(player._pIFlags,ItemSpecialEffect::NoMana)||player._pMana<weapon->manaCost*two_fronts::ManaUnit){
         ++totals.mana;return false;
     }
@@ -265,6 +282,14 @@ bool TrySonoShot(Player &player, Point target)
             if(CalculateSoundPosition(p,&volume,&pan))PlayTwoFrontsSound(two_fronts::AudioTier(id),event,volume,pan);
         };
         const bool gravity=static_cast<unsigned>(id)>=12;
+        // Pre-resolve direct targets to keep Gravity splash from double-damaging
+        // a later pass-through hit. Each monster/object is affected once per shot.
+        std::vector<Monster*> directPath, damaged;
+        std::vector<Object*> brokenObjects;
+        for(const auto &h:impacts)if(h.kind==ImpactKind::Monster){
+            if(auto *m=FindMonsterAtPosition(Point{h.x,h.y}))directPath.push_back(m);
+        }
+        auto resolveImpact=[&](const two_fronts::Impact &impact){
         const auto precise=two_fronts::PreciseImpactPosition(aim,impact);
         const auto impactVisual=[&](Point p,bool central){
             if(!InDungeonBounds(p))return false;
@@ -313,8 +338,9 @@ bool TrySonoShot(Player &player, Point target)
         Object *object=impact.kind==ImpactKind::Object?FindObjectAtPosition(center):nullptr;
         bool directHit=false,wokeGargoyle=false;
         if(victim){
-            const int chance=std::clamp(player.GetRangedPiercingToHit()-player.CalculateArmorPierce(victim->armorClass,false),5,95);
-            if(!victim->isImmune(MissileID::Arrow,DamageType::Physical)){
+            const int chance=helysUnique?two_fronts::HelysUniqueHitChance(player.GetRangedPiercingToHit()):
+                std::clamp(player.GetRangedPiercingToHit()-player.CalculateArmorPierce(victim->armorClass,false),5,95);
+            if(std::find(damaged.begin(),damaged.end(),victim)==damaged.end()&&!victim->isImmune(MissileID::Arrow,DamageType::Physical)){
                 wokeGargoyle=victim->tryLiftGargoyle();
                 directHit=!wokeGargoyle&&(victim->mode==MonsterMode::Petrified||GenerateRnd(100)<chance);
             }
@@ -326,6 +352,7 @@ bool TrySonoShot(Player &player, Point target)
         const int damage=std::max(1,baseDamage+baseDamage*player._pIBonusDam/100+
             player._pIBonusDamMod+player._pDamageMod);
         auto damageMonster=[&](Monster &m,int amount){
+            damaged.push_back(&m);
             ApplyMonsterDamage(DamageType::Physical,m,amount*64);
             if(m.hasNoLife())M_StartKill(m,player);
             else M_StartHit(m,player,amount*64);
@@ -353,12 +380,15 @@ bool TrySonoShot(Player &player, Point target)
                     const Point tile{x,y};
                     visualCells[visualCount++]=tile;
                     if(auto *o=FindObjectAtPosition(tile);o&&!(directHit&&o==object)&&o->IsBreakable()&&o->canInteractWith()&&
+                        std::find(brokenObjects.begin(),brokenObjects.end(),o)==brokenObjects.end()&&
                         std::find(splashObjects.begin(),splashObjects.begin()+splashObjectCount,o)==splashObjects.begin()+splashObjectCount){
                         splashObjects[splashObjectCount++]=o;
                         return;
                     }
                     Monster *m=FindMonsterAtPosition(tile);
                     if(!m||((directHit||wokeGargoyle)&&m==victim)||!m->isPossibleToHit()||(m->flags&MFLAG_GOLEM)||
+                       std::find(damaged.begin(),damaged.end(),m)!=damaged.end()||
+                       (m!=victim&&std::find(directPath.begin(),directPath.end(),m)!=directPath.end())||
                        m->isImmune(MissileID::Arrow,DamageType::Physical)||
                        std::find(splash.begin(),splash.begin()+splashCount,m)!=splash.begin()+splashCount)return;
                     splash[splashCount++]=m;
@@ -369,7 +399,7 @@ bool TrySonoShot(Player &player, Point target)
             if(victim){
                 const int before=std::max(0,victim->hitPoints);
                 damageMonster(*victim,damage);
-                directDamage64=std::min(before,damage*64);
+                directDamage64+=std::min(before,damage*64);
                 // Elemental affixes use native resistance checks; no added projectile.
                 auto element=[&](DamageType type,MissileID missile,int lo,int hi){
                     if(victim->hasNoLife()||victim->isImmune(missile,type)||hi<=0)return;
@@ -380,19 +410,24 @@ bool TrySonoShot(Player &player, Point target)
                     if(victim->hasNoLife())M_StartKill(*victim,player);
                     else M_StartHit(*victim,player,extra);
                 };
+                if(helysUnique){
+                    element(DamageType::Fire,MissileID::FireArrow,two_fronts::HelysUniqueElementDamage,two_fronts::HelysUniqueElementDamage);
+                    element(DamageType::Lightning,MissileID::LightningArrow,two_fronts::HelysUniqueElementDamage,two_fronts::HelysUniqueElementDamage);
+                    element(DamageType::Magic,MissileID::BoneSpirit,two_fronts::HelysUniqueElementDamage,two_fronts::HelysUniqueElementDamage);
+                }
                 if(HasAnyOf(flags,ItemSpecialEffect::FireArrows))element(DamageType::Fire,MissileID::FireArrow,player._pIFMinDam,player._pIFMaxDam);
                 if(HasAnyOf(flags,ItemSpecialEffect::LightningArrows))element(DamageType::Lightning,MissileID::LightningArrow,player._pILMinDam,player._pILMaxDam);
                 if(!victim->hasNoLife()&&victim->mode!=MonsterMode::Petrified&&HasAnyOf(flags,ItemSpecialEffect::Knockback))
                     M_GetKnockback(*victim,player.position.tile);
             }
-            else {BreakObject(player,*object);++totals.objects;}
+            else if(std::find(brokenObjects.begin(),brokenObjects.end(),object)==brokenObjects.end()){brokenObjects.push_back(object);BreakObject(player,*object);++totals.objects;}
             ++totals.hits;
         }else ++totals.misses;
         for(unsigned i=0;i<splashCount;++i)if(splash[i]->isPossibleToHit()&&!splash[i]->tryLiftGargoyle()){
             damageMonster(*splash[i],std::max(1,damage/2));++totals.splashVictims;
         }
         for(unsigned i=0;i<splashObjectCount;++i)if(splashObjects[i]->IsBreakable()&&splashObjects[i]->canInteractWith()){
-            BreakObject(player,*splashObjects[i]);++totals.objects;
+            brokenObjects.push_back(splashObjects[i]);BreakObject(player,*splashObjects[i]);++totals.objects;
         }
         if(!wall)impactAudio(victim?1:2,center);
         if(gravity){
@@ -402,15 +437,21 @@ bool TrySonoShot(Player &player, Point target)
             }
         }else impactVisual(center,true);
         return true;
-    },speed);
+        };
+        for(const auto &hit:impacts)resolveImpact(hit);
+        return true;
+    },speed,helysUnique);
     if(fired){
         ++totals.fired;totals.manaSpent+=weapon->manaCost;
+        if(helysUnique){++two_fronts::HelysUniqueShots;
+            two_fronts::HelysUniquePierceTargets+=std::count_if(impacts.begin(),impacts.end(),[](const auto &hit){return hit.kind==ImpactKind::Monster;});
+        }
         if(two_fronts::Family(id)==0){two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;}
         player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
         // Steal applies to actual direct physical damage only, after shot cost.
         if(directDamage64>0){
-            const int manaPct=HasAnyOf(flags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(flags,ItemSpecialEffect::StealMana3)?3:0;
-            const int lifePct=HasAnyOf(flags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(flags,ItemSpecialEffect::StealLife3)?3:0;
+            const int manaPct=helysUnique?two_fronts::HelysUniqueStealPercent:HasAnyOf(flags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(flags,ItemSpecialEffect::StealMana3)?3:0;
+            const int lifePct=helysUnique?two_fronts::HelysUniqueStealPercent:HasAnyOf(flags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(flags,ItemSpecialEffect::StealLife3)?3:0;
             if(manaPct&&!HasAnyOf(flags,ItemSpecialEffect::NoMana)){
                 const int gain=directDamage64*manaPct/100;
                 player._pMana=std::min(player._pMaxMana,player._pMana+gain);
@@ -452,8 +493,13 @@ void StartRangeAttack(Player &player, Direction d, WorldTileCoord cx, WorldTileC
 	}
 
 	const bool sono = two_fronts::FindFirearm(player.EquippedSonoWeapon()) != nullptr;
-	if (sono && !TrySonoShot(player, { cx, cy }))
-		return;
+	if(sono){
+        if(!TrySonoShot(player,{cx,cy}))return;
+        // Only unique fire may use sub-tick carry; bounded and paid per shot.
+        if(player.HasHelysUniqueFirearm())
+            for(unsigned n=1;n<4&&player.firearmClock.Ready();++n)
+                if(!TrySonoShot(player,{cx,cy}))break;
+    }
 	player.firearmAnimation = sono;
 	int8_t skippedAnimationFrames = 0;
 	const auto flags = player._pIFlags;
@@ -1627,7 +1673,7 @@ void CheckNewPath(Player &player, bool pmWillBeCalled)
 		}
 	}
 
-	if (player._pmode == PM_RATTACK && player.AnimInfo.currentFrame >= player._pAFNum) {
+	if (player._pmode == PM_RATTACK && (player.AnimInfo.currentFrame >= player._pAFNum || player.HasHelysUniqueFirearm())) {
 		if (player.destAction == ACTION_RATTACK) {
 			d = GetDirection(player.position.tile, { player.destParam1, player.destParam2 });
 			StartRangeAttack(player, d, player.destParam1, player.destParam2, pmWillBeCalled);
@@ -1811,12 +1857,23 @@ void Player::CalcScrolls()
 
 void Player::RegeneratePsionicMana(uint32_t elapsedMs)
 {
-	if (!IsTwoFrontsMarine() || gbIsMultiplayer || hasNoLife()
-	    || _pLvlChanging || HasAnyOf(_pIFlags, ItemSpecialEffect::NoMana))
-		return;
-	const int oldMana = _pMana;
-	psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana, static_cast<uint16_t>(std::clamp(_pBaseVit, 0, 255)));
+	if (!IsTwoFrontsMarine() || gbIsMultiplayer || hasNoLife() || _pLvlChanging)
+        return;
+    const bool unique=HasHelysUniqueFirearm();
+    if(unique){
+        const int oldHp=_pHitPoints;
+        helysHpRegeneration.Tick(elapsedMs,false,static_cast<uint16_t>(std::clamp(_pBaseVit,0,255)),_pMaxHP,_pHitPoints,0,two_fronts::HelysUniqueRegenMultiplier);
+        if(_pHitPoints!=oldHp){
+            two_fronts::HelysUniqueHpRegenerated+=_pHitPoints-oldHp;
+            _pHPBase=std::min(_pMaxHPBase,_pHPBase+_pHitPoints-oldHp);
+            if(this==MyPlayer)RedrawComponent(PanelDrawComponent::Health);
+        }
+    }
+    if(HasAnyOf(_pIFlags,ItemSpecialEffect::NoMana))return;
+    const int oldMana = _pMana;
+    psionicRegeneration.Tick(elapsedMs, false, static_cast<uint16_t>(std::clamp(_pMagic, 0, 65535)), _pMaxMana, _pMana, static_cast<uint16_t>(std::clamp(_pBaseVit, 0, 255)),unique?two_fronts::HelysUniqueRegenMultiplier:1U);
 	if (_pMana != oldMana) {
+        if(unique)two_fronts::HelysUniqueManaRegenerated+=_pMana-oldMana;
 		_pManaBase = std::min(_pManaBase + _pMana - oldMana, _pMaxManaBase);
 		if (this == MyPlayer)
 			RedrawComponent(PanelDrawComponent::Mana);

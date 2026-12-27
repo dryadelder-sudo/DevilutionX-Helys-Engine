@@ -434,7 +434,13 @@ void RegisterItemEffectTypeEnum(sol::state_view &lua)
 	        { "ArmorClassUndead", IPL_ACUNDEAD },
 	        { "ManaToLife", IPL_MANATOLIFE },
 	        { "LifeToMana", IPL_LIFETOMANA },
-	        { "Invalid", IPL_INVALID },
+	        { "HelysAnnihilation", IPL_TF_ANNIHILATION },
+            { "HelysPrecision", IPL_TF_PRECISION },
+            { "HelysOverdrive", IPL_TF_OVERDRIVE },
+            { "HelysSiphon", IPL_TF_SIPHON },
+            { "HelysAscension", IPL_TF_ASCENSION },
+            { "HelysTrinity", IPL_TF_TRINITY },
+            { "Invalid", IPL_INVALID },
 	    });
 }
 

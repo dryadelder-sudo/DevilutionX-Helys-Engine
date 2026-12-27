@@ -82,18 +82,23 @@ inline double ImpactSpriteBase(double z,double spriteHeight,double worldScale)
 {
     return z-spriteHeight*worldScale*.5;
 }
-template<class Classify>
-Impact TraceTileImpact(int x,int y,int endX,int endY,Classify classify)
+template<class Classify,class Visit>
+Impact TraceTileImpacts(int x,int y,int endX,int endY,Classify classify,Visit visit)
 {
     Impact result,blocked;
     const auto trace=TraceShot(x,y,endX,endY,
         [&](int tx,int ty){if(classify(tx,ty)==ImpactKind::Wall){blocked={ImpactKind::Wall,tx,ty};return true;}return false;},
-        [&](int tx,int ty){const auto k=classify(tx,ty);if(k==ImpactKind::Object||k==ImpactKind::Monster){result={k,tx,ty};return true;}return false;});
+        [&](int tx,int ty){const auto k=classify(tx,ty);if(k==ImpactKind::Monster&&visit(Impact{k,tx,ty}))return false;if(k==ImpactKind::Object||k==ImpactKind::Monster){result={k,tx,ty};return true;}return false;});
     if(trace==TraceResult::Blocked)result=blocked;
     return result;
 }
 template<class Classify>
-Impact TraceRayImpact(const AimRay &ray,Classify classify)
+Impact TraceTileImpact(int x,int y,int endX,int endY,Classify classify)
+{
+    return TraceTileImpacts(x,y,endX,endY,classify,[](const Impact&){return false;});
+}
+template<class Classify,class Visit>
+Impact TraceRayImpacts(const AimRay &ray,Classify classify,Visit visit)
 {
     if(!ray.enabled||!std::isfinite(ray.x)||!std::isfinite(ray.y)||!std::isfinite(ray.dx)||!std::isfinite(ray.dy)||
        !std::isfinite(ray.maxDepth)||ray.maxDepth<=0||std::abs(ray.x)>10000||std::abs(ray.y)>10000)
@@ -115,9 +120,18 @@ Impact TraceRayImpact(const AimRay &ray,Classify classify)
             x+=sx;y+=sy;tx+=stepX;ty+=stepY;nx=-sx;ny=-sy;
         }else if(tx<ty){x+=sx;tx+=stepX;nx=-sx;}else{y+=sy;ty+=stepY;ny=-sy;}
         const auto kind=classify(x,y);
-        if(kind!=ImpactKind::None)return {kind,x,y,t,std::min({tx,ty,ray.maxDepth}),nx,ny};
+        if(kind!=ImpactKind::None){
+            const Impact impact{kind,x,y,t,std::min({tx,ty,ray.maxDepth}),nx,ny};
+            if(kind==ImpactKind::Monster&&visit(impact))continue;
+            return impact;
+        }
     }
     return {};
+}
+template<class Classify>
+Impact TraceRayImpact(const AimRay &ray,Classify classify)
+{
+    return TraceRayImpacts(ray,classify,[](const Impact&){return false;});
 }
 template<class Visit>
 void VisitGravityFootprint(int x,int y,Visit visit)
@@ -165,6 +179,8 @@ struct SonoShotTotals {
 inline std::array<SonoShotTotals, 15> SonoShots{};
 inline std::array<uint64_t, 6> MarineVisualChanges{};
 inline uint64_t MarineStarterInventories = 0;
+inline uint64_t HelysUniqueDropRolls=0,HelysUniqueDrops=0,HelysUniqueShots=0,HelysUniquePierceTargets=0,
+    HelysUniqueHpRegenerated=0,HelysUniqueManaRegenerated=0;
 inline std::array<uint64_t,3> WeaponModelFrames{};
 inline uint64_t WeaponModelFallbacks=0;
 inline uint32_t LastPistolShotTick=0;
@@ -181,6 +197,9 @@ inline void WriteSonoShots(std::ostream &o)
     o<<"WEAPON_AUDIO fire="<<AudioEvents[0]<<" enemy="<<AudioEvents[1]<<" wall="<<AudioEvents[2]<<" load_fail="<<AudioLoadFailures<<" motor_voice_starts="<<MotorStarts<<" motor_stops="<<MotorStops<<'\n';
     o<<"WEAPON_IMPACT_ANCHORS precise="<<PreciseImpactSpawns<<" wall="<<PreciseImpactWallSpawns
      <<" collected="<<PreciseImpactCollections<<" tile="<<TileImpactSpawns<<" fallback="<<ImpactAnchorFallbacks<<'\n';
+    o<<"HELYS_UNIQUES rolls="<<HelysUniqueDropRolls<<" drops="<<HelysUniqueDrops<<" shots="<<HelysUniqueShots
+     <<" pierce_targets="<<HelysUniquePierceTargets<<" hp_regen64="<<HelysUniqueHpRegenerated
+     <<" mana_regen64="<<HelysUniqueManaRegenerated<<'\n';
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired

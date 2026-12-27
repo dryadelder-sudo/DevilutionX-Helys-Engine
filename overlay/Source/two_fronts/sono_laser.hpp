@@ -93,6 +93,7 @@ constexpr unsigned FirearmWearFrequency(StarterItem item)
 
 // The native engine represents one mana in 64 fixed-point units.
 inline constexpr int ManaUnit = 64;
+inline constexpr unsigned HelysUniqueCooldownPercent=80;
 
 // Authoritative cadence contract. Native Player advances once per simulation tick.
 // The native caller must provide gameplay elapsed time (not render time),
@@ -131,7 +132,7 @@ public:
 	// if the projectile cannot be created; rejected shots cost no mana.
 	template <typename Emit>
 	bool Tick(uint32_t elapsedMs, bool paused, bool trigger, StarterItem item,
-	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0)
+	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0, bool helysUnique = false)
 	{
 		if (paused)
 			return false;
@@ -157,12 +158,13 @@ public:
 		mana64 -= weapon->manaCost * ManaUnit;
 		// Carry sub-tick timing error for uninterrupted fire. No catch-up
 		// volley or cooldown reset on weapon swaps, pauses, or release.
-		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (100 - 10 * std::min(attackSpeedTier, 4U)) / 100);
-		const int64_t carry = continuous_ && item == previousItem_
-		    ? std::max<int64_t>(remainingMs_, 1 - interval)
+		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (helysUnique ? 100 - HelysUniqueCooldownPercent : 100 - 10 * std::min(attackSpeedTier, 4U)) / 100);
+		const int64_t carry = continuous_ && item == previousItem_ && helysUnique==previousUnique_
+		    ? std::max<int64_t>(remainingMs_, helysUnique ? 1 - 4*interval : 1 - interval)
 		    : 0;
 		remainingMs_ = carry + interval;
 		previousItem_ = item;
+		previousUnique_=helysUnique;
 		continuous_ = true;
 		return true;
 	}
@@ -173,11 +175,12 @@ private:
     int64_t remainingMs_ = 0;
 	StarterItem previousItem_ = StarterItem::WarriorBuckler;
 	bool continuous_ = false;
+    bool previousUnique_=false;
 };
 
 class PsionicRegeneration {
 public:
-	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64, uint16_t vitality = 0)
+	void Tick(uint32_t elapsedMs, bool paused, uint16_t magic, int maxMana64, int &mana64, uint16_t vitality = 0, unsigned bonusMultiplier = 1)
 	{
 		if (paused)
 			return;
@@ -187,7 +190,7 @@ public:
 		}
 		// Magic / 25 mana per second, doubled per 50 base vitality (max x32).
 		const unsigned multiplier = 1U << std::min<unsigned>(vitality / 50, 5);
-		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit * multiplier;
+		const uint64_t numerator = remainder_ + static_cast<uint64_t>(elapsedMs) * magic * ManaUnit * multiplier * std::min(bonusMultiplier,6U);
 		const uint64_t gain = numerator / 25000;
 		remainder_ = numerator % 25000;
 		const uint64_t room = static_cast<uint64_t>(static_cast<int64_t>(maxMana64) - mana64);

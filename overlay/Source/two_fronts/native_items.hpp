@@ -1,6 +1,7 @@
 #pragma once
 #include "tables/itemdat.h"
 #include "two_fronts/sono_laser.hpp"
+#include "two_fronts/helys_unique.hpp"
 #include "two_fronts/mk1_motion.hpp"
 namespace devilution::two_fronts {
 inline constexpr int SonoMappingBase = 20000;
@@ -35,5 +36,16 @@ constexpr MarineVisual VisualForWeapon(StarterItem item, bool shield)
     case 2: return MarineVisual::Gatling;
     default: return shield ? MarineVisual::Shield : MarineVisual::Unarmed;
     }
+}
+inline bool IsHelysUniqueItem(int itemIndex,int uniqueIndex)
+{
+    return IsSonoItem(itemIndex)&&uniqueIndex>=0&&static_cast<size_t>(uniqueIndex)<UniqueItems.size()&&
+        UniqueItems[uniqueIndex].mappingId==HelysUniqueMapping(SonoStarterItem(itemIndex));
+}
+inline int HelysUniqueIndex(int itemIndex)
+{
+    if(!IsSonoItem(itemIndex))return -1;
+    const auto it=UniqueItemMappingIdsToIndices.find(HelysUniqueMapping(SonoStarterItem(itemIndex)));
+    return it==UniqueItemMappingIdsToIndices.end()?-1:it->second;
 }
 }

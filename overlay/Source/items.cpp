@@ -709,8 +709,28 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 	int r = RndPL(power.param1, power.param2);
 
 	switch (power.type) {
-	case IPL_TOHIT:
-		item._iPLToHit += static_cast<int16_t>(r);
+	case IPL_TF_ANNIHILATION:
+        item._iPLDam += two_fronts::HelysUniqueDamagePercent;
+        item._iPLDamMod += two_fronts::HelysUniqueFlatDamage;
+        break;
+    case IPL_TF_PRECISION:
+        item._iPLToHit += two_fronts::HelysUniqueToHit;
+        break;
+    case IPL_TF_OVERDRIVE:
+        item._iMaxDur = item._iDurability = DUR_INDESTRUCTIBLE;
+        item._iFlags |= ItemSpecialEffect::FastestHitRecovery;
+        break;
+    case IPL_TF_ASCENSION:
+        item._iPLStr += two_fronts::HelysUniqueAllStats;
+        item._iPLDex += two_fronts::HelysUniqueAllStats;
+        item._iPLMag += two_fronts::HelysUniqueAllStats;
+        item._iPLVit += two_fronts::HelysUniqueAllStats;
+        break;
+    case IPL_TF_SIPHON:
+    case IPL_TF_TRINITY:
+        break; // resolved from stable unique ID in the firearm hit path
+    case IPL_TOHIT:
+        item._iPLToHit += static_cast<int16_t>(r);
 		break;
 	case IPL_TOHIT_CURSE:
 		item._iPLToHit -= static_cast<int16_t>(r);
@@ -1440,8 +1460,8 @@ std::vector<uint8_t> GetValidUniques(int lvl, unique_base_item baseItemId)
 
 _unique_items CheckUnique(Item &item, int lvl, int uper, int uidOffset = 0)
 {
-	if (GenerateRnd(100) > uper)
-		return UITEM_INVALID;
+	if (GenerateRnd(100) > uper || two_fronts::IsSonoItem(item.IDidx))
+        return UITEM_INVALID; // only dedicated rare monster roll generates Helys uniques
 
 	auto validUniques = GetValidUniques(lvl, AllItemsList[item.IDidx].iItemId);
 
@@ -3513,7 +3533,27 @@ void SpawnItem(Monster &monster, Point position, bool sendmsg, bool spawn /*= fa
 		if ((monster.data().treasure & T_NODROP) != 0)
 			return;
 		onlygood = false;
-		idx = RndItemForMonsterLevel(static_cast<int8_t>(monster.level(sgGameInitInfo.nDifficulty)));
+        const bool rareEligible=!gbIsMultiplayer&&!gbVanilla&&MyPlayer!=nullptr&&MyPlayer->IsTwoFrontsMarine()&&ActiveItemCount<MAXITEMS;
+        if(rareEligible)++two_fronts::HelysUniqueDropRolls;
+        if(rareEligible&&two_fronts::HelysUniqueDropRoll(two_fronts::HelysUniqueRandomBelow(two_fronts::HelysUniqueDropDenominator,[](){return GenerateRandomNumber();}))){
+            const auto firearm=static_cast<_item_indexes>(IDI_TF_PISTOL+two_fronts::HelysUniqueRandomBelow(two_fronts::WeaponCount,[](){return GenerateRandomNumber();}));
+            const int uid=two_fronts::HelysUniqueIndex(firearm);
+            if(uid>=0){
+                const int ii=AllocateItem();
+                auto &rare=Items[ii];
+                GetSuperItemSpace(position,ii);
+                rare._iSeed=AdvanceRndSeed();
+                GetItemAttrs(rare,firearm,1);
+                rare._iCreateInfo=1;
+                GetUniqueItem(*MyPlayer,rare,static_cast<_unique_items>(uid));
+                ++two_fronts::HelysUniqueDrops;
+                SetupItem(rare);
+                if(sendmsg)NetSendCmdPItem(false,CMD_DROPITEM,rare.position,rare);
+                if(spawn)NetSendCmdPItem(false,CMD_SPAWNITEM,rare.position,rare);
+                return;
+            }
+        }
+        idx = RndItemForMonsterLevel(static_cast<int8_t>(monster.level(sgGameInitInfo.nDifficulty)));
 	}
 
 	if (idx == IDI_NONE)
@@ -3589,8 +3629,21 @@ void RecreateItem(const Player &player, Item &item, _item_indexes idx, uint16_t 
 		return;
 	}
 
-	if (icreateinfo == 0) {
-		InitializeItem(item, idx);
+	if (two_fronts::IsSonoItem(idx)&&(icreateinfo&CF_UNIQUE)!=0) {
+        const int uid=two_fronts::HelysUniqueIndex(idx);
+        if(uid>=0){
+            item._iSeed=iseed;
+            SetRndSeed(iseed);
+            GetItemAttrs(item,idx,1);
+            item._iCreateInfo=icreateinfo;
+            GetUniqueItem(player,item,static_cast<_unique_items>(uid));
+            SetupItem(item);
+        }else item.clear();
+        gbIsHellfire=tmpIsHellfire;
+        return;
+    }
+    if (icreateinfo == 0) {
+        InitializeItem(item, idx);
 		item._iSeed = iseed;
 		gbIsHellfire = tmpIsHellfire;
 		return;
@@ -3948,6 +4001,12 @@ bool DoOil(Player &player, int cii)
 [[nodiscard]] StringOrView PrintItemPower(char plidx, const Item &item)
 {
 	switch (plidx) {
+    case IPL_TF_ANNIHILATION: return _("+500% damage, +200 damage");
+    case IPL_TF_PRECISION: return _("+200 hit, 100% pierce, pass-through");
+    case IPL_TF_OVERDRIVE: return _("-80% cooldown, indestructible, Harmony");
+    case IPL_TF_SIPHON: return _("50% life and mana steal");
+    case IPL_TF_ASCENSION: return _("+100 all stats, +500% HP/MP regen");
+    case IPL_TF_TRINITY: return _("+100 fire, lightning and magic");
 	case IPL_TOHIT:
 	case IPL_TOHIT_CURSE:
 		return FormatRuntime(_("chance to hit: {:+d}%"), item._iPLToHit);

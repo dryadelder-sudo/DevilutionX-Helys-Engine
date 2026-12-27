@@ -248,6 +248,7 @@ struct Player {
 	int _pManaPer;
 	// Transient state only; no packed-save layout change.
 	two_fronts::PsionicRegeneration psionicRegeneration;
+	two_fronts::PsionicRegeneration helysHpRegeneration;
 	two_fronts::FirearmClock firearmClock;
 	bool firearmAnimation = false;
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
@@ -797,7 +798,21 @@ public:
 		return two_fronts::StarterItem::WarriorBuckler;
 	}
 
-	bool UsesRangedWeapon() const
+    bool HasHelysUniqueFirearm() const
+    {
+        const auto id=EquippedSonoWeapon();
+        if(two_fronts::FindFirearm(id)==nullptr)return false;
+        for(const auto loc:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}){
+            const auto &item=InvBody[loc];
+            if(!item.isEmpty()&&item._iStatFlag&&two_fronts::IsSonoItem(item.IDidx)&&
+               two_fronts::SonoStarterItem(item.IDidx)==id)
+                return item._iIdentified&&item._iMagical==ITEM_QUALITY_UNIQUE&&
+                    two_fronts::IsHelysUniqueItem(item.IDidx,item._iUid);
+        }
+        return false;
+    }
+
+    bool UsesRangedWeapon() const
 	{
 		return static_cast<PlayerWeaponGraphic>(_pgfxnum & 0xF) == PlayerWeaponGraphic::Bow;
 	}
