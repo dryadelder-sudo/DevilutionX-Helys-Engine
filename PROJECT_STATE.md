@@ -1,5 +1,15 @@
 # Current project state — DevX – Helys Engine
 
+## 0.9.21 — Geometry Recipe Android candidate (2026-12-27)
+
+Maintainer explicitly authorized one new signed Android ARM64 build. Prior 0.9.20 [run #18](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52156022960), job 161277792994, completed SUCCESS including native compile, independent LGPL relink, package checks and signing; handset verification and standalone artifact retrieval were not requested. Retain all prior checkpoints.
+
+Exact source `0fd8857c59d6ec8a59f560648abba22f85e1ac24` (tree `02405df351415df9a022a7a0496122af81374274`), version 0.9.21/versionCode 30, immutable manifest 1878 prepared files, SHA-256 `70c840aa395f988cc1162b8bc622e05de14fbfec89295a00fbd89b74efc483f3`. Source contains reviewed Geometry Recipe staging `dc7abe0dc4e7df5877aaf9f659fbb903f2ca7e42` plus version metadata only. The original source pin and build of 0.9.20 are historical. The only CI workflow is owner-dispatched with unchanged permanent signing certificate and independent LGPL relink; added the new portable geometry test to its gates.
+
+Host evidence: 19 portable C++ contracts (including native missile table parser), 10 CI Python and 9 catalog Python tests, two Java contracts via JDK compiler module, 201 CMake asset entries, attribution and independently materialized manifest all PASS. The local executable javac is absent; the equivalent JDK compiler module compiled and both Java tests ran successfully. No local Android compile or device testing. No new external art, protected game data or external model imports. Prior WIP backup remains intact.
+
+Device test: in single-player town switch to FPS, DEV > GEN RECIPE; default Ring, NEXT/PREV through all seven original fixtures, FOCUS, BACK to walk, REPORT/SHOT, GEN PRIMARY to exit; switch away from FPS to auto-exit. Compare CPU/Vulkan rendering, collision through ring, billboard facing, restored native scene and player state. Synthetic calibrated texture only; no real-image import, editable recipe UI or ISO preview in this candidate. After verifying restricted pre-CI backup, dispatch exactly one run; send its link and stop without polling.
+
 ## Geometry Recipe Engine — secondary DEV generator (2026-12-27; staged, not built)
 
 Source branch `helys-0.9-actor-relief` at `dc7abe0dc4e7df5877aaf9f659fbb903f2ca7e42` (tree `d60c955e637cddac3479b46208470851f61b7942`); prepared WIP 1878 files, SHA-256 `892f79639f314e06c3f07524877c9e39867dcc51d6b78c7df4c3f6835ed44a4d`. Existing 0.9.20 manifest/source pin `4ba8a81d52df9dc96640c352087b10c37b67ef72` and versionCode 29 remain unchanged; corrected run #18 (52156022960) was not polled. **No new build dispatched.**
