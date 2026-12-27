@@ -2,6 +2,10 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <fstream>
+#include <string>
+#include <sstream>
+#include <vector>
 
 using namespace devilution::two_fronts;
 
@@ -18,9 +22,6 @@ static_assert(FindFirearm(StarterItem::WarriorBuckler) == nullptr);
 static_assert(FindFirearm(StarterItem::Pistol)->shotIntervalMs == 500);
 static_assert(FindFirearm(StarterItem::Sniper)->shotIntervalMs == 1500);
 static_assert(FindFirearm(StarterItem::Gatling)->shotIntervalMs == 100);
-static_assert(FindFirearm(StarterItem::Pistol)->minDamage == 1 && FindFirearm(StarterItem::Pistol)->maxDamage == 4);
-static_assert(FindFirearm(StarterItem::Gatling)->minDamage == 1 && FindFirearm(StarterItem::Gatling)->maxDamage == 4);
-static_assert(FindFirearm(StarterItem::Sniper)->minDamage == 12 && FindFirearm(StarterItem::Sniper)->maxDamage == 12);
 static_assert(SniperDamage(7) == 24 && SniperDamage(20) == 76);
 static_assert(!FindFirearm(StarterItem::Pistol)->twoHanded);
 static_assert(FindFirearm(StarterItem::Sniper)->twoHanded && FindFirearm(StarterItem::Gatling)->twoHanded);
@@ -41,8 +42,39 @@ void CheckCadence(StarterItem item, uint32_t stepMs, unsigned expected, int expe
 	CHECK(mana == (1000 - expectedCost) * ManaUnit);
 }
 
+// Registry order is a stable save/mapping ID contract (Laser precedes Conventional).
+void CheckDamageAndItemTable()
+{
+    constexpr std::array<int,5> mins {3,1,5,10,15};
+    constexpr std::array<int,5> maxs {7,4,9,15,20};
+    constexpr std::array<std::string_view,5> tiers {"Sono-Laser","Conventional","Sono-Plasma","Sono-Resonance","Gravity"};
+    constexpr std::array<std::string_view,3> families {"Pistol","Sniper Rifle","Gatling"};
+    std::ifstream table("assets/txtdata/items/two_fronts_sono.tsv");
+    CHECK(table.good());
+    std::string line;
+    CHECK(bool(std::getline(table,line)));
+    for(unsigned i=0;i<WeaponCount;++i) {
+        const auto *weapon=FindFirearm(static_cast<StarterItem>(i));
+        CHECK(weapon!=nullptr);
+        const auto tier=i/3, family=i%3;
+        const int lo=family==1?SniperDamage(maxs[tier]):mins[tier];
+        const int hi=family==1?SniperDamage(maxs[tier]):maxs[tier];
+        const std::string name=std::string(tiers[tier])+" "+std::string(families[family]);
+        CHECK(weapon->minDamage==lo && weapon->maxDamage==hi && weapon->name==name);
+        CHECK(bool(std::getline(table,line)));
+        std::istringstream input(line);
+        std::vector<std::string> cells;
+        std::string cell;
+        while(std::getline(input,cell,'\t'))cells.push_back(cell);
+        CHECK(cells.size()==23);
+        CHECK(cells[7]==name && cells[11]==std::to_string(lo) && cells[12]==std::to_string(hi));
+    }
+    CHECK(!std::getline(table,line));
+}
+
 int main()
 {
+    CheckDamageAndItemTable();
     FirearmClock spin;
     CHECK(!spin.SpunUp(StarterItem::Gatling));
     for(unsigned t=0;t<10;++t){spin.Advance(50);spin.SpunUp(StarterItem::Gatling);}

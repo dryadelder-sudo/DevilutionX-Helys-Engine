@@ -44,21 +44,21 @@ constexpr int SniperDamage(uint16_t pistolMax)
 }
 
 inline constexpr std::array<FirearmDefinition, WeaponCount> SonoLaserWeapons {{
-    { StarterItem::Pistol, "SonoLaser Pistol", 500, 2, 1, 4, 12, false },
-    { StarterItem::Sniper, "SonoLaser Sniper Rifle", 1500, 10, 12, 12, 0, true },
-    { StarterItem::Gatling, "SonoLaser Gatling", 100, 1, 1, 4, 12, true },
-    { StarterItem::ConventionalPistol, "Conventional Pistol", 500, 2, 1, 3, 12, false },
-    { StarterItem::ConventionalSniper, "Conventional Sniper Rifle", 1500, 10, 8, 8, 0, true },
-    { StarterItem::ConventionalGatling, "Conventional Gatling", 100, 1, 1, 3, 12, true },
-    { StarterItem::PlasmaPistol, "SonoPlasma Pistol", 500, 2, 1, 8, 12, false },
-    { StarterItem::PlasmaSniper, "SonoPlasma Sniper Rifle", 1500, 10, 28, 28, 0, true },
-    { StarterItem::PlasmaGatling, "SonoPlasma Gatling", 100, 1, 1, 8, 12, true },
-    { StarterItem::ResonancePistol, "SonoResonance Pistol", 500, 2, 1, 12, 12, false },
-    { StarterItem::ResonanceSniper, "SonoResonance Sniper Rifle", 1500, 10, 44, 44, 0, true },
-    { StarterItem::ResonanceGatling, "SonoResonance Gatling", 100, 1, 1, 12, 12, true },
-    { StarterItem::GravityPistol, "Gravity Pistol", 500, 2, 1, 16, 12, false },
-    { StarterItem::GravitySniper, "Gravity Sniper Rifle", 1500, 10, 60, 60, 0, true },
-    { StarterItem::GravityGatling, "Gravity Gatling", 100, 1, 1, 16, 12, true },
+    { StarterItem::Pistol, "Sono-Laser Pistol", 500, 2, 3, 7, 12, false },
+    { StarterItem::Sniper, "Sono-Laser Sniper Rifle", 1500, 10, 24, 24, 0, true },
+    { StarterItem::Gatling, "Sono-Laser Gatling", 100, 1, 3, 7, 12, true },
+    { StarterItem::ConventionalPistol, "Conventional Pistol", 500, 2, 1, 4, 12, false },
+    { StarterItem::ConventionalSniper, "Conventional Sniper Rifle", 1500, 10, 12, 12, 0, true },
+    { StarterItem::ConventionalGatling, "Conventional Gatling", 100, 1, 1, 4, 12, true },
+    { StarterItem::PlasmaPistol, "Sono-Plasma Pistol", 500, 2, 5, 9, 12, false },
+    { StarterItem::PlasmaSniper, "Sono-Plasma Sniper Rifle", 1500, 10, 32, 32, 0, true },
+    { StarterItem::PlasmaGatling, "Sono-Plasma Gatling", 100, 1, 5, 9, 12, true },
+    { StarterItem::ResonancePistol, "Sono-Resonance Pistol", 500, 2, 10, 15, 12, false },
+    { StarterItem::ResonanceSniper, "Sono-Resonance Sniper Rifle", 1500, 10, 56, 56, 0, true },
+    { StarterItem::ResonanceGatling, "Sono-Resonance Gatling", 100, 1, 10, 15, 12, true },
+    { StarterItem::GravityPistol, "Gravity Pistol", 500, 2, 15, 20, 12, false },
+    { StarterItem::GravitySniper, "Gravity Sniper Rifle", 1500, 10, 76, 76, 0, true },
+    { StarterItem::GravityGatling, "Gravity Gatling", 100, 1, 15, 20, 12, true },
 }};
 
 constexpr const FirearmDefinition *FindFirearm(StarterItem item)
