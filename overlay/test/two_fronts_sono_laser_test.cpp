@@ -23,6 +23,8 @@ static_assert(FindFirearm(StarterItem::Pistol)->shotIntervalMs == 500);
 static_assert(FindFirearm(StarterItem::Sniper)->shotIntervalMs == 1500);
 static_assert(FindFirearm(StarterItem::Gatling)->shotIntervalMs == 100);
 static_assert(SniperDamage(7) == 24 && SniperDamage(20) == 76);
+static_assert(FirearmBaseDurability==200 && FirearmBaseDurability<255);
+static_assert(FirearmWearFrequency(StarterItem::WarriorBuckler)==0);
 static_assert(!FindFirearm(StarterItem::Pistol)->twoHanded);
 static_assert(FindFirearm(StarterItem::Sniper)->twoHanded && FindFirearm(StarterItem::Gatling)->twoHanded);
 
@@ -68,6 +70,11 @@ void CheckDamageAndItemTable()
         while(std::getline(input,cell,'\t'))cells.push_back(cell);
         CHECK(cells.size()==23);
         CHECK(cells[7]==name && cells[11]==std::to_string(lo) && cells[12]==std::to_string(hi));
+        CHECK(cells[10]==std::to_string(FirearmBaseDurability));
+        const auto wear=FirearmWearFrequency(static_cast<StarterItem>(i));
+        CHECK(wear==(family==0?40:family==1?14:200));
+        CHECK(wear*weapon->shotIntervalMs>=20000 && wear*weapon->shotIntervalMs<21500);
+
     }
     CHECK(!std::getline(table,line));
 }

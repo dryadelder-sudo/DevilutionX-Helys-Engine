@@ -67,6 +67,33 @@ int main()
     assert(std::abs(ImpactSpriteBase(1.3,48,.8/96.)+.2-1.3)<1e-8);
     unsigned tiles=0,center=0;VisitGravityFootprint(4,5,[&](int x,int y){assert(std::abs(x-4)<=1&&std::abs(y-5)<=1);++tiles;if(x==4&&y==5)++center;});
     assert(tiles==9&&center==1);
+    // An open detonation covers all nine cells. A wall detonation originates
+    // on the incoming side and cannot select a cell across the wall.
+    const Impact wallHit{ImpactKind::Wall,3,2,2,3,-1,0};
+    auto solid=[](int x,int){return x==3;};
+    auto passable=[&](int x,int y){return !solid(x,y);};
+    int cx=-1,cy=-1;
+    assert(GravityWallCenter(wallHit,0,2,passable,cx,cy)&&cx==2&&cy==2);
+    unsigned reachable=0;
+    VisitGravityReachableFootprint(cx,cy,passable,solid,[&](int x,int y){
+        assert(x<3&&std::abs(y-2)<=1);++reachable;
+    });
+    assert(reachable==6);
+    reachable=0;
+    VisitGravityReachableFootprint(4,5,[](int,int){return true;},never,[&](int,int){++reachable;});
+    assert(reachable==9);
+    auto blockedCorner=[](int x,int y){return (x==1&&y==0)||(x==0&&y==1);};
+    bool diagonalReached=false,centerReached=false;
+    VisitGravityReachableFootprint(0,0,[&](int x,int y){return !blockedCorner(x,y);},blockedCorner,[&](int x,int y){
+        if(x==1&&y==1)diagonalReached=true;
+        if(x==0&&y==0)centerReached=true;
+    });
+    assert(centerReached&&!diagonalReached);
+    // A diagonal ray that hits two orthogonal walls already reports the
+    // last open tile. In a fully blocked location no explosion origin exists.
+    assert(GravityWallCenter(cornerImpact,0,0,[&](int x,int y){return !blockedCorner(x,y);},cx,cy)&&cx==0&&cy==0);
+    assert(!GravityWallCenter(wallHit,0,2,[](int,int){return false;},cx,cy));
+
     FirearmClock clock;
     int mana=100*ManaUnit, shots=0;
     for (int t=0;t<1000;t+=50) {

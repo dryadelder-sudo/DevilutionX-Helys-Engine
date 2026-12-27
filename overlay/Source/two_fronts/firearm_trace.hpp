@@ -126,9 +126,41 @@ void VisitGravityFootprint(int x,int y,Visit visit)
     for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx)
         if(dx||dy)visit(x+dx,y+dy);
 }
+// Choose a reachable near-side cell for a solid wall impact; a diagonal
+// corner hit may already report the last open cell. Never detonate behind it.
+template<class Passable>
+bool GravityWallCenter(const Impact &impact,int fromX,int fromY,Passable passable,int &x,int &y)
+{
+    const int dx=(fromX>impact.x)-(fromX<impact.x),dy=(fromY>impact.y)-(fromY<impact.y);
+    const std::array<std::array<int,2>,7> offsets{{{{0,0}},{{impact.normalX,impact.normalY}},
+        {{dx,dy}},{{dx,0}},{{0,dy}},{{impact.normalX,0}},{{0,impact.normalY}}}};
+    for(const auto &v:offsets){
+        const int tx=impact.x+v[0],ty=impact.y+v[1];
+        if(!passable(tx,ty))continue;
+        const bool knownRaySide=impact.entryDepth>=0&&
+            ((v[0]==0&&v[1]==0)||(v[0]==impact.normalX&&v[1]==impact.normalY));
+        if(!knownRaySide&&TraceShot(fromX,fromY,tx,ty,[&](int a,int b){return !passable(a,b);},
+            [](int,int){return false;})==TraceResult::Blocked)continue;
+        x=tx;y=ty;return true;
+    }
+    return false;
+}
+// Use identical footprint/occlusion for damage and its cosmetic tile effects.
+// A breakable is a valid destination but may still block rays to other cells.
+template<class Destination,class Blocked,class Visit>
+void VisitGravityReachableFootprint(int x,int y,Destination destination,Blocked blocked,Visit visit)
+{
+    VisitGravityFootprint(x,y,[&](int tx,int ty){
+        if(!destination(tx,ty))return;
+        if(TraceShot(x,y,tx,ty,[&](int a,int b){
+            return (a!=tx||b!=ty)&&blocked(a,b);
+        },[](int,int){return false;})==TraceResult::Blocked)return;
+        visit(tx,ty);
+    });
+}
 struct SonoShotTotals {
     uint64_t attempts=0, fired=0, range=0, blocked=0, mana=0, cooldown=0, invalid=0,
-        hits=0, misses=0, damage=0, manaSpent=0, spinup=0, projectiles=0, objects=0, splashVictims=0, impacts=0;
+        hits=0, misses=0, damage=0, manaSpent=0, spinup=0, projectiles=0, objects=0, splashVictims=0, impacts=0, gravityBursts=0, gravityCells=0, gravityVisuals=0, gravityVisualDrops=0, wear=0, broken=0;
 };
 inline std::array<SonoShotTotals, 15> SonoShots{};
 inline std::array<uint64_t, 6> MarineVisualChanges{};
@@ -154,7 +186,7 @@ inline void WriteSonoShots(std::ostream &o)
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired
          <<" range="<<s.range<<" blocked="<<s.blocked<<" mana="<<s.mana
          <<" cooldown="<<s.cooldown<<" invalid="<<s.invalid<<" hits="<<s.hits
-         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<" spinup="<<s.spinup<<" projectiles="<<s.projectiles<<" objects="<<s.objects<<" splash_victims="<<s.splashVictims<<" impacts="<<s.impacts<<'\n';
+         <<" misses="<<s.misses<<" damage="<<s.damage<<" mana_spent="<<s.manaSpent<<" spinup="<<s.spinup<<" projectiles="<<s.projectiles<<" objects="<<s.objects<<" splash_victims="<<s.splashVictims<<" impacts="<<s.impacts<<" gravity_bursts="<<s.gravityBursts<<" gravity_cells="<<s.gravityCells<<" gravity_visuals="<<s.gravityVisuals<<" gravity_visual_drops="<<s.gravityVisualDrops<<" wear="<<s.wear<<" broken="<<s.broken<<'\n';
     }
 }
 }

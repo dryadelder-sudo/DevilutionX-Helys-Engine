@@ -74,6 +74,17 @@ constexpr bool InRange(const FirearmDefinition &weapon, unsigned distanceTiles, 
 	return lineOfSight && (weapon.maxRangeTiles == 0 || distanceTiles <= weapon.maxRangeTiles);
 }
 
+// Finite and repairable new firearms. 255 is the native indestructible
+// sentinel and remains valid for legacy or explicitly indestructible items.
+inline constexpr unsigned FirearmBaseDurability=200;
+// One expected durability point per ~20 seconds of sustained fire across
+// families, not per animation, hit victim, or Gravity splash cell.
+constexpr unsigned FirearmWearFrequency(StarterItem item)
+{
+    const auto *weapon=FindFirearm(item);
+    return weapon ? (20000u+weapon->shotIntervalMs-1)/weapon->shotIntervalMs : 0;
+}
+
 // The native engine represents one mana in 64 fixed-point units.
 inline constexpr int ManaUnit = 64;
 

@@ -258,53 +258,64 @@ bool TrySonoShot(Player &player, Point target)
             int volume=0,pan=0;
             if(CalculateSoundPosition(p,&volume,&pan))PlayTwoFrontsSound(two_fronts::AudioTier(id),event,volume,pan);
         };
-        const auto impactVisual=[&](Point p){
-            if(!InDungeonBounds(p))return;
+        const bool gravity=static_cast<unsigned>(id)>=12;
+        const auto precise=two_fronts::PreciseImpactPosition(aim,impact);
+        const auto impactVisual=[&](Point p,bool central){
+            if(!InDungeonBounds(p))return false;
             const int tier=two_fronts::ProjectileTier(id);
             const auto type=tier<0?MissileID::TfConventional:
                 static_cast<MissileID>(static_cast<int>(MissileID::TfLaser)+tier);
-            if(auto *effect=AddMissile(p,p,GetDirection(from,p),type,TARGET_MONSTERS,player,0,static_cast<int>(id))){
-                ++totals.impacts;
-                const auto anchor=two_fronts::PreciseImpactPosition(aim,impact);
-                if(anchor.valid){
-                    effect->var1=two_fronts::EncodeImpactCoordinate(anchor.x);
-                    effect->var2=two_fronts::EncodeImpactCoordinate(anchor.y);
-                    effect->var3=two_fronts::EncodeImpactCoordinate(anchor.z);
-                    effect->var4=impact.normalX;
-                    effect->var5=impact.normalY;
-                    effect->var7=two_fronts::ImpactAnchorMarker;
+            auto *effect=AddMissile(p,p,GetDirection(from,p),type,TARGET_MONSTERS,player,0,static_cast<int>(id));
+            if(!effect)return false;
+            ++totals.impacts;
+            if(precise.valid){
+                // Center remains aim-aligned; neighboring cells are cosmetic
+                // world-space centers at the same height, not copies of the ray.
+                const auto anchor=central?precise:two_fronts::ImpactPosition{p.x+.5,p.y+.5,std::clamp(precise.z,.1,1.55),true};
+                effect->var1=two_fronts::EncodeImpactCoordinate(anchor.x);
+                effect->var2=two_fronts::EncodeImpactCoordinate(anchor.y);
+                effect->var3=two_fronts::EncodeImpactCoordinate(anchor.z);
+                effect->var4=central?impact.normalX:0;
+                effect->var5=central?impact.normalY:0;
+                effect->var7=two_fronts::ImpactAnchorMarker;
+                if(central){
                     ++two_fronts::PreciseImpactSpawns;
                     if(impact.kind==ImpactKind::Wall)++two_fronts::PreciseImpactWallSpawns;
-                }else{
-                    ++two_fronts::TileImpactSpawns;
-                    if(aim.enabled)++two_fronts::ImpactAnchorFallbacks;
                 }
-            }
-        };
-        if(impact.kind==ImpactKind::Wall){
-            ++totals.blocked;++totals.misses;
-            const Point wall{impact.x,impact.y};
-            impactAudio(2,wall);
-            // Put decal/billboard on the visible side of the solid cell.
-            const int dx=(from.x>wall.x)-(from.x<wall.x),dy=(from.y>wall.y)-(from.y<wall.y);
-            for(const Point p:{Point{wall.x+dx,wall.y+dy},Point{wall.x+dx,wall.y},Point{wall.x,wall.y+dy}}){
-                if(InDungeonBounds(p)&&!TileHasAny(p,TileProperties::BlockMissile)){impactVisual(p);break;}
+            }else{
+                ++two_fronts::TileImpactSpawns;
+                if(aim.enabled&&central)++two_fronts::ImpactAnchorFallbacks;
             }
             return true;
-        }
+        };
         if(impact.kind==ImpactKind::None||impact.kind==ImpactKind::Range){++totals.misses;return true;}
-        const Point center{impact.x,impact.y};
-        Monster *victim=impact.kind==ImpactKind::Monster?FindMonsterAtPosition(center):nullptr;
-        Object *object=impact.kind==ImpactKind::Object?FindObjectAtPosition(center):nullptr;
-        if(victim){
-            const int chance=std::clamp(player.GetRangedPiercingToHit()-player.CalculateArmorPierce(victim->armorClass,false),5,95);
-            if(victim->isImmune(MissileID::Arrow,DamageType::Physical)||victim->tryLiftGargoyle()||
-                (victim->mode!=MonsterMode::Petrified&&GenerateRnd(100)>=chance)){
+        Point center{impact.x,impact.y};
+        const bool wall=impact.kind==ImpactKind::Wall;
+        if(wall){
+            ++totals.blocked;
+            const Point wallTile=center;
+            impactAudio(2,wallTile);
+            int x=center.x,y=center.y;
+            if(!two_fronts::GravityWallCenter(impact,from.x,from.y,
+                [&](int a,int b){return !IsMissileBlockedByTile(Point{a,b});},x,y)){
                 ++totals.misses;return true;
             }
-        }else if(!object||!object->IsBreakable()||!object->canInteractWith()){
-            ++totals.misses;return true;
+            center={x,y};
+            if(!gravity){++totals.misses;impactVisual(center,true);return true;}
         }
+        Monster *victim=impact.kind==ImpactKind::Monster?FindMonsterAtPosition(center):nullptr;
+        Object *object=impact.kind==ImpactKind::Object?FindObjectAtPosition(center):nullptr;
+        bool directHit=false,wokeGargoyle=false;
+        if(victim){
+            const int chance=std::clamp(player.GetRangedPiercingToHit()-player.CalculateArmorPierce(victim->armorClass,false),5,95);
+            if(!victim->isImmune(MissileID::Arrow,DamageType::Physical)){
+                wokeGargoyle=victim->tryLiftGargoyle();
+                directHit=!wokeGargoyle&&(victim->mode==MonsterMode::Petrified||GenerateRnd(100)<chance);
+            }
+        }else if(object&&object->IsBreakable()&&object->canInteractWith()){
+            directHit=true;
+        }
+        if(!directHit&&!gravity){++totals.misses;return true;}
         const int damage=std::max(1,RandomIntBetween(definition.minDamage,definition.maxDamage)+player._pDamageMod);
         auto damageMonster=[&](Monster &m,int amount){
             ApplyMonsterDamage(DamageType::Physical,m,amount*64);
@@ -313,50 +324,57 @@ bool TrySonoShot(Player &player, Point target)
             if(m.activeForTicks==0){m.activeForTicks=UINT8_MAX;m.position.last=from;}
             totals.damage+=amount;
         };
-        const bool gravity=static_cast<unsigned>(id)>=12;
-        // Snapshot neighboring victims before applying damage or breaking a
-        // barrel, which can move/kill actors and trigger native chain effects.
+        // Snapshot all eligible cells and targets before damage can break
+        // objects/move monsters. A failed direct roll may still receive half
+        // splash damage; an immune creature is not made vulnerable by splash.
         std::array<Monster *,9> splash{};
         std::array<Object *,9> splashObjects{};
-        unsigned splashCount=0,splashObjectCount=0;
+        std::array<Point,9> visualCells{};
+        unsigned splashCount=0,splashObjectCount=0,visualCount=0;
         if(gravity){
-            two_fronts::VisitGravityFootprint(center.x,center.y,[&](int x,int y){
-                const Point tile{x,y};
-                if(tile==center||!InDungeonBounds(tile)||TileHasAny(tile,TileProperties::BlockMissile))return;
-                const auto trace=two_fronts::TraceShot(center.x,center.y,x,y,
-                    [&](int tx,int ty){
-                        const Point p{tx,ty};
-                        if(p==tile){
-                            if(auto *o=FindObjectAtPosition(p);o&&o->IsBreakable()&&o->canInteractWith())return false;
-                        }
-                        return IsMissileBlockedByTile(p);
-                    },[](int,int){return false;});
-                if(trace==two_fronts::TraceResult::Blocked)return;
-                if(auto *o=FindObjectAtPosition(tile);o&&o!=object&&o->IsBreakable()&&o->canInteractWith()&&
-                    std::find(splashObjects.begin(),splashObjects.begin()+splashObjectCount,o)==splashObjects.begin()+splashObjectCount){
-                    splashObjects[splashObjectCount++]=o;
-                    return;
-                }
-                Monster *m=FindMonsterAtPosition(tile);
-                if(!m||m==victim||!m->isPossibleToHit()||(m->flags&MFLAG_GOLEM)||
-                   m->isImmune(MissileID::Arrow,DamageType::Physical)||
-                   std::find(splash.begin(),splash.begin()+splashCount,m)!=splash.begin()+splashCount)return;
-                splash[splashCount++]=m;
-            });
+            ++totals.gravityBursts;
+            two_fronts::VisitGravityReachableFootprint(center.x,center.y,
+                [&](int x,int y){
+                    const Point tile{x,y};
+                    if(!InDungeonBounds(tile)||TileHasAny(tile,TileProperties::BlockMissile))return false;
+                    if(auto *o=FindObjectAtPosition(tile);o&&o->IsBreakable()&&o->canInteractWith())return true;
+                    return !IsMissileBlockedByTile(tile);
+                },
+                [&](int x,int y){return IsMissileBlockedByTile(Point{x,y});},
+                [&](int x,int y){
+                    const Point tile{x,y};
+                    visualCells[visualCount++]=tile;
+                    if(auto *o=FindObjectAtPosition(tile);o&&!(directHit&&o==object)&&o->IsBreakable()&&o->canInteractWith()&&
+                        std::find(splashObjects.begin(),splashObjects.begin()+splashObjectCount,o)==splashObjects.begin()+splashObjectCount){
+                        splashObjects[splashObjectCount++]=o;
+                        return;
+                    }
+                    Monster *m=FindMonsterAtPosition(tile);
+                    if(!m||((directHit||wokeGargoyle)&&m==victim)||!m->isPossibleToHit()||(m->flags&MFLAG_GOLEM)||
+                       m->isImmune(MissileID::Arrow,DamageType::Physical)||
+                       std::find(splash.begin(),splash.begin()+splashCount,m)!=splash.begin()+splashCount)return;
+                    splash[splashCount++]=m;
+                });
+            totals.gravityCells+=visualCount;
         }
-        if(victim)damageMonster(*victim,damage);
-        else {BreakObject(player,*object);++totals.objects;}
+        if(directHit){
+            if(victim)damageMonster(*victim,damage);
+            else {BreakObject(player,*object);++totals.objects;}
+            ++totals.hits;
+        }else ++totals.misses;
         for(unsigned i=0;i<splashCount;++i)if(splash[i]->isPossibleToHit()&&!splash[i]->tryLiftGargoyle()){
             damageMonster(*splash[i],std::max(1,damage/2));++totals.splashVictims;
         }
         for(unsigned i=0;i<splashObjectCount;++i)if(splashObjects[i]->IsBreakable()&&splashObjects[i]->canInteractWith()){
             BreakObject(player,*splashObjects[i]);++totals.objects;
         }
-        ++totals.hits;
-        impactAudio(victim?1:2,center);
-        // Energy impact visual is stationary and strictly cosmetic. The old
-        // native missile IDs remain stable, but never launch traveling shots.
-        impactVisual(center);
+        if(!wall)impactAudio(victim?1:2,center);
+        if(gravity){
+            for(unsigned i=0;i<visualCount;++i){
+                if(impactVisual(visualCells[i],visualCells[i]==center))++totals.gravityVisuals;
+                else ++totals.gravityVisualDrops;
+            }
+        }else impactVisual(center,true);
         return true;
     });
     if(fired){
@@ -364,6 +382,22 @@ bool TrySonoShot(Player &player, Point target)
         if(two_fronts::Family(id)==0){two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;}
         player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
         RedrawComponent(PanelDrawComponent::Mana);
+        // Wear follows accepted shots only. The equipped firearm, not its
+        // shield, is damaged. Existing indestructible items remain protected.
+        for(const auto loc:{INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}){
+            auto &item=player.InvBody[loc];
+            if(item.isEmpty()||!item._iStatFlag||!two_fronts::IsSonoItem(item.IDidx)||
+               two_fronts::SonoStarterItem(item.IDidx)!=id)continue;
+            if(item._iDurability!=DUR_INDESTRUCTIBLE&&item._iDurability>0&&FlipCoin(two_fronts::FirearmWearFrequency(id))){
+                --item._iDurability;++totals.wear;
+                if(item._iDurability==0){
+                    ++totals.broken;
+                    RemoveEquipment(player,loc,true);
+                    CalcPlrInv(player,true);
+                }
+            }
+            break;
+        }
     }
     return fired;
 }
