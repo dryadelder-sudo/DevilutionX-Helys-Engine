@@ -69,6 +69,7 @@ OptionalOwnedClxSpriteList SonoInventorySprites;
 OptionalOwnedClxSpriteList SonoViewModels;
 OptionalOwnedClxSpriteList HorizonInventorySprite;
 OptionalOwnedClxSpriteList HorizonFieldSprites;
+OptionalOwnedClxSpriteList HorizonDirectionalSprites,HorizonGoldSprites;
 
 OptionalOwnedClxSpriteList *HalfSizeItemSprites;
 OptionalOwnedClxSpriteList *HalfSizeItemSpritesRed;
@@ -468,6 +469,11 @@ void InitCursor()
     if (HorizonInventorySprite->numSprites()!=1 || HorizonFieldSprites->numSprites()!=2) app_fatal("Invalid Horizon art");
     two_fronts::TranslateHorizon(*HorizonInventorySprite);
     two_fronts::TranslateHorizon(*HorizonFieldSprites);
+    HorizonDirectionalSprites=LoadClx("two_fronts\\event_horizon\\field_directions.clx");
+    HorizonGoldSprites=LoadClx("two_fronts\\event_horizon\\field_directions.clx");
+    if(HorizonDirectionalSprites->numSprites()!=16||HorizonGoldSprites->numSprites()!=16)app_fatal("Invalid Horizon direction art");
+    two_fronts::TranslateHorizon(*HorizonDirectionalSprites);
+    two_fronts::TranslateHorizon(*HorizonGoldSprites,true);
 	ClearCursor();
 }
 
@@ -479,11 +485,13 @@ void FreeCursor()
     SonoViewModels = std::nullopt;
     HorizonInventorySprite=std::nullopt;
     HorizonFieldSprites=std::nullopt;
+    HorizonDirectionalSprites=std::nullopt;
+    HorizonGoldSprites=std::nullopt;
 	ClearCursor();
 }
 
 ClxSprite GetSonoViewModel(int index) { return (*SonoViewModels)[index]; }
-ClxSprite GetHorizonFieldSprite(bool block) { return (*HorizonFieldSprites)[block ? 1 : 0]; }
+ClxSprite GetHorizonFieldSprite(bool block,unsigned direction,bool gold) { return (*(gold?HorizonGoldSprites:HorizonDirectionalSprites))[(direction%8)*2+(block?1:0)]; }
 
 ClxSprite GetInvItemSprite(int cursId)
 {

@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <algorithm>
 
 #include "engine/load_clx.hpp"
 #include "engine/assets.hpp"
@@ -7,6 +8,7 @@
 #include "engine/palette.h"
 #include "engine/render/clx_render.hpp"
 #include "two_fronts/mk1_motion.hpp"
+#include "two_fronts/material_combat.hpp"
 
 namespace devilution::two_fronts {
 
@@ -24,12 +26,16 @@ void TranslateMk1Motion(Sprite &sprite, MarineArmorSkin armor = MarineArmorSkin:
 }
 
 template <class Sprite>
-void TranslateHorizon(Sprite &sprite)
+void TranslateHorizon(Sprite &sprite,bool gold=false)
 {
     std::array<uint8_t,768> rgb {};
     size_t size;
     auto handle=OpenAsset("two_fronts\\event_horizon\\palette.rgb",size);
     if (!handle.ok() || size!=rgb.size() || !handle.read(rgb.data(),rgb.size())) app_fatal("Invalid Horizon palette");
+    if(gold)for(unsigned i=1;i<256;++i) {
+        const auto c=EnergyMaterial({rgb[i*3],rgb[i*3+1],rgb[i*3+2],255},true);
+        std::copy_n(c.begin(),3,rgb.begin()+i*3);
+    }
     const auto translation=Mk1PaletteTranslation(rgb,logical_palette);
     ClxApplyTrans(sprite,translation.data());
 }

@@ -1595,14 +1595,14 @@ VulkanWorldResult RunVulkanDirectFrame(const SceneFrame &scene,const VulkanDirec
             AppendNativeUiVertices(world,label.rect,label.depth,NativeUiArgument(label,packet.payload),
                 pixels?256u:512u,input.width,input.height);
         }
-        for(const auto &q:input.weapons)AppendDirectWeapon(world,q,input.width,input.height);
-        for(const auto &q:input.weaponTriangles)
-            AppendDirectWeaponTriangle(world,q,input.width,input.height);
         result.timing.uiBytes=packet.words*4;
         result.timing.uiCommands=input.nativeUi->commands.size();
         result.timing.labels=input.nativeUi->labels.size();
         world.uiFirstVertex=world.vertices.size();
         AppendNativeUiVertices(world,{0,0,int(input.width),int(input.height)},0,packet.header,1024u,input.width,input.height);
+        // True RGB foreground materials must follow indexed world/UI resolve.
+        for(const auto &q:input.weapons)AppendDirectWeapon(world,q,input.width,input.height);
+        for(const auto &q:input.weaponTriangles)AppendDirectWeaponTriangle(world,q,input.width,input.height);
         // Native UI resolve and touch artwork share the final GPU subpass.
         // The native command packet is source assets and draw commands, never a CPU-rendered screen.
         for(const auto &q:input.uiQuads)

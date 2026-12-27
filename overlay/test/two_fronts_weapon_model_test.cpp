@@ -26,6 +26,12 @@ int main(){
         assert((i==2)==(rotor>0));
         auto faces=ProjectWeaponModel(model,i,640,360,0,0,false);
         assert(faces.size()>100);
+        auto mirrored=ProjectWeaponModel(model,i,640,360,0,0,false,0,true);
+        assert(mirrored.size()==faces.size());
+        for(size_t k=0;k<faces.size();++k)for(unsigned j=0;j<3;++j) {
+            assert(std::abs(mirrored[k].points[j][0]+faces[k].points[j][0]-640)<.001f);
+            assert(std::abs(mirrored[k].points[j][1]-faces[k].points[j][1])<.001f);
+        }
         for(size_t j=1;j<faces.size();++j)assert(faces[j-1].depth>=faces[j].depth);
         TestSurface surface;
         for(auto &face:faces)RasterWeaponFace(surface,face,uint8_t(100+face.shade));

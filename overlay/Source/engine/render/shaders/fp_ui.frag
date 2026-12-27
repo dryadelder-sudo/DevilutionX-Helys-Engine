@@ -138,7 +138,16 @@ uint replay(uvec2 p,uint c,uint h) {
 void main() {
     // Original virtual-gamepad RGBA assets are composed last, in this same
     // UI subpass, using the existing premultiplied-alpha blend contract.
+    if((meta.w&128u)!=0u) {
+        if(gl_FragCoord.y>=float(light))discard;
+        ivec2 pixel=ivec2(floor(uv));
+        int grain=((pixel.x/2)*13+(pixel.y/2)*7)%11;
+        uint rgba=data.words[meta.x+(grain==0?2u:grain<4?1u:0u)];
+        outputColor=unpackUnorm4x8(rgba);
+        return;
+    }
     if((meta.w&32u)!=0u) {
+        if((meta.w&64u)!=0u&&gl_FragCoord.y>=float(light))discard;
         uvec2 size=uvec2(meta.y,meta.z);
         uvec2 texel=min(uvec2(floor(clamp(uv,vec2(0),vec2(1))*vec2(size))),size-uvec2(1));
         uint rgba=data.words[meta.x+texel.y*size.x+texel.x];

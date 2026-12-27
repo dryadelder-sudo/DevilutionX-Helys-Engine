@@ -492,35 +492,39 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
 
 	const ClxSprite sprite = player.currentSprite();
 	const Point spriteBufferPosition = targetBufferPosition + player.getRenderingOffset(sprite);
-    const auto drawHorizon = [&]() {
-        if (!player.HasHorizon() || player.hasNoLife()) return;
+    const unsigned facing=unsigned(player._pdir)%8;
+    const bool rear=facing>=3&&facing<=5;
+    const auto drawHorizon = [&](bool back) {
+        if (rear!=back || !player.HasHorizon() || player.hasNoLife()) return;
         const bool block = player._pmode==PM_BLOCK;
-        const auto field = GetHorizonFieldSprite(block);
+        const auto field = GetHorizonFieldSprite(block,facing,player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
         const int center=spriteBufferPosition.x+sprite.width()/2;
+        constexpr int offsets[8]={-2,-3,-2,-1,2,3,2,1};
         const int y=spriteBufferPosition.y-(block?0:sprite.height()/3);
-        ClxDrawBlended(out,{center-field.width()/2+(block?0:-sprite.width()/6),y},field);
+        ClxDrawBlended(out,{center-field.width()/2+(block?offsets[facing]*sprite.width()/24:offsets[facing]*sprite.width()/12),y},field);
     };
+    drawHorizon(true);
 
 	if (&player == PlayerUnderCursor)
 		ClxDrawOutlineSkipColorZero(out, GetPlayerOutlineColor(player.getId()), spriteBufferPosition, sprite);
 
 	if (&player == MyPlayer && IsNoneOf(leveltype, DTYPE_NEST, DTYPE_CRYPT)) {
 		ClxDraw(out, spriteBufferPosition, sprite);
-        drawHorizon();
+        drawHorizon(false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 		return;
 	}
 
 	if (!IsTileLit(tilePosition) || ((MyPlayer->_pInfraFlag || MyPlayer->isOnArenaLevel()) && lightTableIndex > 8)) {
 		ClxDrawTRN(out, spriteBufferPosition, sprite, GetInfravisionTRN());
-        drawHorizon();
+        drawHorizon(false);
 		DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/true, lightTableIndex);
 		return;
 	}
 
 	lightTableIndex = std::max(lightTableIndex - 5, 0);
 	ClxDrawLight(out, spriteBufferPosition, sprite, lightTableIndex);
-    drawHorizon();
+    drawHorizon(false);
 	DrawPlayerIcons(out, player, targetBufferPosition, /*infraVision=*/false, lightTableIndex);
 }
 

@@ -188,6 +188,10 @@ inline std::array<uint64_t,3> WeaponModelFrames{};
 inline uint64_t WeaponModelFallbacks=0;
 inline uint32_t LastPistolShotTick=0;
 inline bool HasPistolShot=false;
+inline std::array<uint32_t,2> LastPistolHandShotTick{};
+inline std::array<bool,2> HasPistolHandShot{};
+struct LeechTotals { uint64_t resolved=0,loss=0,peril=0,hpRequested=0,mpRequested=0,hpAwarded=0,mpAwarded=0; };
+inline std::array<LeechTotals,2> HelysLeech{};
 inline std::array<uint64_t,3> AudioEvents{};
 inline uint64_t AudioLoadFailures=0,MotorStarts=0,MotorStops=0;
 inline uint64_t PreciseImpactSpawns=0,PreciseImpactWallSpawns=0,PreciseImpactCollections=0,TileImpactSpawns=0,ImpactAnchorFallbacks=0;
@@ -206,6 +210,12 @@ inline void WriteSonoShots(std::ostream &o)
      <<" pierce_targets="<<HelysUniquePierceTargets<<" hp_regen64="<<HelysUniqueHpRegenerated
      <<" mana_regen64="<<HelysUniqueManaRegenerated<<'\n';
     o<<"HELYS_EQUIP left_shots="<<HelysHandShots[0]<<" right_shots="<<HelysHandShots[1]<<" horizon_blocks="<<HelysHorizonBlocks<<" horizon_mana64="<<HelysHorizonMana64<<'\n';
+    for (size_t i=0;i<HelysLeech.size();++i) {
+        const auto &l=HelysLeech[i];
+        o<<"HELYS_LEECH hand="<<i<<" resolved64="<<l.resolved<<" loss64="<<l.loss<<" peril64="<<l.peril
+         <<" hp_requested64="<<l.hpRequested<<" mp_requested64="<<l.mpRequested
+         <<" hp_awarded64="<<l.hpAwarded<<" mp_awarded64="<<l.mpAwarded<<'\n';
+    }
     for (size_t i=0;i<SonoShots.size();++i) {
         const auto &s=SonoShots[i];
         o<<"SONO weapon="<<i<<" attempts="<<s.attempts<<" fired="<<s.fired

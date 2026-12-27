@@ -51,7 +51,7 @@ void DrawItem(const Item &item, const Surface &out, Point position, ClxSprite cl
 /** Returns the sprite for the given inventory index. */
 ClxSprite GetInvItemSprite(int cursId);
 ClxSprite GetSonoViewModel(int index);
-ClxSprite GetHorizonFieldSprite(bool block);
+ClxSprite GetHorizonFieldSprite(bool block,unsigned direction=0,bool gold=false);
 
 ClxSprite GetHalfSizeItemSprite(int cursId);
 ClxSprite GetHalfSizeItemSpriteRed(int cursId);

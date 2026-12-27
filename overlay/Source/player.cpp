@@ -51,6 +51,7 @@
 #include "objects.h"
 #include "options.h"
 #include "player.h"
+#include "two_fronts/material_combat.hpp"
 #include "qol/autopickup.h"
 #include "qol/stash.h"
 #include "spells.h"
@@ -283,7 +284,8 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
         HasAnyOf(flags,ItemSpecialEffect::FasterAttack)?3:
         HasAnyOf(flags,ItemSpecialEffect::FastAttack)?2:
         HasAnyOf(flags,ItemSpecialEffect::QuickAttack)?1:0;
-    int directDamage64=0, perilDamage64=0;
+    int64_t directDamage64=0,resolvedDamage64=0;
+    int perilDamage64=0;
     const bool fired=clock.Tick(0,false,true,id,distance>weapon->maxRangeTiles&&weapon->maxRangeTiles?weapon->maxRangeTiles:distance,true,player._pMana,
         [&](const auto &definition){
         PlayTwoFrontsSound(two_fronts::AudioTier(id),0);
@@ -416,7 +418,8 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
                     perilDamage64+=recoil;
                 }
                 damageMonster(*victim,direct);
-                directDamage64+=std::min(before,direct*64);
+                resolvedDamage64+=int64_t(direct)*64;
+                directDamage64+=two_fronts::ActualHitLoss(before,victim->hasNoLife()?0:victim->hitPoints);
                 // Elemental affixes use native resistance checks; no added projectile.
                 auto element=[&](DamageType type,MissileID missile,int lo,int hi){
                     if(victim->hasNoLife()||victim->isImmune(missile,type)||hi<=0)return;
@@ -464,20 +467,37 @@ bool TrySonoShot(Player &player, Point target, inv_body_loc hand)
         if(helysUnique){++two_fronts::HelysUniqueShots;
             two_fronts::HelysUniquePierceTargets+=std::count_if(impacts.begin(),impacts.end(),[](const auto &hit){return hit.kind==ImpactKind::Monster;});
         }
-        if(two_fronts::Family(id)==0){two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;}
+        if(two_fronts::Family(id)==0){
+            const auto h=hand==INVLOC_HAND_RIGHT?1:0;
+            two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;
+            two_fronts::LastPistolHandShotTick[h]=two_fronts::LastPistolShotTick;two_fronts::HasPistolHandShot[h]=true;
+        }
         player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
         if(perilDamage64>0)ApplyPlrDamage(DamageType::Physical,player,0,1,perilDamage64);
-        // Steal applies to actual direct physical damage only, after shot cost.
+        auto &leech=two_fronts::HelysLeech[hand==INVLOC_HAND_RIGHT?1:0];
+        leech.resolved+=resolvedDamage64;leech.loss+=directDamage64;leech.peril+=perilDamage64;
+        // Steal applies to actual direct physical loss only, after shot cost and Peril.
         if(directDamage64>0&&!player.hasNoLife()){
-            const int manaPct=helysUnique?profile.steal:HasAnyOf(flags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(flags,ItemSpecialEffect::StealMana3)?3:0;
-            const int lifePct=helysUnique?profile.steal:HasAnyOf(flags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(flags,ItemSpecialEffect::StealLife3)?3:0;
+            // Remove the other firearm from the leech-affix union, preserving all other equipped items.
+            ItemSpecialEffect leechFlags=ItemSpecialEffect::None;
+            for(int i=0;i<NUM_INVLOC;++i) {
+                if(otherGun&&i==(hand==INVLOC_HAND_RIGHT?INVLOC_HAND_LEFT:INVLOC_HAND_RIGHT))continue;
+                const auto &equipped=player.InvBody[i];
+                if(!equipped.isEmpty()&&equipped._iStatFlag&&(equipped._iMagical==ITEM_QUALITY_NORMAL||equipped._iIdentified))leechFlags|=equipped._iFlags;
+            }
+            const int manaPct=helysUnique?profile.steal:HasAnyOf(leechFlags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(leechFlags,ItemSpecialEffect::StealMana3)?3:0;
+            const int lifePct=helysUnique?profile.steal:HasAnyOf(leechFlags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(leechFlags,ItemSpecialEffect::StealLife3)?3:0;
             if(manaPct&&!HasAnyOf(flags,ItemSpecialEffect::NoMana)){
-                const int gain=directDamage64*manaPct/100;
+                leech.mpRequested+=directDamage64*manaPct/100;
+                const int gain=two_fronts::LeechCredit(directDamage64,manaPct,player._pMana,player._pMaxMana);
+                leech.mpAwarded+=gain;
                 player._pMana=std::min(player._pMaxMana,player._pMana+gain);
                 player._pManaBase=std::min(player._pMaxManaBase,player._pManaBase+gain);
             }
             if(lifePct){
-                const int gain=directDamage64*lifePct/100;
+                leech.hpRequested+=directDamage64*lifePct/100;
+                const int gain=two_fronts::LeechCredit(directDamage64,lifePct,player._pHitPoints,player._pMaxHP);
+                leech.hpAwarded+=gain;
                 player._pHitPoints=std::min(player._pMaxHP,player._pHitPoints+gain);
                 player._pHPBase=std::min(player._pMaxHPBase,player._pHPBase+gain);
                 RedrawComponent(PanelDrawComponent::Health);

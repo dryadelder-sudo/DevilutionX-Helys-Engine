@@ -84,6 +84,7 @@
 #include "engine/render/first_person_scene.hpp"
 #include "engine/render/first_person_vulkan_probe.hpp"
 #include "engine/render/first_person_direct_contract.hpp"
+#include "two_fronts/material_combat.hpp"
 #include "engine/render/first_person_visual_hull.hpp"
 #include "engine/render/first_person_actor_workshop.hpp"
 #include "engine/render/first_person_workshop_cache.hpp"
@@ -1490,6 +1491,43 @@ bool GeometryReview()
 	return !DiagnosticDirectory.empty() && std::getenv("DEVILUTIONX_FP_OBJECT_VIEW") != nullptr;
 }
 
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+const std::vector<uint32_t> &HorizonRgba(bool gold)
+{
+    static std::array<std::vector<uint32_t>,2> cached;
+    auto &dst=cached[gold?1:0];
+    if(!dst.empty())return dst;
+    size_t size=0;
+    auto file=OpenAsset("two_fronts/event_horizon/field.png",size);
+    if(!file.ok()||size<33||size>1024*1024)return dst;
+    std::vector<uint8_t> bytes(size);
+    if(!file.read(bytes.data(),size))return dst;
+#ifdef USE_SDL3
+    auto *io=SDL_IOFromConstMem(bytes.data(),size);if(!io)return dst;
+    SDLSurfaceUniquePtr image(IMG_LoadPNG_IO(io));SDL_CloseIO(io);
+    if(!image)return dst;
+    SDLSurfaceUniquePtr converted(SDL_ConvertSurface(image.get(),SDL_PIXELFORMAT_RGBA32));
+    if(!converted||!SDL_LockSurface(converted.get()))return dst;
+#else
+    auto *io=SDL_RWFromConstMem(bytes.data(),int(size));if(!io)return dst;
+    SDLSurfaceUniquePtr image(IMG_LoadPNG_RW(io));SDL_RWclose(io);
+    if(!image)return dst;
+    SDLSurfaceUniquePtr converted(SDL_ConvertSurfaceFormat(image.get(),SDL_PIXELFORMAT_RGBA32,0));
+    if(!converted||SDL_LockSurface(converted.get())<0)return dst;
+#endif
+    if(converted->w==128&&converted->h==192) {
+        dst.resize(128*192);
+        for(int y=0;y<192;++y)for(int x=0;x<128;++x) {
+            const auto *p=static_cast<const uint8_t *>(converted->pixels)+y*converted->pitch+x*4;
+            const auto c=two_fronts::EnergyMaterial({p[0],p[1],p[2],p[3]},gold);
+            dst[y*128+x]=DirectPremultiply(c[0],c[1],c[2],c[3]);
+        }
+    }
+    SDL_UnlockSurface(converted.get());
+    return dst;
+}
+#endif
+
 // Render the original equipped item's inventory artwork in a screen-space
 // overlay. It deliberately does not alter native weapon or blocking logic.
 void DrawViewItem(const Surface &out, const Item &item, double centerX, double bottomY,
@@ -1521,6 +1559,18 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
     // Only the source-sized artwork is prepared here. The GPU rasterizes
     // the animated item quad; the native CPU renderer below remains intact.
     if(DirectPrepared) {
+        if(horizonShield) {
+            const auto &pixels=HorizonRgba(MyPlayer->EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
+            if(!pixels.empty()) {
+                VulkanDirectWeapon q;
+                const double s=std::min(maxWidth/128.,maxHeight/192.);
+                q.corners=DirectItemCorners(centerX,bottomY-96*s,128,192,s,angle,96.);
+                q.texWidth=128;q.texHeight=192;q.clipBottom=unsigned(out.h());
+                q.rgba=pixels;
+                DirectInput.weapons.push_back(std::move(q));
+                return;
+            }
+        }
         VulkanDirectWeapon q;
         q.corners=DirectItemCorners(centerX,pivotY,itemWidth,itemHeight,scale,angle,sourcePivotY);
         q.texWidth=unsigned(itemWidth);q.texHeight=unsigned(itemHeight);
@@ -1531,7 +1581,7 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
             if(c==0)continue;
             const uint8_t shaded=Shade(c,light);
             const auto color=system_palette[shieldPose&&shaded==0?c:shaded];
-            q.rgba[size_t(y)*itemWidth+x]=DirectRgba(color.r,color.g,color.b,horizonShield?145:255);
+            q.rgba[size_t(y)*itemWidth+x]=DirectPremultiply(color.r,color.g,color.b,horizonShield?85:255);
         }
         DirectInput.weapons.push_back(std::move(q));
         return;
@@ -1587,12 +1637,12 @@ bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,b
     const double dt=std::min(.10,double(now-last)/1000.0);
     last=now;
     if(family==2)rotorAngle=std::remainder(rotorAngle+dt*26.0*MyPlayer->SonoHandClock(hand).SpinFor(id)/500.0,2*Pi);
-    const double elapsed=two_fronts::HasPistolShot?double(now-two_fronts::LastPistolShotTick):1000.;
+    const double elapsed=two_fronts::HasPistolHandShot[handIndex]?double(now-two_fronts::LastPistolHandShotTick[handIndex]):1000.;
     const double recoil=family==0&&elapsed<180?.19*std::sin(Pi*std::pow(elapsed/180.,.45)):0.;
-    auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom,recoil);
+    auto faces=ProjectWeaponModel(models[family],family,out.w(),out.h(),bob,rotorAngle,zoom,recoil,dual&&handIndex==0);
     if(faces.empty())return false;
     if(dual) for(auto &face:faces) for(auto &point:face.points) {
-        point[0]=float(point[0]*.63+out.w()*(handIndex?.34:-.14));
+        point[0]=float(point[0]*.70+out.w()*.15);
         point[1]=float(point[1]*.70+out.h()*.30);
     }
     // Placeholder high-contrast palette. Final Two Fronts textures are a later art pass.
@@ -1657,9 +1707,9 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 	shieldRaise += std::clamp(goal - shieldRaise, -dt * 9.0, dt * 13.0);
 	if (shield != nullptr) {
 		const double pose = shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
-		DrawViewItem(out, *shield, out.w() * (0.18 + 0.19 * pose),
-		    out.h() * (1.06 - 0.18 * pose) + bob * (1.0 - pose),
-		    out.w() * (0.32 + (two_fronts::IsHorizonItem(shield->IDidx)?0.55:0.11) * pose), out.h() * (0.62 + (two_fronts::IsHorizonItem(shield->IDidx)?0.40:0.17) * pose),
+		DrawViewItem(out, *shield, out.w() * (0.18 + 0.27 * pose),
+		    out.h() * (1.02 - 0.14 * pose) + bob * (1.0 - pose),
+		    out.w() * (0.27 + (two_fronts::IsHorizonItem(shield->IDidx)?0.32:0.11) * pose), out.h() * (0.48 + (two_fronts::IsHorizonItem(shield->IDidx)?0.40:0.17) * pose),
 		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
 	} else {
 		shieldRaise = 0.0;
@@ -8661,9 +8711,14 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
             if (player.HasHorizon() && !player.hasNoLife()) {
                 const bool block=player._pmode==PM_BLOCK;
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
-                const auto field=GetHorizonFieldSprite(block);
-                const Vec2 anchor=position-Forward(Yaw)*.04;
-                sprites.push_back({anchor,field,nullptr,LightAt(player.position.tile.x,player.position.tile.y,0),block?1.18:1.75,ArchitectureFootHeight(position)+(block?0.:.55),false,{}});
+                const auto direction=IsoCapture?player._pdir:ViewDirection(player._pdir,position);
+                const auto field=GetHorizonFieldSprite(block,unsigned(direction),player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
+                const Displacement facing(player._pdir);
+                const double len=std::max(1.,std::hypot(double(facing.deltaX),double(facing.deltaY)));
+                const Vec2 front{facing.deltaX/len,facing.deltaY/len};
+                const Vec2 side{-front.y,front.x};
+                const Vec2 anchor=position+front*(block?.28:.12)+side*(block?.04:.17);
+                sprites.push_back({anchor,field,nullptr,0,block?1.18:1.75,ArchitectureFootHeight(position)+(block?0.:.55),false,{}});
             }
         }
 	}

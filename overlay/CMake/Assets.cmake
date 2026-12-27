@@ -53,6 +53,7 @@ set(devilutionx_assets
   two_fronts/models/pistol-CC-BY-4.0.txt
   two_fronts/event_horizon/inventory.clx
   two_fronts/event_horizon/field.clx
+  two_fronts/event_horizon/field_directions.clx
   two_fronts/event_horizon/palette.rgb
   two_fronts/event_horizon/field.png
   two_fronts/unique_armor/inventory.clx

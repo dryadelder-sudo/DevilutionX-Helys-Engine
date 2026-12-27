@@ -25,4 +25,23 @@ class HorizonCatalog(unittest.TestCase):
         vals=[int(x) for x in re.findall(r'\b\d+\b',body)]
         self.assertEqual(len(vals),245); self.assertEqual(vals[244],7)
         self.assertTrue(Path('assets/two_fronts/event_horizon/inventory.clx').is_file())
+    def test_direction_frames(self):
+        import struct
+        b=Path('assets/two_fronts/event_horizon/field_directions.clx').read_bytes()
+        n=struct.unpack_from('<I',b)[0]; self.assertEqual(n,16)
+        offsets=struct.unpack_from('<17I',b,4)
+        self.assertEqual(offsets[-1],len(b))
+        for d in range(8):
+            for state in range(2):
+                at=offsets[d*2+state]; h,w,height=struct.unpack_from('<HHH',b,at)
+                self.assertEqual(h,6); self.assertEqual(height,(42,144)[state])
+                self.assertGreater(w,0)
+                self.assertGreater(offsets[d*2+state+1],at+h)
+    def test_direct_color_route(self):
+        source=Path('Source/engine/render/first_person_vulkan_probe.cpp').read_text()
+        body=source.split('const auto packet = DirectUi.Append',1)[1]
+        self.assertLess(body.index('world.uiFirstVertex=world.vertices.size()'),body.index('AppendDirectWeapon(world,q'))
+        shader=Path('Source/engine/render/shaders/fp_ui.frag').read_text()
+        self.assertIn('unpackUnorm4x8(rgba)',shader)
+        self.assertIn('meta.w&64u',shader)
 if __name__=='__main__':unittest.main()
