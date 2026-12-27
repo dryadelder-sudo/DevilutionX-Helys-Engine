@@ -1,5 +1,8 @@
 # Current project state — DevX – Helys Engine
 
+Verified owner-only Psi Amp amulet asset WIP checkpoint [Drive](https://drive.google.com/file/d/1mP3-sBGAervMYB7wED4cy02JOQl2JnY7/view), SHA256 77ae4bc3f799508b4b0953926a4dad007e76087324db4fe9754ac5806d759ec5, 19309851 bytes, exact source c506526de6fe00cd49aa6e49166e56c664e628e4 and main d11b16911a8dbbf323a1b5462db8596f9da8a37d. Drive confirms only owner and no sharing. No CI dispatch.
+
+
 ## WIP — Helys defensive amulets (shared Psi Amp art)
 
 Source c506526de6fe00cd49aa6e49166e56c664e628e4, tree e0e7ae1209e51954bca8feca21247fa96dc9dd61; 1842 prepared files, SHA256 4691ccfaacf34c598dad978e434a648e1f8d72a72354e1d363753b92d91acf20. Maintainer selected the original Psi Amp inventory image from their Two Fronts 0.94 prerelease archive, `TwoFronts/Resources/Equipment/Combat/STR_PSI_AMP_inv.png`, SHA256 04a226c2e9bce3f5b304c44cadcc33e7f6005f75194e039627ef73e7661718f5. One shared 1x1 (28x28) CLX and independent RGB palette in `overlay/assets/two_fronts/amulet/`; original visible 14x24 pixels preserved losslessly and centered, no resampling; reproducible with `overlay/tools/import_two_fronts_amulet.py <authorized-TwoFronts.zip> <output-dir>`. Asset registered in CMake (190 entries), deterministic CLX round-trip, 7 Python CI contract tests and attribution PASS. **Asset staging only:** no cursor ID, item mapping, unique powers, drop roll, starting inventory changes, save format or runtime integration yet. CI 0.9.17 unchanged, no dispatch.
