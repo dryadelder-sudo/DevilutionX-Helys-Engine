@@ -1,5 +1,7 @@
 # Pokračuj — Helys Engine / Two Fronts
 
+> **Aktuální handoff pro 0.9.19 (27. 12. 2026):** po resetu limitu nejdřív načti [nový plán v ROADMAP.md](ROADMAP.md#0919--next-candidate-plan-after-0918-handset-feedback-2026-12-27-design-only). David již poslal report a screenshoty z 0.9.18; tento nový plán má přednost před historickými kroky čekajícími na první dispatch/test 0.9.18. Zachovává aktuální pin 0.9.18. Zatím jen dokumentace, žádný nový build ani polling.
+
 ## 0.9.18 — authorized Android candidate (2026-12-27)
 
 **Current source:** `cbd8896ce736c861939dcbd3bbdb95cfccd499b7` (tree `7f518886a3b5be59a84e33e9660a2f8e394f5d0b`), branch `helys-0.9-actor-relief`; CI `main/.github/workflows/android-public.yml`, versionCode 27, prepared manifest 8a5399e08821871ab85c39d4cd0a89c88d3bbb4068c81901f8e45ec7424629a4, 1858 files. Previous successful 0.9.17 Actions run [#14](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/actions/runs/52086157079). This section supersedes earlier open WIP / do-not-build notes for the authorized scope below. Maintainer explicitly authorized one new signed build; no CI polling or additional automatic build is authorized.
