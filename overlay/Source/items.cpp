@@ -845,7 +845,7 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		break;
 	case IPL_DUR: {
 		const int bonus = item._itype == ItemType::Firearm
-		    ? std::max(0, std::min(r * item._iMaxDur / 100, DUR_INDESTRUCTIBLE - 1 - int(item._iMaxDur)))
+		    ? two_fronts::FirearmDurabilityBonus(item._iMaxDur, r)
 		    : r * item._iMaxDur / 100;
 		item._iMaxDur += bonus;
 		item._iDurability += bonus;

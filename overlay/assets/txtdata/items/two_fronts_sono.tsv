@@ -1,16 +1,16 @@
 id	dropRate	class	equipType	cursorGraphic	itemType	uniqueBaseItem	name	shortName	minMonsterLevel	durability	minDamage	maxDamage	minArmor	maxArmor	minStrength	minMagic	minDexterity	specialEffects	miscId	spell	usable	value
-IDI_TF_PISTOL	0	Weapon	One-handed	TF_PISTOL	Firearm	NONE	Sono-Laser Pistol	Pistol	1	200	3	7	0	0	0	0	0		NONE	Null	false	100
-IDI_TF_SNIPER	0	Weapon	Two-handed	TF_SNIPER	Firearm	NONE	Sono-Laser Sniper Rifle	Sniper	1	200	24	24	0	0	0	0	0		NONE	Null	false	300
-IDI_TF_GATLING	0	Weapon	Two-handed	TF_GATLING	Firearm	NONE	Sono-Laser Gatling	Gatling	1	200	3	7	0	0	0	0	0		NONE	Null	false	200
-IDI_TF_CONVENTIONALPISTOL	0	Weapon	One-handed	232	Firearm	NONE	Conventional Pistol	Pistol	1	200	1	4	0	0	0	0	0		NONE	Null	false	200
-IDI_TF_CONVENTIONALSNIPER	0	Weapon	Two-handed	233	Firearm	NONE	Conventional Sniper Rifle	Sniper	1	200	12	12	0	0	0	0	0		NONE	Null	false	600
-IDI_TF_CONVENTIONALGATLING	0	Weapon	Two-handed	234	Firearm	NONE	Conventional Gatling	Gatling	1	200	1	4	0	0	0	0	0		NONE	Null	false	400
-IDI_TF_PLASMAPISTOL	0	Weapon	One-handed	235	Firearm	NONE	Sono-Plasma Pistol	Pistol	1	200	5	9	0	0	0	0	0		NONE	Null	false	300
-IDI_TF_PLASMASNIPER	0	Weapon	Two-handed	236	Firearm	NONE	Sono-Plasma Sniper Rifle	Sniper	1	200	32	32	0	0	0	0	0		NONE	Null	false	900
-IDI_TF_PLASMAGATLING	0	Weapon	Two-handed	237	Firearm	NONE	Sono-Plasma Gatling	Gatling	1	200	5	9	0	0	0	0	0		NONE	Null	false	600
-IDI_TF_RESONANCEPISTOL	0	Weapon	One-handed	238	Firearm	NONE	Sono-Resonance Pistol	Pistol	1	200	10	15	0	0	0	0	0		NONE	Null	false	400
-IDI_TF_RESONANCESNIPER	0	Weapon	Two-handed	239	Firearm	NONE	Sono-Resonance Sniper Rifle	Sniper	1	200	56	56	0	0	0	0	0		NONE	Null	false	1200
-IDI_TF_RESONANCEGATLING	0	Weapon	Two-handed	240	Firearm	NONE	Sono-Resonance Gatling	Gatling	1	200	10	15	0	0	0	0	0		NONE	Null	false	800
-IDI_TF_GRAVITYPISTOL	0	Weapon	One-handed	241	Firearm	NONE	Gravity Pistol	Pistol	1	200	15	20	0	0	0	0	0		NONE	Null	false	500
-IDI_TF_GRAVITYSNIPER	0	Weapon	Two-handed	242	Firearm	NONE	Gravity Sniper Rifle	Sniper	1	200	76	76	0	0	0	0	0		NONE	Null	false	1500
-IDI_TF_GRAVITYGATLING	0	Weapon	Two-handed	243	Firearm	NONE	Gravity Gatling	Gatling	1	200	15	20	0	0	0	0	0		NONE	Null	false	1000
+IDI_TF_PISTOL	0	Weapon	One-handed	TF_PISTOL	Firearm	NONE	Sono-Laser Pistol	Pistol	1	84	3	7	0	0	0	0	0		NONE	Null	false	100
+IDI_TF_SNIPER	0	Weapon	Two-handed	TF_SNIPER	Firearm	NONE	Sono-Laser Sniper Rifle	Sniper	1	84	24	24	0	0	0	0	0		NONE	Null	false	300
+IDI_TF_GATLING	0	Weapon	Two-handed	TF_GATLING	Firearm	NONE	Sono-Laser Gatling	Gatling	1	84	3	7	0	0	0	0	0		NONE	Null	false	200
+IDI_TF_CONVENTIONALPISTOL	0	Weapon	One-handed	232	Firearm	NONE	Conventional Pistol	Pistol	1	84	1	4	0	0	0	0	0		NONE	Null	false	200
+IDI_TF_CONVENTIONALSNIPER	0	Weapon	Two-handed	233	Firearm	NONE	Conventional Sniper Rifle	Sniper	1	84	12	12	0	0	0	0	0		NONE	Null	false	600
+IDI_TF_CONVENTIONALGATLING	0	Weapon	Two-handed	234	Firearm	NONE	Conventional Gatling	Gatling	1	84	1	4	0	0	0	0	0		NONE	Null	false	400
+IDI_TF_PLASMAPISTOL	0	Weapon	One-handed	235	Firearm	NONE	Sono-Plasma Pistol	Pistol	1	84	5	9	0	0	0	0	0		NONE	Null	false	300
+IDI_TF_PLASMASNIPER	0	Weapon	Two-handed	236	Firearm	NONE	Sono-Plasma Sniper Rifle	Sniper	1	84	32	32	0	0	0	0	0		NONE	Null	false	900
+IDI_TF_PLASMAGATLING	0	Weapon	Two-handed	237	Firearm	NONE	Sono-Plasma Gatling	Gatling	1	84	5	9	0	0	0	0	0		NONE	Null	false	600
+IDI_TF_RESONANCEPISTOL	0	Weapon	One-handed	238	Firearm	NONE	Sono-Resonance Pistol	Pistol	1	84	10	15	0	0	0	0	0		NONE	Null	false	400
+IDI_TF_RESONANCESNIPER	0	Weapon	Two-handed	239	Firearm	NONE	Sono-Resonance Sniper Rifle	Sniper	1	84	56	56	0	0	0	0	0		NONE	Null	false	1200
+IDI_TF_RESONANCEGATLING	0	Weapon	Two-handed	240	Firearm	NONE	Sono-Resonance Gatling	Gatling	1	84	10	15	0	0	0	0	0		NONE	Null	false	800
+IDI_TF_GRAVITYPISTOL	0	Weapon	One-handed	241	Firearm	NONE	Gravity Pistol	Pistol	1	84	15	20	0	0	0	0	0		NONE	Null	false	500
+IDI_TF_GRAVITYSNIPER	0	Weapon	Two-handed	242	Firearm	NONE	Gravity Sniper Rifle	Sniper	1	84	76	76	0	0	0	0	0		NONE	Null	false	1500
+IDI_TF_GRAVITYGATLING	0	Weapon	Two-handed	243	Firearm	NONE	Gravity Gatling	Gatling	1	84	15	20	0	0	0	0	0		NONE	Null	false	1000

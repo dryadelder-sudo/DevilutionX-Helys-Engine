@@ -76,7 +76,13 @@ constexpr bool InRange(const FirearmDefinition &weapon, unsigned distanceTiles, 
 
 // Finite and repairable new firearms. 255 is the native indestructible
 // sentinel and remains valid for legacy or explicitly indestructible items.
-inline constexpr unsigned FirearmBaseDurability=200;
+inline constexpr unsigned FirearmBaseDurability=84;
+inline constexpr int FirearmMaxRepairableDurability=250;
+// Preserve native percentage affixes, reserving 255 for indestructible.
+constexpr int FirearmDurabilityBonus(int currentMax, int percent)
+{
+    return std::max(0, std::min(percent * currentMax / 100, FirearmMaxRepairableDurability - currentMax));
+}
 // One expected durability point per ~20 seconds of sustained fire across
 // families, not per animation, hit victim, or Gravity splash cell.
 constexpr unsigned FirearmWearFrequency(StarterItem item)
