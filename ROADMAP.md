@@ -1,5 +1,8 @@
 # Roadmap
 
+## Helys Unique WIP acceptance
+15 super-rare common-mode uniques and six custom powers implemented in source. Next approved Android candidate must validate rare loot, both mode catalogs, identification/tooltip and save reload, high-rate Gatling, pass-through and Gravity overlap, resistance, leech and regeneration. Future custom cheat UI and dual wield remain planned.
+
 ## Firearm category acceptance
 Independent firearm type/affix pool prepared; verify old/new save load, magic generation, inventory/repair, Bashing and speed on handset in next authorized build. Firearm-exclusive uniques and novel affixes remain a later stage; ordinary bow pool stays unchanged.
 

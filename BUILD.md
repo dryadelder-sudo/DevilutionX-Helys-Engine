@@ -1,5 +1,8 @@
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
+## Next authorized build — Helys Unique WIP
+Add `txtdata/items/two_fronts_unique.tsv` to exact packaged catalog byte-equality checks, alongside `two_fronts_sono.tsv`; new common asset is already listed in source CMake/Assets.cmake. Run unique portable regression and validate both Diablo/HF runtime catalogs and save roundtrip. Do not modify the existing versioned 0.9.16 workflow/pin until maintainer explicitly authorizes next test build.
+
 ## 0.9.16 FPS impact alignment test
 VersionName 0.9.16 / versionCode 25, same permanent application/signing identity. No asset or packaging changes. Host ray/sprite center tests and schema 17 counters; one authorized Android dispatch with hourly confirmed-error correction exception (AGENTS.md). Exact CI manifest, independent recipient-kit relink and permanent key unchanged.
 

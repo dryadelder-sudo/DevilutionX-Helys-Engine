@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Super-rare Helys Unique catalog (latest WIP)
+15 names Photon Fang/Lightbreaker/Solar Fury, Blood Debt/Final Verdict/Iron Reaper, Coreburn/Starpiercer/Meltdown, Echo Fang/Silence/Cataclysm, Event Horizon/Nullpoint/Singularity. Independent Diablo/HF common catalog, six Helys effects and full profile in PROJECT_STATE.md. 1/10000 eligible ordinary kill for any of the 15 (uniform), no cheat UI yet; standard gear and native unique pool unchanged. Identified equipped Marine only, save identity via existing native mapping and creation flags; no actual Android acceptance until next authorized build.
+
 ## Firearm durability balance (latest WIP)
 New standard guns: 84 base, positive durability enchantments capped at 250, +200% reaches exactly 250. Original percentages and wear unchanged, 255 indestructible reserved, old saved durability preserved. Supersedes older durability values documented below.
 

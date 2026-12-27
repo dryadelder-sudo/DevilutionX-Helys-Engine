@@ -1,5 +1,8 @@
 # Development and release workflow
 
+## Helys unique contract (post-0.9.16)
+`two_fronts_unique.tsv` common asset with six appended power types, IDs 21000–21014 and matching `TF_UNIQUE_n` base keys; never reorder. Explicit rare loot branch only; native random unique selection excludes firearms. Pack recreation by base+CF_UNIQUE, full load mapping validation. Do not expand 128 saved unique flags. Portable `test/two_fronts_helys_unique_test.cpp` checks catalog capacity/order, unbiased rare sampler, sub-tick paid cadence, regen and penetration ray/tile/corner. Diagnostic schema 19. Native runtime including actual input cadence, tooltip width and old/new saves still pending. Before release, include exact bytes of new TSV in CI APK catalog check alongside existing weapon TSV; CI remains unchanged until approved next pin.
+
 ## Firearm affix contract (post-0.9.16)
 Append ItemType values; do not reorder legacy enums or mapping IDs. Explicit Firearm affix bit 1<<6 in base and HF prefix/suffix tables; preserve other eligibility flags. Run `python test/two_fronts_firearm_affix_test.py` in prepared cwd as well as native/portable tests. Keep saved firearm magic names/powers, normalize legacy saved type using catalog. Test old and new save roundtrip and name/power matching on Android; no claim of backward APK compatibility. 255 remains indestructible; new firearm base 84, positive durability affixes capped at 250 with original percentage formula (`FirearmDurabilityBonus`) and unchanged existing saved durability/wear. Test 26, 51, 75, 100, 101, 200 percent and cap/sentinel in the portable Sono registry test. Speed and damage modifiers evaluated on accepted hitscan shot; direct elemental resistance and leech after shot cost; standard physical Gravity splash only.
 
