@@ -308,6 +308,7 @@ enum class ItemType : int8_t {
 	Gold,
 	Ring,
 	Amulet,
+	Firearm, // appended: retain all legacy type values
 	None = -1,
 };
 
@@ -621,6 +622,7 @@ enum class AffixItemType : uint8_t {
 	Weapon    = 1 << 3,
 	Shield    = 1 << 4,
 	Armor     = 1 << 5,
+	Firearm   = 1 << 6,
 	// clang-format on
 };
 use_enum_as_flags(AffixItemType);

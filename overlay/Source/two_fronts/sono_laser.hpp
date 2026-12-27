@@ -125,7 +125,7 @@ public:
 	// if the projectile cannot be created; rejected shots cost no mana.
 	template <typename Emit>
 	bool Tick(uint32_t elapsedMs, bool paused, bool trigger, StarterItem item,
-	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit)
+	    unsigned distanceTiles, bool lineOfSight, int &mana64, Emit emit, unsigned attackSpeedTier = 0)
 	{
 		if (paused)
 			return false;
@@ -151,10 +151,11 @@ public:
 		mana64 -= weapon->manaCost * ManaUnit;
 		// Carry sub-tick timing error for uninterrupted fire. No catch-up
 		// volley or cooldown reset on weapon swaps, pauses, or release.
+		const int64_t interval = std::max<int64_t>(1, weapon->shotIntervalMs * (100 - 10 * std::min(attackSpeedTier, 4U)) / 100);
 		const int64_t carry = continuous_ && item == previousItem_
-		    ? std::max<int64_t>(remainingMs_, 1 - weapon->shotIntervalMs)
+		    ? std::max<int64_t>(remainingMs_, 1 - interval)
 		    : 0;
-		remainingMs_ = carry + weapon->shotIntervalMs;
+		remainingMs_ = carry + interval;
 		previousItem_ = item;
 		continuous_ = true;
 		return true;

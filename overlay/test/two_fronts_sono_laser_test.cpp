@@ -69,6 +69,7 @@ void CheckDamageAndItemTable()
         std::string cell;
         while(std::getline(input,cell,'\t'))cells.push_back(cell);
         CHECK(cells.size()==23);
+        CHECK(cells[5]=="Firearm");
         CHECK(cells[7]==name && cells[11]==std::to_string(lo) && cells[12]==std::to_string(hi));
         CHECK(cells[10]==std::to_string(FirearmBaseDurability));
         const auto wear=FirearmWearFrequency(static_cast<StarterItem>(i));
@@ -82,6 +83,14 @@ void CheckDamageAndItemTable()
 int main()
 {
     CheckDamageAndItemTable();
+    FirearmClock enchanted;
+    int enchantedMana=1000*ManaUnit;
+    auto emitEnchanted=[](const auto &){return true;};
+    CHECK(enchanted.Tick(0,false,true,StarterItem::Sniper,12,true,enchantedMana,emitEnchanted,2));
+    enchanted.Advance(1199);
+    CHECK(!enchanted.Ready());
+    enchanted.Advance(1);
+    CHECK(enchanted.Ready());
     FirearmClock spin;
     CHECK(!spin.SpunUp(StarterItem::Gatling));
     for(unsigned t=0;t<10;++t){spin.Advance(50);spin.SpunUp(StarterItem::Gatling);}

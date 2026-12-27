@@ -251,6 +251,12 @@ bool TrySonoShot(Player &player, Point target)
     if(!player.firearmClock.SpunUp(id)){++totals.spinup;return false;}
     if(!player.firearmClock.Ready()){++totals.cooldown;return false;}
     const int oldMana=player._pMana;
+    const auto flags=player._pIFlags;
+    const unsigned speed=HasAnyOf(flags,ItemSpecialEffect::FastestAttack)?4:
+        HasAnyOf(flags,ItemSpecialEffect::FasterAttack)?3:
+        HasAnyOf(flags,ItemSpecialEffect::FastAttack)?2:
+        HasAnyOf(flags,ItemSpecialEffect::QuickAttack)?1:0;
+    int directDamage64=0;
     const bool fired=player.firearmClock.Tick(0,false,true,id,distance>weapon->maxRangeTiles&&weapon->maxRangeTiles?weapon->maxRangeTiles:distance,true,player._pMana,
         [&](const auto &definition){
         PlayTwoFrontsSound(two_fronts::AudioTier(id),0);
@@ -316,7 +322,9 @@ bool TrySonoShot(Player &player, Point target)
             directHit=true;
         }
         if(!directHit&&!gravity){++totals.misses;return true;}
-        const int damage=std::max(1,RandomIntBetween(definition.minDamage,definition.maxDamage)+player._pDamageMod);
+        const int baseDamage=RandomIntBetween(definition.minDamage,definition.maxDamage);
+        const int damage=std::max(1,baseDamage+baseDamage*player._pIBonusDam/100+
+            player._pIBonusDamMod+player._pDamageMod);
         auto damageMonster=[&](Monster &m,int amount){
             ApplyMonsterDamage(DamageType::Physical,m,amount*64);
             if(m.hasNoLife())M_StartKill(m,player);
@@ -358,7 +366,25 @@ bool TrySonoShot(Player &player, Point target)
             totals.gravityCells+=visualCount;
         }
         if(directHit){
-            if(victim)damageMonster(*victim,damage);
+            if(victim){
+                const int before=std::max(0,victim->hitPoints);
+                damageMonster(*victim,damage);
+                directDamage64=std::min(before,damage*64);
+                // Elemental affixes use native resistance checks; no added projectile.
+                auto element=[&](DamageType type,MissileID missile,int lo,int hi){
+                    if(victim->hasNoLife()||victim->isImmune(missile,type)||hi<=0)return;
+                    int extra=RandomIntBetween(std::max(0,lo),std::max(lo,hi))*64;
+                    if(victim->isResistant(missile,type))extra/=4;
+                    if(extra<=0)return;
+                    ApplyMonsterDamage(type,*victim,extra);
+                    if(victim->hasNoLife())M_StartKill(*victim,player);
+                    else M_StartHit(*victim,player,extra);
+                };
+                if(HasAnyOf(flags,ItemSpecialEffect::FireArrows))element(DamageType::Fire,MissileID::FireArrow,player._pIFMinDam,player._pIFMaxDam);
+                if(HasAnyOf(flags,ItemSpecialEffect::LightningArrows))element(DamageType::Lightning,MissileID::LightningArrow,player._pILMinDam,player._pILMaxDam);
+                if(!victim->hasNoLife()&&victim->mode!=MonsterMode::Petrified&&HasAnyOf(flags,ItemSpecialEffect::Knockback))
+                    M_GetKnockback(*victim,player.position.tile);
+            }
             else {BreakObject(player,*object);++totals.objects;}
             ++totals.hits;
         }else ++totals.misses;
@@ -376,11 +402,27 @@ bool TrySonoShot(Player &player, Point target)
             }
         }else impactVisual(center,true);
         return true;
-    });
+    },speed);
     if(fired){
         ++totals.fired;totals.manaSpent+=weapon->manaCost;
         if(two_fronts::Family(id)==0){two_fronts::LastPistolShotTick=SDL_GetTicks();two_fronts::HasPistolShot=true;}
         player._pManaBase=std::max(0,player._pManaBase-(oldMana-player._pMana));
+        // Steal applies to actual direct physical damage only, after shot cost.
+        if(directDamage64>0){
+            const int manaPct=HasAnyOf(flags,ItemSpecialEffect::StealMana5)?5:HasAnyOf(flags,ItemSpecialEffect::StealMana3)?3:0;
+            const int lifePct=HasAnyOf(flags,ItemSpecialEffect::StealLife5)?5:HasAnyOf(flags,ItemSpecialEffect::StealLife3)?3:0;
+            if(manaPct&&!HasAnyOf(flags,ItemSpecialEffect::NoMana)){
+                const int gain=directDamage64*manaPct/100;
+                player._pMana=std::min(player._pMaxMana,player._pMana+gain);
+                player._pManaBase=std::min(player._pMaxManaBase,player._pManaBase+gain);
+            }
+            if(lifePct){
+                const int gain=directDamage64*lifePct/100;
+                player._pHitPoints=std::min(player._pMaxHP,player._pHitPoints+gain);
+                player._pHPBase=std::min(player._pMaxHPBase,player._pHPBase+gain);
+                RedrawComponent(PanelDrawComponent::Health);
+            }
+        }
         RedrawComponent(PanelDrawComponent::Mana);
         // Wear follows accepted shots only. The equipped firearm, not its
         // shield, is damaged. Existing indestructible items remain protected.

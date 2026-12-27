@@ -317,6 +317,7 @@ struct Item {
 		switch (this->_itype) {
 		case ItemType::Axe:
 		case ItemType::Bow:
+		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Staff:
 		case ItemType::Sword:

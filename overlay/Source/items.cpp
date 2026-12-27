@@ -844,7 +844,9 @@ int SaveItemPower(const Player &player, Item &item, ItemPower &power)
 		RedrawComponent(PanelDrawComponent::Mana);
 		break;
 	case IPL_DUR: {
-		const int bonus = r * item._iMaxDur / 100;
+		const int bonus = item._itype == ItemType::Firearm
+		    ? std::max(0, std::min(r * item._iMaxDur / 100, DUR_INDESTRUCTIBLE - 1 - int(item._iMaxDur)))
+		    : r * item._iMaxDur / 100;
 		item._iMaxDur += bonus;
 		item._iDurability += bonus;
 	} break;
@@ -1324,6 +1326,9 @@ void GetItemBonus(const Player &player, Item &item, int minlvl, int maxlvl, bool
 		break;
 	case ItemType::Bow:
 		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Bow, onlygood);
+		break;
+	case ItemType::Firearm:
+		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Firearm, onlygood);
 		break;
 	case ItemType::Shield:
 		GetItemPower(player, item, minlvl, maxlvl, AffixItemType::Shield, onlygood);
@@ -1982,6 +1987,7 @@ void SpawnOnePremium(Item &premiumItem, int plvl, const Player &player)
 			case ItemType::Shield:
 			case ItemType::Axe:
 			case ItemType::Bow:
+			case ItemType::Firearm:
 			case ItemType::Mace:
 			case ItemType::Sword:
 			case ItemType::Helm:
@@ -2292,6 +2298,9 @@ std::string GetTranslatedItemNameMagical(const Item &item, bool hellfireItem, bo
 		break;
 	case ItemType::Bow:
 		affixItemType = AffixItemType::Bow;
+		break;
+	case ItemType::Firearm:
+		affixItemType = AffixItemType::Firearm;
 		break;
 	case ItemType::Shield:
 		affixItemType = AffixItemType::Shield;
@@ -2713,6 +2722,7 @@ PlayerWeaponGraphic GetPlrAnimWeaponId(const Player &player)
 	case ItemType::Axe:
 		return PlayerWeaponGraphic::Axe;
 	case ItemType::Bow:
+	case ItemType::Firearm: // share existing ranged animation, not affix pool
 		return PlayerWeaponGraphic::Bow;
 	case ItemType::Mace:
 		return holdsShield ? PlayerWeaponGraphic::MaceShield : PlayerWeaponGraphic::Mace;
@@ -4632,6 +4642,7 @@ void SpawnBoy(int lvl)
 		case ItemType::Shield:
 		case ItemType::Axe:
 		case ItemType::Bow:
+		case ItemType::Firearm:
 		case ItemType::Mace:
 		case ItemType::Sword:
 		case ItemType::Helm:
@@ -4901,6 +4912,9 @@ StringOrView Item::getName() const
 	if (_iMagical == ITEM_QUALITY_UNIQUE) {
 		return _(UniqueItems[_iUid].UIName);
 	}
+	// Firearm affix pool can evolve independently; saved names and powers are authoritative.
+	if (_itype == ItemType::Firearm)
+		return std::string_view(_iIName);
 	return GetTranslatedItemNameMagical(*this, dwBuff & CF_HELLFIRE, true, std::nullopt);
 }
 
@@ -5003,7 +5017,7 @@ bool ApplyOilToItem(Item &item, Player &player)
 		if (item._iClass == ICLASS_ARMOR) {
 			return false;
 		}
-		if (item._itype == ItemType::Bow) {
+		if (item._itype == ItemType::Bow || item._itype == ItemType::Firearm) {
 			return false;
 		}
 		break;
@@ -5092,6 +5106,8 @@ void UpdateHellfireFlag(Item &item, const char *identifiedItemName)
 	// But vanilla hellfire items don't have CF_HELLFIRE set in Item::dwBuff
 	// This functions tries to set this flag for vanilla hellfire items based on the item name
 	// This ensures that Item::getName() returns the correct translated item name
+	if (item._itype == ItemType::Firearm)
+		return; // custom catalog, not a legacy vanilla item
 	if ((item.dwBuff & CF_HELLFIRE) != 0U)
 		return; // Item is already a hellfire item
 	if (item._iMagical != ITEM_QUALITY_MAGIC)

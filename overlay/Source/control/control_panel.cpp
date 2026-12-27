@@ -181,6 +181,7 @@ int DrawDurIcon4Item(const Surface &out, Item &pItem, int x, int c)
 			c = 5;
 			break;
 		case ItemType::Bow:
+		case ItemType::Firearm:
 			c = 6;
 			break;
 		case ItemType::Mace:
