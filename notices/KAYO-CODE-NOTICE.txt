@@ -1,0 +1,9 @@
+Kayo-b / DevilutionX1p — https://github.com/Kayo-b/DevilutionX1p
+Sustainable Use License 1.0; see LICENSE.md.
+Helys modifications: adapted generic FPL1/FPL2 local mesh wire format from
+Source/fp/fp_buildings.cpp and vertical-look slope from Source/fp/fp_controls.cpp.
+Helys implementation validates size, count, geometry and truncation, splits
+mesh packs into local stable catalog slots, and uses original procedural
+materials and existing shared world/renderer. Embedded texture bytes are not
+used or persisted in split cache records. No Kayo's game levels, models,
+textures, skyboxes, imported weapons or other third-party art are supplied.

@@ -2,6 +2,11 @@
 #include <cassert>
 #include <climits>
 using namespace devilution::two_fronts;
+static_assert(HorizonBlockPose(false,0.5)==0.0);
+static_assert(HorizonBlockPose(true,0.0)==0.0);
+static_assert(HorizonBlockPose(true,0.5)==1.0);
+static_assert(HorizonBlockPose(true,1.0)==0.0);
+static_assert(HorizonPoseFrame(0.5)==4);
 int main()
 {
     constexpr auto ordinary = HorizonProfile(HorizonVariant::Ordinary);

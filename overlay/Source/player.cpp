@@ -2614,6 +2614,13 @@ void LoadPlrGFX(Player &player, player_graphic graphic)
 
 	const HeroClass cls = GetPlayerSpriteClass(player._pClass);
 	PlayerWeaponGraphic animWeaponId = GetPlayerWeaponGraphic(graphic, static_cast<PlayerWeaponGraphic>(player._pgfxnum & 0xF));
+    if (graphic == player_graphic::Block && player.HasHorizon()) {
+        switch (animWeaponId) {
+        case PlayerWeaponGraphic::Sword: animWeaponId = PlayerWeaponGraphic::SwordShield; break;
+        case PlayerWeaponGraphic::Mace: animWeaponId = PlayerWeaponGraphic::MaceShield; break;
+        default: animWeaponId = PlayerWeaponGraphic::UnarmedShield; break;
+        }
+    }
 
 	const PlayerSpriteData &spriteData = GetPlayerSpriteDataForClass(cls);
 	const char *path = spriteData.classPath.c_str();

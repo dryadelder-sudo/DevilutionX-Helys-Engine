@@ -4,6 +4,7 @@
  * Implementation of cursor tracking functionality.
  */
 #include "cursor.h"
+#include "two_fronts/horizon.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -482,7 +483,7 @@ void InitCursor()
     two_fronts::TranslateHorizon(*HorizonFieldSprites);
     HorizonDirectionalSprites=LoadClx("two_fronts\\event_horizon\\field_directions.clx");
     HorizonGoldSprites=LoadClx("two_fronts\\event_horizon\\field_directions.clx");
-    if(HorizonDirectionalSprites->numSprites()!=16||HorizonGoldSprites->numSprites()!=16)app_fatal("Invalid Horizon direction art");
+    if(HorizonDirectionalSprites->numSprites()!=8*two_fronts::HorizonPoseCount||HorizonGoldSprites->numSprites()!=8*two_fronts::HorizonPoseCount)app_fatal("Invalid Horizon direction art");
     two_fronts::TranslateHorizon(*HorizonDirectionalSprites);
     two_fronts::TranslateHorizon(*HorizonGoldSprites,true);
 	ClearCursor();
@@ -527,7 +528,8 @@ const uint8_t *GetHelysArmorTint()
     }
     return result.data();
 }
-ClxSprite GetHorizonFieldSprite(bool block,unsigned direction,bool gold) { return (*(gold?HorizonGoldSprites:HorizonDirectionalSprites))[(direction%8)*2+(block?1:0)]; }
+ClxSprite GetHorizonPoseSprite(double pose,unsigned direction,bool gold) { return (*(gold?HorizonGoldSprites:HorizonDirectionalSprites))[(direction%8)*two_fronts::HorizonPoseCount+two_fronts::HorizonPoseFrame(pose)]; }
+ClxSprite GetHorizonFieldSprite(bool block,unsigned direction,bool gold) { return GetHorizonPoseSprite(block?1.0:0.0,direction,gold); }
 
 ClxSprite GetInvItemSprite(int cursId)
 {

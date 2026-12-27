@@ -120,11 +120,13 @@ public class DevilutionXSDLActivity extends SDLActivity {
         try (Cursor cursor = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0)) name = cursor.getString(0);
         }
-        if (!name.toLowerCase(Locale.ROOT).endsWith(ext)) return false;
+        String lowerName = name.toLowerCase(Locale.ROOT);
+        if (!actorInput && (lowerName.endsWith(".fpl") || lowerName.endsWith(".bin"))) ext = lowerName.substring(lowerName.lastIndexOf('.'));
+        if (!lowerName.endsWith(ext)) return false;
         String folder = worldEditorModelDirectory();
         if (folder.isEmpty()) return false;
         File dir = new File(folder);
-        File[] staged = dir.listFiles((d,n) -> n.endsWith(ext));
+        File[] staged = dir.listFiles((d,n) -> actorInput ? n.endsWith(".awactor") : (n.endsWith(".glb") || n.endsWith(".fpl") || n.endsWith(".bin")));
         if (staged == null || staged.length >= 128) return false;
         name = name.replaceAll("[^A-Za-z0-9._ -]", "_");
         name = name.substring(0,name.length()-ext.length()) + ext;
@@ -150,7 +152,11 @@ public class DevilutionXSDLActivity extends SDLActivity {
                 if (actorInput) {
                     for (byte b : "AWINPUT1\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII))
                         if (in.read() != (b & 255)) return false;
-                } else if (in.read()!='g' || in.read()!='l' || in.read()!='T' || in.read()!='F') return false;
+                 } else {
+                    int a=in.read(),b=in.read(),c=in.read(),d=in.read();
+                    if (ext.equals(".glb")) { if(a!='g'||b!='l'||c!='T'||d!='F') return false; }
+                    else if(a!='F'||b!='P'||c!='L'||(d!='1'&&d!='2')) return false;
+                }
             }
             StringBuilder id = new StringBuilder();
             for (byte b : digest.digest()) id.append(String.format(Locale.ROOT,"%02x",b & 255));
@@ -280,7 +286,7 @@ public class DevilutionXSDLActivity extends SDLActivity {
             } catch(RuntimeException error) {
                 ++failed;if(actorInput)actorIoRecord(1,1,0,android.os.SystemClock.elapsedRealtime()-start,"provider_error");
             } finally { modelImportBusy.set(false); }
-            qaExportToast("Selected "+ok+(actorInput?" actor inputs, ":" GLB, ")+failed+" rejected. Tap REFRESH.");
+            qaExportToast("Selected "+ok+(actorInput?" actor inputs, ":" models, ")+failed+" rejected. Tap REFRESH.");
         }, "world-model-import").start();
     }
     public void actorWorkshopImportRecipe() {

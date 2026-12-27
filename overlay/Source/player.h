@@ -260,6 +260,7 @@ struct Player {
     bool helysIgnoredLastDamage=false;
     int helysLastIncoming64=0;
 	two_fronts::MarineVisual marineVisual = two_fronts::MarineVisual::Unarmed;
+	bool horizonVisual = false;
 	void RegeneratePsionicMana(uint32_t elapsedMs);
 	int _pIMinDam;
 	int _pIMaxDam;

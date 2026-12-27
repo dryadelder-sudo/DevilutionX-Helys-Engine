@@ -14,10 +14,14 @@ inline double PlaneScaleForFov(int degrees)
 {
 	return std::tan(std::clamp(degrees, 60, 140) * Pi / 360.0);
 }
+// Kayo-b/DevilutionX1p fp_controls.cpp: shared maximum vertical look slope.
+// This adaptation keeps Helys projection and input ownership (SUL 1.0).
+inline constexpr double MaxLookPitch = 1.25;
+inline double ClampLookPitch(double pitch) { return std::clamp(pitch, -MaxLookPitch, MaxLookPitch); }
 inline double TouchLookPitch(double pitch, double dy)
 {
 	// The raycaster supports horizon shift, not unrestricted 3D camera tilt.
-	return std::clamp(pitch - std::clamp(dy, -0.15, 0.15) * 2.5, -0.60, 0.60);
+	return ClampLookPitch(pitch - std::clamp(dy, -0.15, 0.15) * 2.5);
 }
 
 struct Vec2 {

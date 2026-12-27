@@ -54,6 +54,7 @@ ClxSprite GetSonoViewModel(int index);
 ClxSprite GetHelysThrusters(unsigned facing);
 const uint8_t *GetHelysArmorTint();
 ClxSprite GetHorizonFieldSprite(bool block,unsigned direction=0,bool gold=false);
+ClxSprite GetHorizonPoseSprite(double pose,unsigned direction=0,bool gold=false);
 
 ClxSprite GetHalfSizeItemSprite(int cursId);
 ClxSprite GetHalfSizeItemSpriteRed(int cursId);

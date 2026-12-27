@@ -1,28 +1,28 @@
-"""Derive indexed directional field coverage from the original Helys CLX and palette."""
+"""Generate eight directional, nine-phase indexed poses from original Helys art."""
 from pathlib import Path
 import struct
 import sys
 p=Path(sys.argv[1])
 palette=(p/'palette.rgb').read_bytes()
 b=(p/'field.clx').read_bytes(); n=struct.unpack_from('<I',b)[0]; offs=struct.unpack_from('<'+'I'*(n+1),b,4)
+assert n==2
+a,z=offs[1:3]; h,w,ht=struct.unpack_from('<HHH',b,a); pixels=[];i=a+h
+while i<z:
+ c=b[i];i+=1
+ if c<128:pixels.extend([-1]*c)
+ else:pixels.extend([b[i]]*(191-c));i+=1
+assert len(pixels)==w*ht
 data=[]
-# Original approved shield artwork, deterministic projection of the two states.
 for direction in range(8):
  scale=(100,72,22,72,100,72,22,72)[direction]
- for a,z in zip(offs,offs[1:]):
-  h,w,ht=struct.unpack_from('<HHH',b,a); pixels=[];i=a+h
-  while i<z:
-   c=b[i];i+=1
-   if c<128:pixels.extend([-1]*c)
-   else:pixels.extend([b[i]]*(191-c));i+=1
-  assert len(pixels)==w*ht
-  nw=max(1,(w*scale+50)//100)
-  frame=bytearray(struct.pack('<HHH',6,nw,ht))
-  for y in range(ht):
-   row=[pixels[y*w+min(w-1,((2*x+1)*w)//(2*nw))] for x in range(nw)]
+ for phase in range(9):
+  basew=28+(w-28)*phase//8; nh=42+(ht-42)*phase//8
+  nw=max(1,(basew*scale+50)//100)
+  frame=bytearray(struct.pack('<HHH',6,nw,nh))
+  for y in range(nh):
+   sy=min(ht-1,((2*y+1)*ht)//(2*nh))
+   row=[pixels[sy*w+min(w-1,((2*x+1)*w)//(2*nw))] for x in range(nw)]
    if direction>=4:row.reverse()
-   # Indexed world fallback cannot retain RGBA; sparse energy coverage
-   # exposes the actor/background while preserving the original metal rim.
    for x,v in enumerate(row):
     if v<0:continue
     red,green,blue=palette[v*3:v*3+3]

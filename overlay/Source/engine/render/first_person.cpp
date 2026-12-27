@@ -70,6 +70,7 @@
 #include "engine/render/first_person_prop_material.hpp"
 #include "engine/render/first_person_architecture_catalog.hpp"
 #include "engine/render/first_person_glb.hpp"
+#include "engine/render/first_person_kayo_mesh.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
 #include "utils/sdl_wrap.h"
@@ -421,7 +422,7 @@ bool CursorReleased = false;
 bool CameraReady = false;
 std::optional<Direction> PendingIsoFacing;
 void ApplyPendingIsoFacing();
-bool VerticalLook = false;
+bool VerticalLook = true;
 bool PickingInteraction = false;
 double Yaw = Pi / 4;
 double Pitch = 0;
@@ -1547,7 +1548,7 @@ void DrawViewItem(const Surface &out, const Item &item, double centerX, double b
 {
 	const int firearm = two_fronts::SonoArtIndex(item._iCurs);
     const bool horizonShield=two_fronts::IsHorizonItem(item.IDidx);
-    const SpritePixels &art = DecodeSprite(horizonShield?GetHorizonFieldSprite(MyPlayer->_pmode==PM_BLOCK):firearm >= 0 ? GetSonoViewModel(firearm) : GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
+    const SpritePixels &art = DecodeSprite(horizonShield?GetHorizonPoseSprite(two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,double(MyPlayer->AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction),0,MyPlayer->EquippedHorizonVariant()==two_fronts::HorizonVariant::Event):firearm >= 0 ? GetSonoViewModel(firearm) : GetInvItemSprite(item._iCurs + CURSOR_FIRSTITEM));
 	if (art.width <= 0 || art.height <= 0 || maxWidth <= 0 || maxHeight <= 0)
 		return;
 	// Inventory frames may contain transparent padding. Fit the actual item,
@@ -1718,10 +1719,11 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 	const double goal = shield != nullptr && MyPlayer->_pmode == PM_BLOCK ? 1.0 : 0.0;
 	shieldRaise += std::clamp(goal - shieldRaise, -dt * 9.0, dt * 13.0);
 	if (shield != nullptr) {
-		const double pose = shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
+		const bool horizon = two_fronts::IsHorizonItem(shield->IDidx);
+        const double pose = horizon ? two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,progress) : shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
 		DrawViewItem(out, *shield, out.w() * (0.18 + 0.27 * pose),
 		    out.h() * (1.02 - 0.14 * pose) + bob * (1.0 - pose),
-		    out.w() * (0.27 + (two_fronts::IsHorizonItem(shield->IDidx)?0.32:0.11) * pose), out.h() * (0.48 + (two_fronts::IsHorizonItem(shield->IDidx)?0.40:0.17) * pose),
+		    out.w() * (horizon ? 0.18 + 0.19 * pose : 0.27 + 0.11 * pose), out.h() * (horizon ? 0.34 + 0.33 * pose : 0.48 + 0.17 * pose),
 		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
 	} else {
 		shieldRaise = 0.0;
@@ -1942,6 +1944,12 @@ std::string ModelDisplayName(const fs::path &path)
     for(auto &c:name)if(uint8_t(c)<32||uint8_t(c)>126)c='?';
     return name.substr(0,40);
 }
+bool ParseLocalArchitectureModel(const std::vector<uint8_t>& data,const TownVolumePalette& palette,
+    ArchitectureModel& model,std::string& error)
+{
+    if(IsKayoMesh(data))return ParseKayoMesh(data,palette,model,error);
+    return ParseGlbModel(data,palette,DecodeModelPng,model,error);
+}
 size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
 {
     if(catalog.size()<BuiltinArchitectureModels)return 0;
@@ -1968,7 +1976,7 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
             used[i]=fs::exists(path,ec)||fs::exists(namePath(path),ec);
             if(!used[i])continue;
             std::vector<uint8_t> data;ArchitectureModel model=missing;
-            if(!ReadGlbFile(path,data)||!ParseGlbModel(data,palette,DecodeModelPng,model,lastError)){++rejected;continue;}
+            if(!ReadGlbFile(path,data)||!ParseLocalArchitectureModel(data,palette,model,lastError)){++rejected;continue;}
             std::ifstream name(namePath(path));std::getline(name,model.name);
             if(model.name.empty())model.name="Custom "+std::to_string(i+1);
             catalog[BuiltinArchitectureModels+i]=std::move(model);++count;
@@ -1980,12 +1988,19 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
             std::vector<fs::path> inputs;
             if(!ec)for(fs::directory_iterator it(source,ec),end;!ec&&it!=end&&inputs.size()<128;it.increment(ec)){
                 auto ext=it->path().extension().string();std::transform(ext.begin(),ext.end(),ext.begin(),[](unsigned char c){return char(std::tolower(c));});
-                if(ext==".glb")inputs.push_back(it->path());
+                if(ext==".glb"||ext==".fpl"||ext==".bin")inputs.push_back(it->path());
             }
             std::sort(inputs.begin(),inputs.end());
             for(const auto &input:inputs){
                 std::vector<uint8_t> data;
                 if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
+                std::vector<std::vector<uint8_t>> models;
+                if(IsKayoMesh(data)) {
+                    if(!SplitKayoMeshes(data,models)){++rejected;lastError="Invalid FPL pack";continue;}
+                } else models.push_back(std::move(data));
+                unsigned meshIndex=0;
+                for(const auto& data:models) {
+                ++meshIndex;
                 const auto hash=ArchitectureCatalogFingerprint(data);
                 bool duplicate=false;
                 for(auto index:fingerprints[hash]){std::vector<uint8_t> cached;if(ReadGlbFile(slotPath(index),cached)&&cached==data){duplicate=true;break;}}
@@ -1993,17 +2008,19 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
                 const auto free=std::find(used.begin(),used.end(),false);
                 if(free==used.end()){++rejected;lastError="Custom catalog full";break;}
                 ArchitectureModel model=missing;
-                if(!ParseGlbModel(data,palette,DecodeModelPng,model,lastError)){++rejected;continue;}
+                if(!ParseLocalArchitectureModel(data,palette,model,lastError)){++rejected;continue;}
                 const auto slot=size_t(free-used.begin());const auto dest=slotPath(slot);
                 // Rename new binary and retain a marker/name even if the user
                 // deletes the binary later. Do not overwrite any old slot.
                 auto temp=dest;temp+=".tmp";
                 {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));out.close();if(!out){++rejected;continue;}}
-                model.name=ModelDisplayName(input);if(model.name.empty())model.name="Custom "+std::to_string(slot+1);
+                model.name=ModelDisplayName(input);if(models.size()>1)model.name=model.name.substr(0,32)+" #"+std::to_string(meshIndex);
+                if(model.name.empty())model.name="Custom "+std::to_string(slot+1);
                 {std::ofstream name(namePath(dest),std::ios::trunc);name<<model.name<<'\n';name.close();if(!name){++rejected;continue;}}
                 fs::rename(temp,dest,ec);if(ec){++rejected;continue;}
                 used[slot]=true;fingerprints[hash].push_back(slot);
                 catalog[BuiltinArchitectureModels+slot]=std::move(model);++count;
+                }
             }
         }
         ArchitectureEditorStatus="Custom "+std::to_string(count)+" / "+std::to_string(CustomModelSlots)+"; rejected "+std::to_string(rejected);
@@ -4482,7 +4499,7 @@ void FirstPersonUpdateInput()
         const auto look=ControllerLookDelta(rightStickX,rightStickY,now-FrameTime);
         FrameTime=now;
         Yaw=std::remainder(Yaw+look.x,2*Pi);
-        Pitch=std::clamp(Pitch+look.y,-0.60,0.60);
+        Pitch=ClampLookPitch(Pitch+look.y);
         UpdateCamera();
         MousePosition={GetScreenWidth()/2,WorldHeight()/2};
         return;
@@ -8121,7 +8138,7 @@ bool FirstPersonHandleEvent(const SDL_Event &event)
 	if (!Captured) return false;
 	if (event.type == SDL_EVENT_MOUSE_MOTION) {
 		Yaw = std::remainder(Yaw + event.motion.xrel * 0.0035 * (SniperZoom ? 0.3 : 1.0), 2 * Pi);
-		if (VerticalLook) Pitch = std::clamp(Pitch - event.motion.yrel * 0.0025 * (SniperZoom ? 0.3 : 1.0), -0.22, 0.22);
+		if (VerticalLook) Pitch = ClampLookPitch(Pitch - event.motion.yrel * 0.0025 * (SniperZoom ? 0.3 : 1.0));
 		return true;
 	}
 	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -8840,16 +8857,16 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                 sprites.push_back({anchor,GetHelysThrusters(unsigned(direction)),nullptr,0,.68,ArchitectureFootHeight(position)+.62,false,{}});
             }
             if (player.HasHorizon() && !player.hasNoLife()) {
-                const bool block=player._pmode==PM_BLOCK;
+                const double pose=two_fronts::HorizonBlockPose(player._pmode==PM_BLOCK,double(player.AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction);
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
                 const auto direction=IsoCapture?player._pdir:ViewDirection(player._pdir,position);
-                const auto field=GetHorizonFieldSprite(block,unsigned(direction),player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
+                const auto field=GetHorizonPoseSprite(pose,unsigned(direction),player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
                 const Displacement facing(player._pdir);
                 const double len=std::max(1.,std::hypot(double(facing.deltaX),double(facing.deltaY)));
                 const Vec2 front{facing.deltaX/len,facing.deltaY/len};
                 const Vec2 side{-front.y,front.x};
-                const Vec2 anchor=position+front*(block?.28:.12)+side*(block?.04:.17);
-                sprites.push_back({anchor,field,nullptr,0,block?1.18:1.75,ArchitectureFootHeight(position)+(block?0.:.55),false,{}});
+                const Vec2 anchor=position+front*(.12+.16*pose)+side*(.17-.13*pose);
+                sprites.push_back({anchor,field,nullptr,0,1.18,ArchitectureFootHeight(position)+.55*(1.-pose),false,{}});
             }
         }
 	}

@@ -29,15 +29,15 @@ class HorizonCatalog(unittest.TestCase):
     def test_direction_frames(self):
         import struct
         b=Path('assets/two_fronts/event_horizon/field_directions.clx').read_bytes()
-        n=struct.unpack_from('<I',b)[0]; self.assertEqual(n,16)
-        offsets=struct.unpack_from('<17I',b,4)
+        n=struct.unpack_from('<I',b)[0]; self.assertEqual(n,72)
+        offsets=struct.unpack_from('<73I',b,4)
         self.assertEqual(offsets[-1],len(b))
         for d in range(8):
-            for state in range(2):
-                at=offsets[d*2+state]; h,w,height=struct.unpack_from('<HHH',b,at)
-                self.assertEqual(h,6); self.assertEqual(height,(42,144)[state])
+            for state in range(9):
+                at=offsets[d*9+state]; h,w,height=struct.unpack_from('<HHH',b,at)
+                self.assertEqual(h,6); self.assertEqual(height,42+(144-42)*state//8)
                 self.assertGreater(w,0)
-                self.assertGreater(offsets[d*2+state+1],at+h)
+                self.assertGreater(offsets[d*9+state+1],at+h)
     def test_direct_color_route(self):
         source=Path('Source/engine/render/first_person_vulkan_probe.cpp').read_text()
         body=source.split('const auto packet = DirectUi.Append',1)[1]

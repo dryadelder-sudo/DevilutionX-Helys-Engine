@@ -41,6 +41,20 @@ constexpr unsigned HorizonFieldFrame(HorizonVisualState state)
     return state == HorizonVisualState::Block ? 1U : 0U;
 }
 
+// A compact field extends with the native block animation, holds briefly,
+// then retracts. No physics or combat timing is changed.
+inline constexpr unsigned HorizonPoseCount = 9;
+constexpr double HorizonBlockPose(bool blocking, double progress)
+{
+    if (!blocking || !(progress >= 0.0 && progress <= 1.0)) return 0.0;
+    const double t = progress < 0.30 ? progress / 0.30 : progress > 0.65 ? (1.0 - progress) / 0.35 : 1.0;
+    return t * t * (3.0 - 2.0 * t);
+}
+constexpr unsigned HorizonPoseFrame(double pose)
+{
+    return !(pose > 0.0) ? 0U : pose >= 1.0 ? HorizonPoseCount - 1 : unsigned(pose * (HorizonPoseCount - 1) + 0.5);
+}
+
 // Pure conversion arithmetic only. Caller must supply actual eligible blocked
 // damage once per accepted hit, all quantities in the same fixed-point units.
 // This function does not decide eligibility, damage ordering or hit acceptance.

@@ -30,6 +30,7 @@
 #include "controls/control_mode.hpp"
 #include "controls/plrctrls.h"
 #include "cursor.h"
+#include "two_fronts/horizon.hpp"
 #include "dead.h"
 #include "diablo_msg.hpp"
 #include "doom.h"
@@ -496,12 +497,13 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
     const bool rear=facing>=3&&facing<=5;
     const auto drawHorizon = [&](bool back) {
         if (rear!=back || !player.HasHorizon() || player.hasNoLife()) return;
-        const bool block = player._pmode==PM_BLOCK;
-        const auto field = GetHorizonFieldSprite(block,facing,player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
+        const double pose = two_fronts::HorizonBlockPose(player._pmode == PM_BLOCK,
+            double(player.AnimInfo.getAnimationProgress()) / AnimationInfo::baseValueFraction);
+        const auto field = GetHorizonPoseSprite(pose,facing,player.EquippedHorizonVariant()==two_fronts::HorizonVariant::Event);
         const int center=spriteBufferPosition.x+sprite.width()/2;
         constexpr int offsets[8]={-2,-3,-2,-1,2,3,2,1};
-        const int y=spriteBufferPosition.y-(block?0:sprite.height()/3);
-        ClxDrawBlended(out,{center-field.width()/2+(block?offsets[facing]*sprite.width()/24:offsets[facing]*sprite.width()/12),y},field);
+        const int y=spriteBufferPosition.y-int((1.0-pose)*sprite.height()/3);
+        ClxDrawBlended(out,{center-field.width()/2+int(offsets[facing]*sprite.width()*(2.0-pose)/24),y},field);
     };
     const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
     const auto drawThrusters=[&](bool back){

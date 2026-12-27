@@ -19,3 +19,19 @@ This notice applies only to Helys-specific contributions
 to the extent of the rights the maintainer may license.
 It does not replace or impose additional restrictions on
 independent upstream or third-party components.
+
+Third-party asset rights and correction policy
+
+We intend to distribute only assets for which the relevant
+rights and license conditions permit their inclusion. If a
+texture, mesh, or other asset was included unintentionally
+under an incompatible license, please report it through the
+project's GitHub Issues page (include the asset name and
+source or applicable terms where possible):
+https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/issues
+
+We will review the report promptly and, if the inclusion is
+not authorized, remove or replace the affected asset and
+correct its attribution or license information as appropriate.
+This policy does not grant rights to third-party assets or
+change any applicable license.

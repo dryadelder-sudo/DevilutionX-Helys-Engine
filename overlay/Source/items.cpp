@@ -2767,7 +2767,7 @@ PlayerWeaponGraphic GetPlrAnimWeaponId(const Player &player)
 {
 	const Item &leftHandItem = player.InvBody[INVLOC_HAND_LEFT];
 	const Item &rightHandItem = player.InvBody[INVLOC_HAND_RIGHT];
-	const bool holdsShield = player.isHoldingItem(ItemType::Shield);
+	const bool holdsShield = player.isHoldingItem(ItemType::Shield) && !player.HasHorizon();
 	const bool leftHandUsable = player.CanUseItem(leftHandItem);
 	const bool rightHandUsable = player.CanUseItem(rightHandItem);
 	ItemType weaponItemType = ItemType::None;
@@ -2833,6 +2833,8 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
 {
 	const uint8_t gfxNum = static_cast<uint8_t>(animWeaponId) | static_cast<uint8_t>(animArmorId);
 	bool marineChanged = false;
+	const bool horizonChanged = player.horizonVisual != player.HasHorizon();
+	player.horizonVisual = player.HasHorizon();
 	if (player.IsTwoFrontsMarine()) {
 		const auto visual = two_fronts::VisualForWeapon(player.EquippedSonoWeapon(), player.isHoldingItem(ItemType::Shield));
         const auto oldArmor=two_fronts::MarineArmorFromGraphic(player._pgfxnum);
@@ -2846,7 +2848,7 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
             ++two_fronts::MarineArmorChanges[static_cast<size_t>(newArmor)];
 		player.marineVisual = visual;
 	}
-	if ((player._pgfxnum != gfxNum || marineChanged) && loadgfx) {
+	if ((player._pgfxnum != gfxNum || marineChanged || horizonChanged) && loadgfx) {
 		player._pgfxnum = gfxNum;
 		ResetPlayerGFX(player);
 		SetPlrAnims(player);
@@ -2877,7 +2879,7 @@ void CalcPlrGraphics(Player &player, PlayerWeaponGraphic animWeaponId, PlayerArm
 		player.AnimInfo.changeAnimationData(sprites, numberOfFrames, ticksPerFrame);
 	} else {
 		player._pgfxnum = gfxNum;
-		if (marineChanged) {
+		if (marineChanged || horizonChanged) {
 			ResetPlayerGFX(player);
 			SetPlrAnims(player);
 			player.previewCelSprite = std::nullopt;
