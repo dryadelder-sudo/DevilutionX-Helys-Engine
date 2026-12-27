@@ -28,6 +28,8 @@ Diablo-fps-android ani smazané DevX-DiabloForGamers repozitáře.
 
 ## 2. Kde jsme skončili
 
+- **WIP po 0.9.16 — samostatná kategorie Firearm:** c8f91a62d622c51aede4540109935b6ac51434bf, 1749 souborů, digest 371906b0b834795a3be84d27307af75f4834a12ce9afead4b1f21231841277d6. Všech 15 zbraní vlastní typ a affix bit, vlastní explicitní prefix/suffix eligibility (base/HF), Bashing pro Firearm, Bow nedotčen. Stabilní ID a migrace plného savu, native ranged animace sdílená. Damage, pierce, elemental/steal direct hit, speed 10/20/30/40 %, durability cap 254/indestructible 255. 12 C++ + 9 Python + 2 nezměněné Java testy prošly. Android runtime a save round-trip pending, žádný build. Před schváleným buildem přesný pin a verze.
+
 - **WIP po 0.9.16 — Gravity AoE, sniper a durability opraveny ve zdroji:** 344a23eea735d8ed8052925ffff59828eb07ebc6, 1748 souborů, digest c9c4d7abf7b6c931e288986221d35646d8df84f857569828d2f9b93c8f688acd. Gravity fyzický dopad i na stěnu/failed roll, 3×3 dostupné buňky se splash vizuály, 50% damage okolí, stěny chrání; centrální hit přesná ray pozice. Sniper přidáno 80 spojovacích trojúhelníků (2095 celkem). Nové zbraně 200 durability, očekávaný wear 1/40 pistol, 1/14 sniper, 1/200 Gatling; staré indestructible 255 zachovány. Schema 18; 12 C++ + 7 Python + 2 Java prošlo. Bez buildu; aktuální CI pin stále 0.9.16. Před schváleným buildem nová verze a přesný pin; test telefonu (AoE/occlusion, model/zoom, durability/repair).
 
 - [Ověřená owner-only záloha combat WIP](https://drive.google.com/file/d/1F5tnDpSC_zffln2tIMD3Rk94MoFExRcR/view), SHA256 f8009fd484f08b2e12908cf01cb966feda3c0a43b3280df5665a9f80a258034d; nezaměňovat WIP manifest s aktuálním release CI pinem.

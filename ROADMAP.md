@@ -1,5 +1,8 @@
 # Roadmap
 
+## Firearm category acceptance
+Independent firearm type/affix pool prepared; verify old/new save load, magic generation, inventory/repair, Bashing and speed on handset in next authorized build. Firearm-exclusive uniques and novel affixes remain a later stage; ordinary bow pool stays unchanged.
+
 ## 0.9.16 impact acceptance
 Handset checks for FPS aim-aligned hit sprites across different camera heights, aiming up/down and along a single wall tile, distance and occlusion; 2D/ISO must remain tile-based. Host regression and schema 17. Next dual wield/manual wind-up, enchants/uniques, armor tiers, then remaining Two Fronts. Defer shadows until Two Fronts is complete: cheap contact shadow pass then optional dynamic geometry shadows, native 2D untouched, existing lights and sprite-only actors, no Actor Maker revival. No shadow implementation in this build.
 

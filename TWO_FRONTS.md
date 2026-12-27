@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Firearm item/affix category (post-0.9.16)
+Standard guns use independent native Firearm type and Firearm affix bit with explicit entries in base/HF tables; never change Bow eligibility. Preserve all stable item IDs, reuse native ranged animation, migrate full save type by mapping and preserve saved magic names. Piercing/Puncturing/Bashing native armor penetration; 100% unique and through-target hits deferred. Firearm-only future affixes and uniques can be balanced independently. Strongest attack-speed tier gives 10/20/30/40% cooldown reduction (no windup change). Direct physical damage modifiers, direct elemental hits, leech and knockback use existing flags, physical splash retains no additional elemental/leech. Native/device acceptance pending.
+
 ## Post-0.9.16 WIP combat fixes
 Gravity triggers splash on physical wall/monster/object contact (including failed primary roll), not empty/range misses. Reachable 3×3 cells, visible-side wall origin, LOS/corner blocking, one full primary and half surrounding damage (failed center may take half), no self damage, native object break and immunity unchanged. Exact central FPS anchor plus neighboring tile-centered cosmetic sprites; native 2D/ISO tiles. Visual capacity failures counted, damage independent. Sniper shared model adds original 80-triangle stepped sleeve between body and barrel; credited asset retained. Newly created standard weapons have repairable durability 200; wear only accepted shots, probabilities 1/40 pistol, 1/14 sniper, 1/200 Gatling. Existing indestructible 255 items retained. Handset and native compile pending, no build authorized.
 
