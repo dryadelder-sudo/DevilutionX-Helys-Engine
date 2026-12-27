@@ -1,5 +1,8 @@
 # Development and release workflow
 
+## Standard firearm tier balance contract (post-0.9.16 WIP)
+Keep `overlay/Source/two_fronts/sono_laser.hpp` and `overlay/assets/txtdata/items/two_fronts_sono.tsv` synchronized. The portable `two_fronts_sono_laser_test` reads the actual TSV from prepared-engine cwd and checks all 15 full names and damage ranges against the registry and approved tier bounds. Do not reorder IDs (Laser first historically); sniper damage is 4×(pistol max−1). Short family labels remain intentionally compact. Re-pin/version only on authorized release build.
+
 ## 0.9.16 cosmetic hitscan position contract
 TraceRayImpact returns native classification plus entry/exit depths and entry normal, while TraceTileImpact remains unchanged. PreciseImpactPosition is presentation only, fixed-point encoded into TF-only missile scratch vars with marker; centered billboard uses existing FPS projection and shared GPU/CPU scene. ISO and native 2D retain the original tile animation. Depth biased 0.035 world units toward firing camera; actor center-plane is approximate. Test ray position/height/negative pitch, corner and range, encode precision and centered sprite base with two_fronts_firearm_trace_test. Schema 17 counts precise/wall/tile/fallback and collected effects. Do not equate collection with actual visible pixels.
 

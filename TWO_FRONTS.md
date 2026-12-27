@@ -1,5 +1,8 @@
 # Two Fronts — Helys integration roadmap
 
+## Approved post-0.9.16 WIP standard firearm balance
+Pistol and Gatling per-hit base damage (no cadence/mana/range changes): Conventional 1–4, Sono-Laser 3–7, Sono-Plasma 5–9, Sono-Resonance 10–15, Gravity 15–20. Sniper fixed 4×(pistol max−1): 12/24/32/56/76. Exact full name format: tier + space + Pistol / Sniper Rifle / Gatling. Stable registry order, IDs, short family labels and save format unchanged. Registry and native item TSV must agree for all 15; regression reads actual TSV. This supersedes provisional 0.9.12 bounds. No build authorized yet. Gravity wall/miss AoE and missing sniper geometry remain separate defects.
+
 ## 0.9.16 FPS impact alignment
 DDA ray-depth metadata for cosmetic impact coordinates only, center-aligned camera-facing sprite on the aim ray in FPS, slight near-side bias for depth occlusion. Preserve 2D/ISO native grid visuals, stationary effect lifetime and authoritative hitscan/damage/Gravity 3x3; no floor/ceiling impacts or mesh-accurate decals. Test position and height first, then implement dual wield. Shadows after the rest of Two Fronts.
 
