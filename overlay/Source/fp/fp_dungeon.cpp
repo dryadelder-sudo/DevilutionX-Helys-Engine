@@ -2448,6 +2448,9 @@ bool BuildHelysTerrainGeometry(int width, int height,
     for(const auto& c:cells)
         if(c.present&&(!std::isfinite(c.height)||c.height<0||c.height>16
             ||c.doorAxis< -1||c.doorAxis>1
+            ||!std::isfinite(c.liquidDepth)||c.liquidDepth<0||c.liquidDepth>.5f
+            ||!std::isfinite(c.liquidGlow)||c.liquidGlow<0||c.liquidGlow>8
+            ||((c.liquidDepth>0||c.liquidGlow>0)&&(c.kind!=CleanKind::Flat||c.runtimeFloorMaterial<0))
             ||std::abs(c.cutX)>1||std::abs(c.cutY)>1||((c.cutX==0)!=(c.cutY==0))
             ||(c.cutX!=0&&c.kind!=CleanKind::Wall)))return false;
     const auto flat=[&](float x,float y,float z,bool up,CleanSurface surface) {
@@ -2470,7 +2473,37 @@ bool BuildHelysTerrainGeometry(int width, int height,
         if(!c.present)continue;
         const float fx=float(x),fy=float(y),h=wall(x,y);
         if(h<=0) {
-            if(!c.floorHole){flat(fx,fy,0,true,CleanSurface::Floor);q.back().runtimeMaterial=c.runtimeFloorMaterial;}
+            if(!c.floorHole) {
+                const float depth=c.transition?0:c.liquidDepth;
+                flat(fx,fy,-depth,true,CleanSurface::Floor);
+                q.back().runtimeMaterial=c.runtimeFloorMaterial;
+                q.back().darkness=c.transition?0:-c.liquidGlow;
+                // The source pool noise distorts only UVs, not collision or
+                // shoreline ownership. Shared world-space vertices use the
+                // same offset across adjacent liquid cells and both renderers.
+                if(depth>0&&c.liquidGlow>0)for(auto& uv:q.back().uv) {
+                    const float u=uv[0],v=uv[1];
+                    uv[0]+=PoolWarp*(PoolNoise(u+17.3f,v)-.5f);
+                    uv[1]+=PoolWarp*(PoolNoise(u,v+29.1f)-.5f);
+                }
+                // Close the recess at its exposed boundary, not between
+                // neighbouring pool tiles. Runtime gameplay stays at z=0.
+                if(depth>0) {
+                    const auto bank=[&](int nx,int ny,P3 a,P3 b,P3 n,int axis) {
+                        const auto* neighbour=at(nx,ny);
+                        if(!neighbour||!neighbour->present||neighbour->floorHole||neighbour->transition)return;
+                        const float adjacent=neighbour->liquidDepth;
+                        if(adjacent>=depth-.001f)return;
+                        a[2]=b[2]=-depth;auto upperA=a,upperB=b;
+                        upperA[2]=upperB[2]=-adjacent;
+                        face(a,b,upperB,upperA,n,CleanSurface::Stone,axis);
+                    };
+                    bank(x-1,y,{fx,fy,0},{fx,fy+1,0},{1,0,0},1);
+                    bank(x+1,y,{fx+1,fy+1,0},{fx+1,fy,0},{-1,0,0},1);
+                    bank(x,y-1,{fx+1,fy,0},{fx,fy,0},{0,1,0},0);
+                    bank(x,y+1,{fx,fy+1,0},{fx+1,fy+1,0},{0,-1,0},0);
+                }
+            }
             if(hasCeiling)flat(fx,fy,ceiling,false,CleanSurface::Ceiling);
         } else {
             const bool cut=c.cutX!=0&&c.cutY!=0;
@@ -2554,6 +2587,67 @@ bool BuildHelysTerrainGeometry(int width, int height,
     return true;
 }
 
+bool BuildHelysTransitionFlight(const HelysFlight& f,std::vector<CleanQuad>& output)
+{
+    if(!std::isfinite(f.x0)||!std::isfinite(f.y0)||!std::isfinite(f.x1)||!std::isfinite(f.y1)
+        ||f.x0<0||f.y0<0||f.x1>256||f.y1>256||f.x1<=f.x0||f.y1<=f.y0
+        ||f.x1-f.x0>16||f.y1-f.y0>16)return false;
+    using P=std::array<float,3>;
+    std::vector<CleanQuad> staged;
+    constexpr int Steps=12;
+    const auto material=f.wooden?CleanSurface::Wood:CleanSurface::Stone;
+    const float rise=f.up?2.4f:-1.8f;
+    const auto add=[&](P a,P b,P c,P d,CleanSurface surface,float darkness,bool planar) {
+        const P u{b[0]-a[0],b[1]-a[1],b[2]-a[2]},v{c[0]-a[0],c[1]-a[1],c[2]-a[2]};
+        P n{u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]};
+        const auto len=std::sqrt(n[0]*n[0]+n[1]*n[1]+n[2]*n[2]);
+        if(len<.00001f)return;
+        for(auto& k:n)k/=len;
+        if(planar&&n[2]<0){std::swap(b,d);for(auto& k:n)k=-k;}
+        CleanQuad q{};q.p={a,b,c,d};q.normal=n;q.surface=surface;q.darkness=darkness;
+        for(int i=0;i<4;++i)q.uv[i]=planar?std::array<float,2>{q.p[i][0],q.p[i][1]}:
+            std::array<float,2>{q.p[i][0]*(-n[1])+q.p[i][1]*n[0],-q.p[i][2]};
+        staged.push_back(q);
+    };
+    if(f.spiral) {
+        // Generic circular flight, with a central support and closed risers.
+        const float cx=(f.x0+f.x1)*.5f,cy=(f.y0+f.y1)*.5f;
+        const float r=.46f*std::min(f.x1-f.x0,f.y1-f.y0),inner=r*.2f;
+        constexpr float Pi=3.14159265358979323846f;
+        const float entrance=(f.alongY?(f.reverse?Pi*.5f:-Pi*.5f):(f.reverse?0.f:Pi));
+        const auto p=[&](float a,float radius,float z){return P{cx+radius*std::cos(a),cy+radius*std::sin(a),z};};
+        constexpr int Sides=24;
+        const float outer=r*1.08f;
+        for(int i=0;i<Sides;++i) {
+            const float a=entrance-Pi+2*Pi*i/Sides,b=entrance-Pi+2*Pi*(i+1)/Sides;
+            const float lower=std::abs((a+b)*.5f-entrance)<.55f?2.0f:0.f;
+            add(p(a,outer,lower),p(b,outer,lower),p(b,outer,2.4f),p(a,outer,2.4f),CleanSurface::Wall,1,false);
+        }
+        for(int i=0;i<Steps;++i) {
+            const float a=entrance+2*Pi*i/Steps,b=entrance+2*Pi*(i+1)/Steps;
+            const float z0=rise*i/Steps,z1=rise*(i+1)/Steps,bias=2.5f*i/Steps;
+            add(p(a,inner,z1),p(a,r,z1),p(b,r,z1),p(b,inner,z1),material,bias,true);
+            add(p(a,inner,z0),p(a,r,z0),p(a,r,z1),p(a,inner,z1),material,bias+1,false);
+            add(p(a,inner,std::min(0.f,rise)),p(b,inner,std::min(0.f,rise)),
+                p(b,inner,std::max(0.f,rise)),p(a,inner,std::max(0.f,rise)),CleanSurface::Stone,1,false);
+        }
+    } else {
+        const float start=f.alongY?f.y0:f.x0,end=f.alongY?f.y1:f.x1;
+        const float side0=f.alongY?f.x0:f.y0,side1=f.alongY?f.x1:f.y1;
+        const auto p=[&](float t,float side,float z){const float a=f.reverse?end-(end-start)*t:start+(end-start)*t;
+            return f.alongY?P{side,a,z}:P{a,side,z};};
+        for(int i=0;i<Steps;++i) {
+            const float a=float(i)/Steps,b=float(i+1)/Steps,z0=rise*a,z1=rise*b,bias=2.5f*a;
+            add(p(a,side0,z1),p(a,side1,z1),p(b,side1,z1),p(b,side0,z1),material,bias,true);
+            add(p(a,side0,z0),p(a,side1,z0),p(a,side1,z1),p(a,side0,z1),material,bias+1,false);
+            for(float side:{side0,side1})
+                add(p(a,side,0),p(b,side,0),p(b,side,z1),p(a,side,z1),CleanSurface::Stone,bias,false);
+        }
+    }
+    if(staged.empty())return false;
+    output=std::move(staged);return true;
+}
+
 bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
     std::vector<HelysGroundQuad>& output)
 {
@@ -2620,7 +2714,11 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
         if(hell) {
             c.runtimeFloorMaterial=HellFloorPieceAt({x,y});
             if(IsHellBlood({x,y}))c.runtimeTopMaterial=dPiece[x][y];
-        } else if(c.kind==CleanKind::Flat)c.runtimeFloorMaterial=dPiece[x][y];
+        } else if(c.kind==CleanKind::Flat) {
+            c.runtimeFloorMaterial=dPiece[x][y];
+            c.liquidDepth=.12f;
+            c.liquidGlow=leveltype==DTYPE_CAVES?PoolGlow:0.f;
+        }
         if(leveltype==DTYPE_CAVES&&c.kind==CleanKind::Wall) {
             const auto cut=ChamferAt({x,y});c.cutX=int8_t(cut.deltaX);c.cutY=int8_t(cut.deltaY);
         }
@@ -2645,7 +2743,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 	holes.clear();
 	if (IsHell()) {
 		BuildHellGeometry(quads, helys != nullptr,nativeTransitions,helys&&includeGateFrames?&helys->pillarCells:nullptr);
-		if (helys) helys->quadCount = quads.size();
+		if (helys) helys->stairStart=helys->quadCount=quads.size();
 		return;
 	}
 	const float ceiling = CleanCeiling();
@@ -2914,7 +3012,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
     if (helys) {
         if (leveltype == DTYPE_CAVES) AddCaveGeometry(quads, addTri, helys);
         if(IsCatacombs()&&includeGateFrames)AddCatacombsGeometry(quads,holes,nativeTransitions,&helys->pillarCells);
-        helys->quadCount = quads.size();
+        helys->stairStart=helys->quadCount=quads.size();
         if(!nativeTransitions)return; // old structure-only adapter
     }
 	// Stairwells: steps inside the opening beside each stairs trigger, down into a pit or up into the dark.

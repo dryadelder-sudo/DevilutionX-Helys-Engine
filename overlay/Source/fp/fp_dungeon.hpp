@@ -218,6 +218,7 @@ struct HelysTerrainCell {
     int8_t doorAxis = -1; // -1 infer, 0 along x, 1 along y
     int runtimeFloorMaterial = -1, runtimeTopMaterial = -1;
     int8_t cutX = 0, cutY = 0; // source rock corner direction
+    float liquidDepth = 0, liquidGlow = 0; // optional recessed, palette-cycled surface
 };
 // Only committed source stair geometry may open a non-native aperture.
 // A rejected source structure transaction restores its wall backing;
@@ -237,6 +238,13 @@ struct HelysGroundCell { bool present=false; float z=0; bool floorHole=false; };
 struct HelysGroundQuad { CleanQuad quad; Point owner; };
 bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
     std::vector<HelysGroundQuad>& output);
+// Renderer-neutral visual flight. Bounds come from the already-owned
+// transition; no changes to movement, triggers or map generation.
+struct HelysFlight {
+    float x0=0,y0=0,x1=0,y1=0;
+    bool up=false,alongY=false,reverse=false,spiral=false,wooden=false;
+};
+bool BuildHelysTransitionFlight(const HelysFlight& flight,std::vector<CleanQuad>& output);
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
     std::vector<CleanQuad>& output, bool sourceStairs=true);
 // The optional bounded architecture slice identifies only arches/pillars
@@ -248,7 +256,7 @@ struct HelysArchitectureSlice {
     std::vector<Point> pillarCells;
     bool includeGateFrames = false;
     const std::vector<uint8_t>* nativeOwnership = nullptr;
-    size_t stairCount = 0;
+    size_t stairCount = 0, stairStart = 0;
     bool replacePillars = false;
 };
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes,

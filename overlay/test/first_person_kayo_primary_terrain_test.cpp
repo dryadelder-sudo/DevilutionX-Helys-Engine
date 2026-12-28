@@ -1,7 +1,7 @@
 // Standalone host contract; invented semantic grid, no game asset data.
 #include <cstdio>
 #include <cstdlib>
-#include "fp/fp_dungeon.hpp"
+#include "fp/fp_helys_bridge.hpp"
 
 // The engine appfat header overrides assert in Release. These regression
 // checks must evaluate their expressions in every build configuration.
@@ -96,6 +96,75 @@ int main()
     stair.kind=CleanKind::Stairs;stair.transition=true;stair.floorHole=true;
     ApplyHelysStairTerrain(stair,2,false,true);
     CHECK(stair.kind==CleanKind::Stairs&&stair.floorHole&&stair.transition);
+    // Two neighbouring liquid cells share one recessed surface; only the
+    // exposed dry shoreline has a bank, and a transition has no liquid hole.
+    std::vector<HelysTerrainCell> pool(4);
+    for(auto& c:pool)c.present=true;
+    for(int i:{1,2}) {
+        pool[i].kind=CleanKind::Flat;pool[i].runtimeFloorMaterial=17;
+        pool[i].liquidDepth=.125f;pool[i].liquidGlow=3;
+    }
+    pool[3].transition=true;pool[3].floorHole=true;
+    CHECK(BuildHelysTerrainGeometry(4,1,pool,2,false,door,false,q));
+    unsigned liquidFaces=0,shoreFaces=0;
+    for(const auto& v:q) {
+        if(v.runtimeMaterial==17){++liquidFaces;CHECK(v.p[0][2]==-.125f&&v.darkness==-3);}
+        if(v.surface==CleanSurface::Stone){++shoreFaces;CHECK(v.p[0][0]==1&&v.p[2][2]==0);}
+    }
+    CHECK(liquidFaces==2&&shoreFaces==1);
+    const CleanQuad* firstLiquid=nullptr;const CleanQuad* secondLiquid=nullptr;
+    for(const auto& v:q)if(v.runtimeMaterial==17){if(!firstLiquid)firstLiquid=&v;else secondLiquid=&v;}
+    CHECK(firstLiquid&&secondLiquid);
+    CHECK(firstLiquid->uv[1]==secondLiquid->uv[0]&&firstLiquid->uv[2]==secondLiquid->uv[3]);
+    CHECK(firstLiquid->uv[0][0]!=firstLiquid->p[0][0]||firstLiquid->uv[0][1]!=firstLiquid->p[0][1]);
+    pool[1].liquidGlow=9;
+    const auto oldPool=q.size();
+    CHECK(!BuildHelysTerrainGeometry(4,1,pool,2,false,door,false,q)&&q.size()==oldPool);
+
+    // Check theme-independent stairs: both axes/directions, descending and
+    // ascending flights, plus a spiral, each bounded by the live rectangle.
+    for(bool up:{false,true})for(bool y:{false,true})for(bool reverse:{false,true}) {
+        HelysFlight f{2,3,4,6,up,y,reverse,false,true};
+        CHECK(BuildHelysTransitionFlight(f,q));
+        unsigned treads=0;float low=100,high=-100;
+        for(const auto& v:q) {
+            if(v.normal[2]>.99f){++treads;CHECK(v.surface==CleanSurface::Wood);}
+            for(const auto& p:v.p){
+                CHECK(p[0]>=2&&p[0]<=4&&p[1]>=3&&p[1]<=6);
+                low=std::min(low,p[2]);high=std::max(high,p[2]);
+            }
+        }
+        CHECK(treads==12&&std::abs(low-(up?0.f:-1.8f))<.001f&&std::abs(high-(up?2.4f:0.f))<.001f);
+    }
+    HelysFlight spiral{2,3,3,4,true,false,false,true,false};
+    CHECK(BuildHelysTransitionFlight(spiral,q));
+    unsigned treads=0;
+    for(const auto& v:q) {
+        if(v.normal[2]>.99f)++treads;
+        for(const auto& p:v.p)CHECK(p[0]>=2&&p[0]<=3&&p[1]>=3&&p[1]<=4);
+    }
+    CHECK(treads==12);
+    // Admission into the same renderer-neutral direct scene, including the
+    // complete per-face source mip/light-row contract.
+    using namespace devilution;
+    using namespace devilution::first_person;
+    std::array<std::vector<uint8_t>,NumLightingLevels> light;
+    for(size_t i=0;i<light.size();++i)light[i].assign(16,uint8_t(i+1));
+    auto prepare=[&](CleanSampler& s,CleanSurface,float){s.lit=&light;s.maskU=3;s.maskV=3;s.shift=2;s.scaleU=4;s.scaleV=4;};
+    KayoDirectScene scene;
+    CHECK(AdaptKayoArchitecture(q,q.size(),1,1,prepare,scene));
+    std::vector<KayoWorldInstance> batches;
+    CHECK(BuildKayoDirectScene(scene,batches));
+    unsigned faces=0;
+    for(const auto& batch:batches)for(const auto& f:batch.mesh.faces) {
+        ++faces;CHECK(f.kayoFiltered&&f.bakedLightRows==NumLightingLevels);
+        const auto level=KayoFaceLight(f,NumLightingLevels,[](double x,double y){return x+y;});
+        CHECK(batch.mesh.MaterialForFace(f,level).light==0);
+    }
+    CHECK(faces==q.size()*2);
+    spiral.x1=spiral.x0;
+    const auto flightCount=q.size();
+    CHECK(!BuildHelysTransitionFlight(spiral,q)&&q.size()==flightCount);
     auto count=q.size();
     CHECK(!BuildHelysTerrainGeometry(2,2,grid,2,false,door,false,q));
     CHECK(q.size()==count); // failed generation must not publish

@@ -578,7 +578,7 @@ ArchitectureCatalog KayoRuntimeKit;
 std::shared_ptr<const ArchitectureMaterials> KayoRuntimeKitMaterials;
 struct KayoObjectMeshCache { Point position{}; int type=-1; unsigned pose=0; std::vector<PropVolume> meshes; };
 std::map<unsigned,KayoObjectMeshCache> KayoObjectMeshes;
-std::map<size_t,PropVolume> KayoStairMeshes;
+std::map<size_t,std::vector<PropVolume>> KayoStairMeshes;
 std::array<std::byte,sizeof(dPiece)> KayoSourcePieces{};
 std::array<std::byte,sizeof(dSpecial)> KayoSourceSpecials{};
 std::array<std::byte,sizeof(dObject)> KayoSourceObjects{};
@@ -1030,6 +1030,7 @@ void BuildStairways()
 {
 	for (int i = 0; i < numtrigs; ++i) {
 		const Point trigger = trigs[i].position;
+		if(!InDungeonBounds(trigger)||StairTiles[trigger.x][trigger.y]!=0)continue;
 		const int kind = StairKind(dPiece[trigger.x][trigger.y]);
 		if (kind == 0) continue;
 		// Connected stair pieces belong to this entrance. A rectangular
@@ -1050,10 +1051,6 @@ void BuildStairways()
 		Stairway stairs { MAXDUNX, MAXDUNY, -1, -1, kind > 0, true, true };
 		for (const Point piece : pieces) {
 				const int x = piece.x, y = piece.y;
-				// Suppress the native flat stair fragments on the landing too.
-				// Some are walkable but carry upper art or BlockMissile and would
-				// otherwise become a stretched vertical plane beside the new flight.
-				StairTiles[x][y] = static_cast<int8_t>(kind);
 				// Preserve the original side columns. The upward flight replaces
 				// only its blocked step cells; its landing/trigger stays at floor level.
 				if (kind > 0 && (!IsTileSolid({ x, y }) || TileHasAny({ x, y }, TileProperties::TransparentLeft | TileProperties::TransparentRight))) continue;
@@ -1073,6 +1070,8 @@ void BuildStairways()
 				}
 		}
 		if (stairs.maxX < 0) continue;
+        // Only a validated flight may suppress native stair presentation.
+        for(const auto p:pieces)StairTiles[p.x][p.y]=static_cast<int8_t>(kind);
 		if (kind > 0)
 			for (const Point piece : pieces) {
 					const int x = piece.x, y = piece.y;
@@ -2303,8 +2302,20 @@ PropMaterialAtlas ResolveKayoRuntimeMaterial(int key)
         const auto& pix=GetTexture(key).floor;
         material.pixels.assign(pix.begin(),pix.end());
         const auto& fallback=GetTexture(FloorPiece).floor;
-        for(size_t i=0;i<material.pixels.size();++i)
+        // Preserve the live indexed surface and its palette cycle. Fill tiny
+        // opaque surface-edge gaps from nearby texels before generic backing.
+        for(int y=0;y<64;++y)for(int x=0;x<64;++x) {
+            const size_t i=size_t(y)*64+x;
+            if(material.pixels[i])continue;
+            for(int r=1;r<=2&&!material.pixels[i];++r)
+                for(int dy=-r;dy<=r&&!material.pixels[i];++dy)
+                    for(int dx=-r;dx<=r&&!material.pixels[i];++dx) {
+                        if(std::max(std::abs(dx),std::abs(dy))!=r
+                            ||x+dx<0||x+dx>=64||y+dy<0||y+dy>=64)continue;
+                        material.pixels[i]=pix[size_t(y+dy)*64+x+dx];
+                    }
             if(!material.pixels[i])material.pixels[i]=fallback[i];
+        }
     }
     return material;
 }
@@ -2921,6 +2932,7 @@ void BuildTerrainProps()
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain batches="+std::to_string(generated.size())
                         +" claimed="+std::to_string(structures.size())+" terrain="+std::to_string(report.terrain)
                         +" structures="+std::to_string(report.structures)+" structure_status="+report.structureReason
+                        +" source_stair_status="+report.stairReason+" runtime_fallback="+std::to_string(report.runtimeFallback)
                         +" primary_batches="+std::to_string(report.terrainBatches)+" runtime="+std::to_string(report.runtime)
                         +" stairs="+std::to_string(report.stairs)+" kit="+std::to_string(KayoRuntimeKit.size())+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
@@ -3341,6 +3353,17 @@ const std::vector<PropVolume>* KayoObjectGeometry(const Object& object,unsigned 
     return &cached.meshes;
 }
 
+int KayoMeshFaceLight(const PropVolume& mesh,const TownVolumeFace& face,int fallback)
+{
+    if(RecipePreviewActive)return 0;
+    if(KayoSourceTerrain&&KayoTerrainOwnedActive())
+        return KayoFaceLight(face,NumLightingLevels,[](double x,double y){return fp::CleanLightAt(float(x),float(y));});
+    if(mesh.directWorld)
+        return KayoFaceLight(face,NumLightingLevels,[](double x,double y){
+            return LightAt(Tile(x),Tile(y),std::hypot(x-Camera.x,y-Camera.y));});
+    return std::clamp(fallback+int(face.lightBias),0,int(NumLightingLevels)-1);
+}
+
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
 {
     if(NativeBenchActive())return;
@@ -3355,16 +3378,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
         const int light=RecipePreviewActive?0:LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
-            int faceLight=light;
-            if(mesh.directWorld) {
-                const auto center=(face.vertices[0].position+face.vertices[1].position+face.vertices[2].position)*(1./3.);
-                if(sourceLighting) {
-                    // Same interpolated source light field as the Kayo
-                    // raycaster, quantized to the existing indexed light rows.
-                    faceLight=int(std::lround(fp::CleanLightAt(float(center.x),float(center.y))));
-                } else faceLight=LightAt(Tile(center.x),Tile(center.y),std::hypot(center.x-Camera.x,center.y-Camera.y));
-            }
-            faceLight=std::clamp(faceLight+int(face.lightBias),0,int(NumLightingLevels)-1);
+            const int faceLight=KayoMeshFaceLight(mesh,face,light);
             const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,faceLight)};
             SubmitSceneTriangle(out,depths,view,triangle);
         }
@@ -3460,18 +3474,18 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
 			return { stairs.alongY ? Vec2 { side, along } : Vec2 { along, side }, z, side, along };
 		};
 		const int light = LightAt(Tile(center.x), Tile(center.y), std::max(0.0, depth));
-        // A straight admitted stair uses the imported replacement kit. The
-        // live transition and collision remain native; unsupported spiral and
-        // other theme geometries retain their existing render path.
-        if(KayoSourceTerrain&&KayoRuntimeKitMaterials&&!stairs.spiral
-            &&((leveltype==DTYPE_CATHEDRAL&&stairs.up)||leveltype==DTYPE_HELL)) {
+        // Imported kit first; otherwise a renderer-neutral flight using the
+        // source material sampler. Native collision and triggers are untouched.
+        if(KayoSourceTerrain&&KayoTerrainOwnedActive()) {
             const size_t key=size_t(&stairs-Stairways.data());
             auto it=KayoStairMeshes.find(key);
             if(it==KayoStairMeshes.end()) {
                 const std::string_view name=leveltype==DTYPE_HELL?(stairs.up?"hell_ribs":"hell_stairs"):"stairs_01";
                 auto model=std::find_if(KayoRuntimeKit.begin(),KayoRuntimeKit.end(),[&](const auto& m){return m.name==name&&m.available;});
                 PropVolume mesh;
-                if(model!=KayoRuntimeKit.end()&&model->width>0&&model->depth>0&&model->height>0&&high>low&&sideHigh>sideLow) {
+                if(KayoRuntimeKitMaterials&&!stairs.spiral
+                    &&((leveltype==DTYPE_CATHEDRAL&&stairs.up)||leveltype==DTYPE_HELL)
+                    &&model!=KayoRuntimeKit.end()&&model->width>0&&model->depth>0&&model->height>0&&high>low&&sideHigh>sideLow) {
                     // Both source stairs run along their local X. The cathedral
                     // high end is local -X; the descending kit uses the inverse.
                     const bool positive=stairs.up?stairs.reverse:!stairs.reverse;
@@ -3493,12 +3507,25 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
                         PropPrimitive::Authored,KayoRuntimeKitMaterials);
                     mesh.architectureModel=-1;
                 }
-                it=KayoStairMeshes.emplace(key,std::move(mesh)).first;
+                std::vector<PropVolume> meshes;
+                if(!mesh.faces.empty())meshes.push_back(std::move(mesh));
+                else {
+                    std::vector<fp::CleanQuad> quads;
+                    KayoDirectScene scene;
+                    std::vector<KayoWorldInstance> batches;
+                    const fp::HelysFlight flight{float(stairs.minX),float(stairs.minY),float(stairs.maxX),float(stairs.maxY),
+                        stairs.up,stairs.alongY,stairs.reverse,stairs.spiral,leveltype==DTYPE_CAVES};
+                    if(fp::BuildHelysTransitionFlight(flight,quads)
+                        &&AdaptKayoArchitecture(quads,quads.size(),1,1,fp::PrepareCleanSampler,scene)
+                        &&BuildKayoDirectScene(scene,batches))
+                        for(auto& batch:batches)meshes.push_back(std::move(batch.mesh));
+                }
+                it=KayoStairMeshes.emplace(key,std::move(meshes)).first;
             }
-            if(!it->second.faces.empty()) {
+            if(!it->second.empty()) {
                 const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
-                for(const auto& face:it->second.faces)
-                    SubmitSceneTriangle(out,depths,view,{face.vertices,it->second.MaterialForFace(face,light)});
+                for(const auto& mesh:it->second)for(const auto& face:mesh.faces)
+                    SubmitSceneTriangle(out,depths,view,{face.vertices,mesh.MaterialForFace(face,KayoMeshFaceLight(mesh,face,light))});
                 continue;
             }
         }
@@ -9551,7 +9578,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                     const auto projection=Project(Camera,Yaw,mesh.center,width);
                     if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):CollectOnly?std::hypot(mesh.center.x-Camera.x,mesh.center.y-Camera.y)>FarPlane+mesh.radius:!mesh.Visible(projection,PlaneScale,FarPlane))continue;
                     const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.,projection.depth));
-                    for(const auto& face:mesh.faces)SubmitSceneTriangle(out,pixelDepths,view,{face.vertices,mesh.MaterialForFace(face,light)});
+                    for(const auto& face:mesh.faces)SubmitSceneTriangle(out,pixelDepths,view,{face.vertices,mesh.MaterialForFace(face,KayoMeshFaceLight(mesh,face,light))});
                 }
                 continue;
             }

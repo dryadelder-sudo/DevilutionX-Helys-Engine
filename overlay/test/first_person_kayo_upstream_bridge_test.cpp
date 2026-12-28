@@ -81,4 +81,17 @@ int main()
     faces=0;
     for(const auto& batch:batches)faces+=batch.mesh.faces.size();
     CHECK(faces==130002&&batches.size()==3);
+    // Runtime liquid bias and object/transition light resolve through the
+    // same signed source lighting path as the direct mesh adapter.
+    q.darkness=-3;
+    groups.clear();groups[17]={q};
+    CHECK(BuildKayoRuntimeBatches(groups,runtime,batches));
+    const auto& face=batches[0].mesh.faces[0];
+    CHECK(face.lightBias==-3);
+    CHECK(KayoFaceLight(face,16,[](double,double){return 6.4;})==3);
+    CHECK(KayoFaceLight(face,16,[](double,double){return 1.;})==0);
+    CHECK(KayoFaceLight(face,16,[](double,double){return 30.;})==15);
+    q.darkness=-9;groups[17]={q};
+    CHECK(!BuildKayoRuntimeBatches(groups,runtime,batches));
+    CHECK(batches[0].mesh.faces[0].lightBias==-3);
 }

@@ -120,19 +120,35 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     // a unit, preserving native visual fallbacks and transition ownership.
     std::vector<KayoWorldInstance> structureBatches;
     std::vector<Point> stagedClaims;
-    const auto buildStructures=[&]() {
-        std::vector<fp::CleanQuad> quads;
-        std::vector<Point> stands;
-        std::vector<std::array<float,4>> holes;
-        fp::HelysArchitectureSlice slice;
-        size_t pillar=kit?kit->size():0;
-        if(kit&&palette&&leveltype==DTYPE_CATHEDRAL) {
-            for(size_t i=0;i<kit->size();++i)if((*kit)[i].name=="column"&&(*kit)[i].available){pillar=i;break;}
-            slice.replacePillars=pillar<kit->size();
-        }
+    std::vector<KayoWorldInstance> stairBatches;
+    std::vector<fp::CleanQuad> quads;
+    std::vector<Point> stands;
+    std::vector<std::array<float,4>> holes;
+    fp::HelysArchitectureSlice slice;
+    size_t pillar=kit?kit->size():0;
+    if(kit&&palette&&leveltype==DTYPE_CATHEDRAL) {
+        for(size_t i=0;i<kit->size();++i)if((*kit)[i].name=="column"&&(*kit)[i].available){pillar=i;break;}
+        slice.replacePillars=pillar<kit->size();
+    }
+    bool geometryReady=false;
+    try {
         fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
-        report.structures=slice.quadCount;report.stairs=slice.stairCount;
-        if(slice.quadCount&&!AppendSourceQuads(quads,slice.quadCount,structureBatches)){report.structureReason="structure material or batch rejected";return false;}
+        geometryReady=slice.stairStart<=slice.quadCount&&slice.quadCount<=quads.size();
+    } catch(const std::exception&) {}
+    report.structures=slice.stairStart;report.stairs=slice.stairCount;
+    if(geometryReady&&slice.stairCount&&slice.quadCount>slice.stairStart) {
+        try {
+            const std::vector<fp::CleanQuad> stairQuads(quads.begin()+slice.stairStart,quads.begin()+slice.quadCount);
+            report.stairsAccepted=AppendSourceQuads(stairQuads,stairQuads.size(),stairBatches);
+            report.stairReason=report.stairsAccepted?"accepted":"stair material or mesh rejected";
+        } catch(const std::exception&) {report.stairReason="stair exception";}
+    } else report.stairReason=geometryReady?"no independent stairs":"geometry rejected";
+    if(!report.stairsAccepted)stairBatches.clear();
+    const auto buildStructures=[&]() {
+        if(!geometryReady){report.structureReason="structure geometry rejected";return false;}
+        if(slice.stairStart&&!AppendSourceQuads(quads,slice.stairStart,structureBatches)){
+            report.structureReason="structure material or batch rejected";return false;
+        }
         if(slice.replacePillars) {
             const auto& m=(*kit)[pillar];
             const auto materials=MakeArchitectureMaterials(*palette);
@@ -173,11 +189,11 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     catch(const std::exception&) {report.structureReason="structure exception";}
     if(!report.structuresAccepted) {
         structureBatches.clear();stagedClaims.clear();
-        // Non-native stairs need their source geometry before opening a floor.
-        // On failed structural admission, generate solid backing instead.
+        // Unrelated stairs remain independently admitted; rejected source
+        // stair meshes alone restore their own backing in primary terrain.
     }
     std::vector<fp::CleanQuad> terrain;
-    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain,report.structuresAccepted)){
+    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain,report.stairsAccepted)){
         report.reason="terrain geometry rejected";return false;
     }
     report.terrain=terrain.size();
@@ -191,14 +207,30 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     }
     if(!generic.empty()&&!AppendSourceQuads(generic,generic.size(),batches)){report.reason="generic terrain material or batch rejected";return false;}
     if(!runtime.empty()) {
-        if(!BuildKayoRuntimeBatches(runtime,material,special)){report.reason="runtime materials rejected";return false;}
+        if(!BuildKayoRuntimeBatches(runtime,material,special)) {
+            // Recover each surviving live surface separately. Only a
+            // rejected group gets a generic source material fallback.
+            for(const auto& [key,items]:runtime) {
+                std::vector<KayoWorldInstance> group;
+                if(!BuildKayoRuntimeBatches({{key,items}},material,group)) {
+                    auto fallback=items;
+                    for(auto& q:fallback){q.runtimeMaterial=-1;q.darkness=0;}
+                    if(!AppendSourceQuads(fallback,fallback.size(),group)){
+                        report.reason="runtime and source fallback rejected";return false;
+                    }
+                    report.runtimeFallback+=items.size();
+                }
+                for(auto& batch:group)special.push_back(std::move(batch));
+            }
+        }
         batches.reserve(batches.size()+special.size());
         for(auto& batch:special)batches.push_back(std::move(batch));
     }
     if(batches.empty()){report.reason="empty terrain";return false;}
     report.terrainBatches=batches.size();
-    batches.reserve(batches.size()+structureBatches.size());
+    batches.reserve(batches.size()+structureBatches.size()+stairBatches.size());
     for(auto& batch:structureBatches)batches.push_back(std::move(batch));
+    for(auto& batch:stairBatches)batches.push_back(std::move(batch));
     output=std::move(batches);
     structures=std::move(stagedClaims);
     report.reason="accepted";

@@ -53,6 +53,17 @@ inline KayoSceneProvider ResolveKayoSceneProvider(KayoSceneProvider registered)
 }
 
 
+// Use the very same live light sample for source surfaces, stairs and
+// imported objects; the caller owns the current frame's light grid.
+template<class Sample>
+inline int KayoFaceLight(const TownVolumeFace& face,int levels,Sample sample)
+{
+    const auto center=(face.vertices[0].position+face.vertices[1].position+face.vertices[2].position)*(1./3.);
+    if(levels<=0)return 0;
+    const double light=sample(center.x,center.y);
+    return int(std::clamp(std::round(std::isfinite(light)?light:double(levels-1))+double(face.lightBias),0.,double(levels-1)));
+}
+
 // For Kayo-compatible producers: adapt their quad layout directly. Callers
 // resolve material slot / optional cutout texture; no dependency on game
 // classes, procedural layout code or source art.
@@ -116,7 +127,7 @@ inline bool BuildKayoDirectScene(const KayoDirectScene& scene,std::vector<KayoWo
     size_t triangles=0;
     for(const auto& q:scene.quads) {
         if(q.sky)continue;
-        if(q.material>=scene.materials.size()||!std::isfinite(q.darkness)||q.darkness<0||q.darkness>31)return false;
+        if(q.material>=scene.materials.size()||!std::isfinite(q.darkness)||q.darkness< -8||q.darkness>31)return false;
         const auto& m=scene.materials[q.material];
         std::array<MeshVertex,4> v{};
         const unsigned n=q.triangle?3:4;
