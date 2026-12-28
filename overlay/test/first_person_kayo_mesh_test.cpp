@@ -195,6 +195,24 @@ int main(){
         }
         assert(KayoMipLevel(.99)==0&&KayoMipLevel(1.499)==0&&KayoMipLevel(1.5)==1&&KayoMipLevel(3.)==2&&KayoMipLevel(48.)==6);
         assert(KayoMipOffset(6)==504);
+        {
+            // Dynamic packed source-mip atlas ID is per triangle, so an
+            // identical unfiltered image cannot inherit the filter flag.
+            std::vector<uint8_t> dynamic(16*28,5);
+            SceneFrame witness;witness.view.width=160;witness.view.height=120;witness.view.focal=100;
+            witness.view.horizon=60;witness.view.eyeHeight=1;witness.view.roomHeight=3;witness.view.farPlane=24;
+            witness.palette=palette;witness.lighting.resize(1);
+            for(unsigned i=0;i<256;++i)witness.lighting[0][i]=uint8_t(i);
+            const std::array<MeshVertex,3> verts{{{{2,0},0,0,0},{{2,1},0,1,0},{{2,0},1,0,1}}};
+            witness.AddTriangle({verts,{dynamic.data(),16,28,0,true}});
+            witness.AddTriangle({verts,{dynamic.data(),16,28,0,false}});
+            assert(witness.triangles[0].image==witness.triangles[1].image);
+            assert(witness.triangles[0].kayoFiltered&&!witness.triangles[1].kayoFiltered);
+            const auto render=BuildWorldProbeGeometry(witness,true,true,nullptr,nullptr,true);
+            assert(render.vertices.size()==6);
+            assert((render.vertices[0].flags&KayoFilteredFlag)!=0&&(render.vertices[3].flags&KayoFilteredFlag)==0);
+        }
+
         PropMaterialAtlas sky;
         const auto cube=read("assets/kayo/hellsky.bin");
         assert(ParseKayoSky(cube,sky)&&sky.width==1024&&sky.height==256);

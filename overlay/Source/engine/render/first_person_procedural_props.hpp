@@ -246,7 +246,7 @@ struct PropVolume {
             const size_t slot=size_t(face.texture)+(face.bakedLightRows?size_t(std::clamp(light,0,int(face.bakedLightRows)-1)):0);
             if(slot<meshTextures->size()) {
                 const auto &texture=(*meshTextures)[slot];
-                if(texture.Valid())return {texture.pixels.data(),texture.width,texture.height,face.bakedLightRows?0:light};
+                if(texture.Valid())return {texture.pixels.data(),texture.width,texture.height,face.bakedLightRows?0:light,face.kayoFiltered};
             }
         }
         if(sharedMaterials && face.shade<sharedMaterials->size())return {(*sharedMaterials)[face.shade].data(),128,128,light};

@@ -775,7 +775,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 p.kind=kind;p.light=tri.light;
                 p.flags=(tri.side?1U:0U)|(tri.kind==WorldSurfaceKind::Ceiling?2U:0U)|
                     (tri.kind==WorldSurfaceKind::Mesh?4U:0U) | (modelSpace ? ModelSpaceTerrain : 0U)
-                    | (scene.IsKayoFiltered(tri.image) ? KayoFilteredFlag : 0U);
+                    | ((tri.kayoFiltered || (tri.kind!=WorldSurfaceKind::Mesh&&scene.IsKayoFiltered(tri.image))) ? KayoFilteredFlag : 0U);
             }
         }
         result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());

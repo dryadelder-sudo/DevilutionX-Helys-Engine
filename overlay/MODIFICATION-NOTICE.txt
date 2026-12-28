@@ -68,3 +68,7 @@ Helys generic FPH1/FPM1 readers adapted from Kayo LoadHouseModels /
 LoadHouseMeshes, bounded voxel surface triangulation, shared model catalog,
 optional asset packaging and semantic footprint fit. No stock model data,
 fixed placement tables or original art fitting added.
+
+Helys direct source mip-chain adaptation: bounded variable indexed atlases,
+shared per-triangle filtering, repeat and ordered sampling, optional authored
+level-type world package admission. No new stock placement data added.

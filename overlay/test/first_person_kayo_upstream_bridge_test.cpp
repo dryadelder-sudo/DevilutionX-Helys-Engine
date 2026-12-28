@@ -25,6 +25,26 @@ int main()
     std::vector<KayoWorldInstance> batches;
     assert(BuildKayoDirectScene(scene,batches));
     assert(batches.size()==1 && batches[0].mesh.faces.size()==4);
+    {
+        std::array<std::array<std::vector<uint8_t>,NumLightingLevels>,3> mips;
+        for(unsigned l=0;l<3;++l)for(size_t row=0;row<NumLightingLevels;++row)
+            mips[l][row].assign(size_t(16>>l)*(8>>l),uint8_t(10+l*20+row));
+        auto source=[&](fp::CleanSampler& s,fp::CleanSurface,float footprint) {
+            unsigned l=footprint*16<1.5?0:footprint*16<3?1:2;
+            s.lit=&mips[l];s.maskU=(16>>l)-1;s.maskV=(8>>l)-1;s.scaleU=16.f/(1<<l);s.scaleV=8.f/(1<<l);
+        };
+        KayoDirectScene dynamic;
+        assert(AdaptKayoArchitecture({q},1,2,2,source,dynamic));
+        const auto& mat=dynamic.materials.front();
+        assert(mat.filtered&&mat.indexed.width==16&&mat.indexed.height==28&&mat.tilesAcross==1&&mat.tilesDown==1);
+        assert(SampleKayoMip(mat.lightRows[4].pixels.data(),.25,.25,1,0,0,16,true)==14);
+        assert(SampleKayoMip(mat.lightRows[4].pixels.data(),2.25,-.75,2,0,0,16,true)==34);
+        assert(SampleKayoMip(mat.lightRows[4].pixels.data(),.25,.25,4,0,0,16,true)==54);
+        std::vector<KayoWorldInstance> direct;
+        assert(BuildKayoDirectScene(dynamic,direct));
+        const auto& mesh=direct.front().mesh;const auto view=mesh.MaterialForFace(mesh.faces.front(),4);
+        assert(view.kayoFiltered&&view.light==0&&view.width==16&&view.height==28);
+    }
     q.sprite=0;
     assert(!AdaptKayoArchitecture({q},1,2,3,prepare,scene));
     assert(scene.quads.size()==2);

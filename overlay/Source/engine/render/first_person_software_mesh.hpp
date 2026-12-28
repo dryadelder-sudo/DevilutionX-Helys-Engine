@@ -34,6 +34,7 @@ inline void RasterizeWorldTriangle(const SurfaceType &out,
     const int textureWidth=triangle.material.width;
     const int textureHeight=triangle.material.height;
     const int light=triangle.material.light;
+    const bool repeatKayo=triangle.material.kayoFiltered;
 const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
     const auto basis=PerspectiveBasis::FromSlope(view.pitchSlope);
     const auto polygon = ClipNearPlane(vertices,view.camera,forward,.04,view.eyeHeight,view.pitchSlope);
@@ -70,7 +71,7 @@ const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
 				const auto texel=[&](double t,int n){return sprite||fallback?std::clamp(Tile(t*n),0,n-1):(Tile(t*n)%n+n)%n;};
                 const int sx=texel(u,textureWidth),sy=texel(v,textureHeight);
                 uint8_t color=texture[sy*textureWidth+sx];
-                if(kayoFiltered&&!sprite&&textureWidth==KayoMipBase&&textureHeight==KayoMipHeight) {
+                if((kayoFiltered||repeatKayo)&&!sprite&&IsKayoMipAtlas(textureWidth,textureHeight)) {
                     // Perspective-correct neighboring UVs match the shader's footprint convention.
                     const auto neighbor=[&](double x1,double y1) {
                         const double aa=edge(screen[1],screen[2],x1,y1)/area;
@@ -81,8 +82,8 @@ const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
                             (aa*screen[0].v+bb*screen[1].v+cc*screen[2].v)/rr};
                     };
                     const auto dx=neighbor(x+1.5,y+.5),dy=neighbor(x+.5,y+1.5);
-                    const double footprint=KayoMipBase*std::max(std::hypot(dx.x-u,dx.y-v),std::hypot(dy.x-u,dy.y-v));
-                    color=SampleKayoMip(texture,u,v,footprint,x,y);
+                    const double footprint=textureWidth*std::max(std::hypot(dx.x-u,dx.y-v),std::hypot(dy.x-u,dy.y-v));
+                    color=SampleKayoMip(texture,u,v,footprint,x,y,textureWidth,repeatKayo);
                 }
                 if(!color&&fallback)color=fallback->pixels[texel(v,fallback->height)*fallback->width+texel(u,fallback->width)];
                 else if(!color)continue;

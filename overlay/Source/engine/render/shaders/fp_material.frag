@@ -15,19 +15,21 @@ uint sampleIndex(uint id,vec2 coord,bool repeatUv) {
 }
 // Kayo's generic ordered-dither / mip selection adapted for the Helys
 // packed 256 x 508 indexed atlas (no change to other textures or sprites).
-uint sampleKayoMip(uint id,vec2 coord,float footprint) {
+uint sampleKayoMip(uint id,vec2 coord,float footprint,bool repeatUv) {
     uint r=data.words[1]+id*3u;
-    if(data.words[r+1u]!=256u||data.words[r+2u]!=508u)return sampleIndex(id,coord,false);
-    int level=footprint<1.5?0:int(clamp(floor(log2(footprint/1.5))+1.0,0.0,6.0));
-    int size=256>>level, offset=512-(512>>level);
-    vec2 st=coord*float(size);
+    int base=int(data.words[r+1u]);
+    if(base<4||base>256||(base&(base-1))!=0||data.words[r+2u]!=uint(2*base-4))return sampleIndex(id,coord,repeatUv);
+    int maxLevel=findMSB(base)-2;
+    int level=footprint<1.5?0:int(clamp(floor(log2(footprint/1.5))+1.0,0.0,float(maxLevel)));
+    int size=base>>level, offset=2*base-(2*base>>level);
+    vec2 st=(repeatUv?fract(coord):coord)*float(size);
     if(footprint<1.0) {
         const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
         ivec2 p=ivec2(gl_FragCoord.xy);
         st+=(vec2(bayer[((p.y+1)&3)*4+((p.x+2)&3)],bayer[((p.y+3)&3)*4+((p.x+1)&3)])+0.5)/16.0-0.5;
     }
-    uvec2 t=uvec2(clamp(floor(st),vec2(0),vec2(size-1)));
-    uint i=(uint(offset)+t.y)*256u+t.x;
+    uvec2 t=repeatUv?uvec2(mod(floor(st),float(size))):uvec2(clamp(floor(st),vec2(0),vec2(size-1)));
+    uint i=(uint(offset)+t.y)*uint(base)+t.x;
     return (data.words[data.words[r]+i/4u]>>((i%4u)*8u))&255u;
 }
 void emitColor(uint index,uint kind) {
@@ -90,8 +92,9 @@ void main() {
     bool mesh=(flags&4u)!=0u;
     vec2 coord=uv;
     // Evaluate derivatives in uniform control flow, before any transparency discard.
-    float footprint=256.0*max(length(dFdx(coord)),length(dFdy(coord)));
-    uint index=(flags&32768u)!=0u?sampleKayoMip(meta.x,coord,footprint):sampleIndex(meta.x,coord,mesh);
+    float footprint=max(length(dFdx(coord)),length(dFdy(coord)));
+    if((flags&32768u)!=0u)footprint*=float(data.words[data.words[1]+meta.x*3u+1u]);
+    uint index=(flags&32768u)!=0u?sampleKayoMip(meta.x,coord,footprint,mesh):sampleIndex(meta.x,coord,mesh);
     bool sprite=(flags&16u)!=0u;
     if(sprite) {
         if((flags&1024u)!=0u && (uint(gl_FragCoord.x)+2u*uint(gl_FragCoord.y))%3u!=0u)discard;

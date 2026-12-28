@@ -102,6 +102,7 @@ struct SceneTriangle {
     MaterialId image;
     int light;
     uint32_t visualKey=0;
+    bool kayoFiltered=false;
 };
 struct SceneCell {
     int x,y;
@@ -200,7 +201,7 @@ struct SceneFrame {
         const auto id=materials.Intern(t.material.pixels,t.material.width,t.material.height,
             t.material.width*t.material.height>1);
         draws.push_back({SceneDrawKind::Triangle,triangles.size()});
-        triangles.push_back({t.vertices,id,t.material.light,visualKey});
+        triangles.push_back({t.vertices,id,t.material.light,visualKey,t.material.kayoFiltered});
     }
     void AddBillboard(SceneBillboard b)
     {

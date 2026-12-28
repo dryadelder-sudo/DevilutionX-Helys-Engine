@@ -1,3 +1,7 @@
+## Source material filtering and bundled scene admission (WIP)
+
+Dynamic source mip chains and per-triangle filter flags for direct structures; optional independently authored per-type world packs automatically load with layout/ownership validation. Remaining: real asset inputs and specialized model placements, stair-overlap handling, per-pixel source lighting, GLSL compile/game/device evidence, verified backup. No CI.
+
 ## Optional model-format integration (WIP)
 
 FPH1 and FPM1 readers, shared editor/scene input, optional packaging, FPH/FPM proportion-fit on detected generic footprints; FPL1/FPL2 placement via KWP/KWK. Independent model data and authored placement rules not included. Native game build and device validation pending.

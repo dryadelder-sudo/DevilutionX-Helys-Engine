@@ -1,3 +1,7 @@
+## Source mip chains
+
+The direct bridge stores original light rows for as many source mip levels as fit a bounded variable square atlas. Source texture repeat periods stay in world units; CPU and GLSL share mip thresholds and repeat-dither policy. Mesh filtering is per-triangle, separate from terrain image-ID filtering. Use the isolated upstream bridge, Kayo mesh and town fit tests and syntax checks. The eventual authorized Vulkan build compiles the changed `fp_material.frag`; no shader compiler available in host session.
+
 ## Generic Kayo model binary contracts
 
 The existing FPL ABI now accepts bounded FPH1/FPM1 adapters. Voxel material shades use neutral swatches, not reconstructed game artwork. FPM1 triangle classes are retained. Run isolated `first_person_kayo_mesh_test.cpp` and `first_person_kayo_automatic_town_test.cpp` plus changed-module syntax checks. No game build/CI without authorization.

@@ -38,3 +38,6 @@ projection adapted from Source/fp/fp_sky.cpp Lookup, with palette omitted.
 Generic model wire formats FPH1/FPM1 adapted from Source/fp/fp_buildings.cpp.
 Voxel face merging, neutral shade swatches, bounded shared FPL conversion,
 optional model catalog and semantic fit are Helys changes.
+
+Direct source samplers now retain bounded original prelit mip chains; Helys
+variable atlas packing and shared CPU/GLSL filter flags are modifications.

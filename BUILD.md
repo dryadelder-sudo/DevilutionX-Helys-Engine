@@ -1,3 +1,7 @@
+## Optional per-type world assets and dynamic mip shader (WIP)
+
+Optional authored `assets/kayo/world-0.bin` through `world-6.bin` enter the normal CMake asset list when present; no world payload supplied. The existing glslangValidator build dependency compiles updated `fp_material.frag` when a future game build is authorized. Host C++ contracts passed, shader compilation pending; no build/CI/signing started.
+
 ## Optional independent model packs (WIP)
 
 If present in prepared `assets/kayo/`, CMake packages `houses.bin`, `housemesh.bin`, `landmarks.bin`, `dungeonkit.bin`. Their wire formats are FPH1, FPM1, FPL1/FPL2; none of those binary model payloads is supplied by this revision. Default package still has the two material/sky BINs. Do not copy original game assets into a distributable product.

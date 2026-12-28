@@ -5,6 +5,7 @@
 // map or model format. Coordinates are already world tiles: no fitting,
 // recentering, primitive generation, asset lookup or export is performed.
 #include "first_person_kayo_world.hpp"
+#include "first_person_kayo_filter.hpp"
 
 namespace devilution::first_person {
 
@@ -12,6 +13,7 @@ struct KayoDirectMaterial {
     PropMaterialAtlas indexed;
     double tilesAcross=1,tilesDown=1;
     std::vector<PropMaterialAtlas> lightRows; // optional producer-provided prelit rows
+    bool filtered=false;
 };
 struct KayoDirectQuad {
     std::array<std::array<float,3>,4> p{};
@@ -97,7 +99,8 @@ inline bool BuildKayoDirectScene(const KayoDirectScene& scene,std::vector<KayoWo
         const auto& m=scene.materials[i];
         if(!m.indexed.Valid()||m.indexed.width>2048||m.indexed.height>2048
             ||!std::isfinite(m.tilesAcross)||!std::isfinite(m.tilesDown)||m.tilesAcross<.01||m.tilesAcross>1024
-            ||m.tilesDown<.01||m.tilesDown>1024||m.lightRows.size()>32)return false;
+            ||m.tilesDown<.01||m.tilesDown>1024||m.lightRows.size()>32
+            ||(m.filtered&&!IsKayoMipAtlas(m.indexed.width,m.indexed.height)))return false;
         bases[i]=uint16_t(textures->size());rows[i]=uint8_t(m.lightRows.size());
         const auto append=[&](const PropMaterialAtlas& t) {
             if(!t.Valid()||t.width!=m.indexed.width||t.height!=m.indexed.height
@@ -134,7 +137,7 @@ inline bool BuildKayoDirectScene(const KayoDirectScene& scene,std::vector<KayoWo
             if(VolumeDot(cross,cross)<1e-14)return true; // harmless degenerate split
             if(triangles>=65000)return false;
             TownVolumeFace face{{v[a],v[b],v[c]},0,false,bases[q.material]};
-            face.bakedLightRows=rows[q.material];
+            face.bakedLightRows=rows[q.material];face.kayoFiltered=m.filtered;
             face.lightBias=int8_t(std::lround(q.darkness));
             mesh.faces.push_back(face);++triangles;
             for(unsigned i:{a,b,c})mesh.radius=std::max(mesh.radius,std::hypot(v[i].position.x-mesh.center.x,v[i].position.y-mesh.center.y));

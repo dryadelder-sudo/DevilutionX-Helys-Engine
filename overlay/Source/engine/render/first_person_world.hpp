@@ -19,6 +19,7 @@ struct IndexedMaterialView {
     int width;
     int height;
     int light;
+    bool kayoFiltered=false;
 };
 struct WorldTriangle {
     std::array<MeshVertex, 3> vertices;

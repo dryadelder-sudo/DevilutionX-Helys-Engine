@@ -446,6 +446,13 @@ foreach(model houses.bin housemesh.bin landmarks.bin dungeonkit.bin)
   endif()
 endforeach()
 
+# Independently authored optional per-theme world packages (validated on load).
+foreach(theme RANGE 0 6)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/kayo/world-${theme}.bin")
+    list(APPEND devilutionx_assets "kayo/world-${theme}.bin")
+  endif()
+endforeach()
+
 if(NOT UNPACKED_MPQS)
   list(APPEND devilutionx_assets
     data/inv/objcurs-widths.txt)

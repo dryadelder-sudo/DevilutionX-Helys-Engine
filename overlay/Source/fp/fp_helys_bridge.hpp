@@ -10,9 +10,9 @@
 
 namespace devilution::first_person {
 
-// Adapt the real upstream surface samplers, choosing the highest available
-// mip that fits the shared direct scene material budget. Preserve repeat
-// sizes and the producer's complete light rows.
+// Adapt real upstream surface mip chains and lighting rows, choosing the
+// highest atlas base that fits the shared material budget. Preserve repeat
+// periods and select mip per fragment in both renderers.
 template<class Prepare>
 bool AdaptKayoArchitecture(const std::vector<fp::CleanQuad>& input, size_t count,
     float sourceCeiling, float targetCeiling, Prepare prepare, KayoDirectScene& out)
@@ -40,10 +40,35 @@ bool AdaptKayoArchitecture(const std::vector<fp::CleanQuad>& input, size_t count
             fp::CleanSampler sampler;
             prepare(sampler,static_cast<fp::CleanSurface>(slot),footprint);
             if(!sampler.lit || sampler.maskU<0 || sampler.maskU>=2048
-                || sampler.maskV<0 || sampler.maskV>=2048) return false;
-            const size_t bytes=size_t(sampler.maskU+1)*(sampler.maskV+1)*sampler.lit->size();
-            if(bytes>perMaterial)continue;
-            if(!AdaptKayoSampler(sampler,staged.materials[size_t(slots[slot])]))return false;
+                || sampler.maskV<0 || sampler.maskV>=2048
+                || sampler.scaleU<=0||sampler.scaleV<=0||!std::isfinite(sampler.scaleU)||!std::isfinite(sampler.scaleV))return false;
+            const int w=sampler.maskU+1,h=sampler.maskV+1,base=std::max(w,h);
+            if(base>256||base<4||(base&(base-1))!=0)continue;
+            const int packedHeight=2*base-4;
+            if(size_t(base)*packedHeight*sampler.lit->size()>perMaterial)continue;
+            KayoDirectMaterial material;
+            material.tilesAcross=double(w)/sampler.scaleU;material.tilesDown=double(h)/sampler.scaleV;material.filtered=true;
+            material.lightRows.resize(sampler.lit->size());
+            for(auto& row:material.lightRows)row={base,packedHeight,std::vector<uint8_t>(size_t(base)*packedHeight)};
+            // Sample each original lighting row at the original mip levels.
+            // Non-square source levels are represented in a square normalized
+            // atlas; repeat periods remain the original world-space periods.
+            for(int level=0,n=base;n>=4;++level,n>>=1) {
+                fp::CleanSampler mip=sampler;
+                if(level)prepare(mip,static_cast<fp::CleanSurface>(slot),
+                    .76f*float(1<<level)/sampler.scaleU);
+                if(!mip.lit||mip.maskU<0||mip.maskU>=2048||mip.maskV<0||mip.maskV>=2048
+                    ||mip.lit->size()!=material.lightRows.size())return false;
+                const int mw=mip.maskU+1,mh=mip.maskV+1,off=KayoMipOffset(level,base);
+                for(size_t row=0;row<material.lightRows.size();++row) {
+                    const auto& src=(*mip.lit)[row];if(src.size()!=size_t(mw)*mh)return false;
+                    auto& dst=material.lightRows[row].pixels;
+                    for(int y=0;y<n;++y)for(int x=0;x<n;++x)
+                        dst[size_t(off+y)*base+x]=src[size_t(y*mh/n)*mw+x*mw/n];
+                }
+            }
+            material.indexed=material.lightRows.front();
+            staged.materials[size_t(slots[slot])]=std::move(material);
             accepted=true;break;
         }
         if(!accepted)return false;

@@ -2823,25 +2823,35 @@ void BuildTerrainProps()
         const auto signature=KayoCurrentLayoutSignature;
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO layout="+std::to_string(signature));
         std::vector<KayoWorldInstance> selected;int selectedPriority=0;
-        for(const auto& file:inputs) {
-            std::vector<uint8_t> bytes;std::vector<KayoWorldInstance> world;
+        const auto consider=[&](const std::vector<uint8_t>& bytes) {
+            std::vector<KayoWorldInstance> world;
             bool full=false;
-            if(!ReadGlbFile(file,bytes)||bytes.size()<4)continue;
+            if(bytes.size()<4)return;
             const int priority=std::memcmp(bytes.data(),"KWP2",4)==0?3:std::memcmp(bytes.data(),"KWK1",4)==0?2:std::memcmp(bytes.data(),"KWP1",4)==0?1:0;
-            if(priority<=selectedPriority)continue;
+            if(priority<=selectedPriority)return;
             if(priority==2) {
                 if(!ParseKayoTileKit(bytes,int(leveltype),MAXDUNX,MAXDUNY,palette,
-                    [](int x,int y){return dPiece[x][y];},world))continue;
+                    [](int x,int y){return dPiece[x][y];},world))return;
                 full=true;
-            } else if(!ParseKayoWorld(bytes,int(leveltype),int(currlevel),MAXDUNX,MAXDUNY,palette,world,signature,&full))continue;
+            } else if(!ParseKayoWorld(bytes,int(leveltype),int(currlevel),MAXDUNX,MAXDUNY,palette,world,signature,&full))return;
             // Do not suppress native actors, doors, stairs or transitions in
             // partial worlds. Full worlds have no native cell claims at all.
             bool valid=true;
             for(const auto& entry:world)for(auto cell:entry.cells)
                 if(ArchitectureProtectedCell({int(cell/MAXDUNY),int(cell%MAXDUNY)})||claimed[cell])valid=false;
-            if(!valid)continue;
+            if(!valid)return;
             selected=std::move(world);selectedPriority=priority;KayoWholeWorld=full;
-            if(priority==3)break;
+        };
+        for(const auto& file:inputs) {
+            std::vector<uint8_t> bytes;
+            if(ReadGlbFile(file,bytes))consider(bytes);
+            if(selectedPriority==3)break;
+        }
+        if(selectedPriority<3) {
+            // Optional independently authored scene package: automatic per
+            // level-type loading, still subject to full layout and claim validation.
+            std::vector<uint8_t> bytes;
+            if(ReadKayoBundledAsset("kayo/world-"+std::to_string(int(leveltype))+".bin",bytes))consider(bytes);
         }
         for(auto& entry:selected) {
             for(auto cell:entry.cells)claimed[cell]=1;
@@ -9493,8 +9503,8 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
                 +(face.kind==WorldSurfaceKind::Ceiling?1:0);
             IndexedMaterialView fallback{};
             if(face.fallback!=NoMaterial){const auto& f=scene.materials.Get(face.fallback);fallback={f.pixels.data(),f.width,f.height,light};}
-            RasterizeWorldTriangle(out,depths,view,{face.vertices,{im.pixels.data(),im.width,im.height,light}},shade,
-                face.fallback==NoMaterial?nullptr:&fallback,nullptr,false,false,scene.IsKayoFiltered(face.image));
+            RasterizeWorldTriangle(out,depths,view,{face.vertices,{im.pixels.data(),im.width,im.height,light,face.kayoFiltered}},shade,
+                face.fallback==NoMaterial?nullptr:&fallback,nullptr,false,false,face.kayoFiltered||(face.kind!=WorldSurfaceKind::Mesh&&scene.IsKayoFiltered(face.image)));
         },[](const ScenePanel&){return true;});
         const auto right=Right(Yaw);
         for(const auto& b:scene.billboards) {
