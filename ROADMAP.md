@@ -1,3 +1,8 @@
+## Primary dungeon terrain ownership (WIP)
+
+- Source-classified generic floors, ceilings, walls, low tops and door apertures now enter the same shared scene as source structures; validated source admission bypasses native terrain casting.
+- Remaining: transition meshes and floor holes, liquid/special surfaces, cave chamfers, wall bands, per-surface lighting, town terrain, runtime admission and device tests. Full parity not established. No build/CI until authorized.
+
 ## Automatic town source integration (WIP)
 
 - Source footprint detection and original wall/roof generator connected to

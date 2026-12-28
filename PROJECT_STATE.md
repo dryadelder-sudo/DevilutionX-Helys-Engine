@@ -1,3 +1,11 @@
+# Primary Kayo semantic terrain ownership — WIP, no build
+
+Parent `e9daf3df8cf5e54516994a1c4bd1520d1fafffe9`; upstream `d626d1563d1d8b2e28f81511e1b701db52bab89b`. Source changes recorded in this commit. Main/release pin unchanged.
+
+Dungeon source path now publishes generic floor, ceiling, exposed wall sides, low-wall tops, segmented doorway apertures and the existing actual source architecture as one staged transaction, preserving source height units. Runtime classification and source door axis are consumed directly. Caves use the upstream generic gate-frame path, no ceiling; Hell uses its native wall datum and no ceiling. A separate ownership flag suppresses the legacy terrain passes in FPS/ISO scene capture and CPU fallback without suppressing native stairs, doors or actors. Invalid source data logs a diagnostic and leaves native fallback. No stock art or placement export added.
+
+Verification: `g++ -std=c++23 -fsyntax-only` passed for fp_dungeon.cpp, fp_helys_bridge.cpp, first_person.cpp and the new synthetic primary terrain test source. The regression executable was not run. No project build, APK, Windows package, CI dispatch, handset test or release promotion. Not a completed or Drive-archived checkpoint. Remaining: stairs and hole geometry fidelity, cave chamfers, liquid and special surfaces, per-surface lighting/bands, town primary terrain ownership, admission on actual runtime levels and platform render verification. Do not describe partial source adaptation as full upstream parity.
+
 # Automatic Kayo town foundation source — WIP, no build
 
 Parent d2176b253a411f97b41c3fa96122d19ee25e6688; upstream d626d1563d1d8b2e28f81511e1b701db52bab89b.

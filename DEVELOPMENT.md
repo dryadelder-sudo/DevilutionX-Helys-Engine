@@ -1,3 +1,7 @@
+## Primary terrain source contract (WIP)
+
+`fp::BuildHelysTerrainGeometry` takes a row-major semantic grid and emits source-height CleanQuad terrain. `BuildHelysRuntimeTerrain` supplies source classification and door orientation; the bridge validates both primary surfaces and source structure output before publishing any batches. `KayoTerrainOwnedActive()` switches the base passes off only after successful admission. `KayoWholeWorldActive()` remains independent for complete external providers; actor/door/transition responsibility remains native. Regression source: `overlay/test/first_person_kayo_primary_terrain_test.cpp`; syntax only verified, runtime test pending. No platform build or CI authorized.
+
 ## Automatic Kayo town geometry (WIP)
 
 Town no longer requires a manually authored KBT1 file for source geometry.

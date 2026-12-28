@@ -1,3 +1,7 @@
+## Primary dungeon terrain adapter (WIP)
+
+The automatic dungeon path submits source semantic terrain and source structures at natural heights, not rescaled to Helys RoomHeight. Successful admission disables the native base surfaces, including in the CPU fallback, while native gameplay actors and stairs stay enabled. Rejected geometry records an explicit fallback diagnostic. No stock layout or art reconstruction is included. Town uses the prior separate generic foundation path; source transition, special surface and device verification remain incomplete.
+
 ## Automatic town source (KBT1 optional)
 
 Town no longer requires a manually authored KBT1 file for source geometry.

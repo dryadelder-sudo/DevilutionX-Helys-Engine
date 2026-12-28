@@ -201,6 +201,22 @@ struct CleanQuad {
  * @brief The level's pillars, arches and stairs as quads; `stands` gets the tiles to give the kept torch stand, and
  * `holes` the floor cut open over stairs going down (x0, y0, x1, y1).
  */
+// Renderer-neutral primary terrain output for semantic grids. Coordinates
+// are in tiles; cells are row-major. The producer owns floor, ceiling, wall
+// heights and doorway apertures; transitions remain independently owned.
+struct HelysTerrainCell {
+    CleanKind kind = CleanKind::Open;
+    float height = 0;
+    bool present = false;
+    bool floorHole = false;
+    bool transition = false;
+    int8_t doorAxis = -1; // -1 infer, 0 along x, 1 along y
+};
+bool BuildHelysTerrainGeometry(int width, int height,
+    const std::vector<HelysTerrainCell>& cells, float ceiling, bool hasCeiling,
+    CleanOpening opening, bool gates, std::vector<CleanQuad>& output);
+bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
+    std::vector<CleanQuad>& output);
 // The optional bounded architecture slice identifies only arches/pillars
 // emitted by the original algorithm, plus generic cave/fence and trim geometry.
 // The native Helys base and stairs remain
@@ -208,9 +224,10 @@ struct CleanQuad {
 struct HelysArchitectureSlice {
     size_t quadCount = 0;
     std::vector<Point> pillarCells;
+    bool includeGateFrames = false;
 };
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes,
-    HelysArchitectureSlice *helys = nullptr);
+    HelysArchitectureSlice *helys = nullptr, bool includeGateFrames = false);
 /** @brief A number that changes whenever the clean dungeon has to be rebuilt (the level, its palette or its map), as of the last PrepareCleanDungeon. */
 [[nodiscard]] uint32_t CleanDungeonVersion();
 

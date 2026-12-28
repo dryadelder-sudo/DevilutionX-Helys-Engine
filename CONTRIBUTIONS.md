@@ -1,3 +1,7 @@
+## Primary semantic terrain bridge (WIP)
+
+Helys integration adds renderer-neutral terrain geometry emission and a transactional source-terrain ownership switch. Source classification, dimensions, doorway geometry and original structure generation retain their upstream attribution. The adapter does not replace the Vulkan renderer or native gameplay.
+
 # DevX – Helys Engine contributions
 
 Project maintainer: **Dryadelder (dryadelder-sudo)**, 2026.

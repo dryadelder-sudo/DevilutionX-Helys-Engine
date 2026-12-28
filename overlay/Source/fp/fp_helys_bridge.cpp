@@ -50,6 +50,32 @@ bool ReadKayoAuthoredTown(std::istream& input, uint64_t expectedLayout,
     return true;
 }
 
+bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions,
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures)
+{
+    if(!fp::IsCleanDungeon())return false;
+    fp::PrepareHelysCleanDungeon();
+    std::vector<fp::CleanQuad> terrain,quads;
+    std::vector<Point> stands;
+    std::vector<std::array<float,4>> holes;
+    fp::HelysArchitectureSlice slice;
+    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain))return false;
+    fp::BuildCleanGeometry(quads,stands,holes,&slice,true);
+    KayoDirectScene scene;
+    std::vector<KayoWorldInstance> batches,extra;
+    if(!AdaptKayoArchitecture(terrain,terrain.size(),1,1,fp::PrepareCleanSampler,scene)
+        ||!BuildKayoDirectScene(scene,batches))return false;
+    if(slice.quadCount) {
+        if(!AdaptKayoArchitecture(quads,slice.quadCount,1,1,fp::PrepareCleanSampler,scene)
+            ||!BuildKayoDirectScene(scene,extra))return false;
+        batches.reserve(batches.size()+extra.size());
+        for(auto& batch:extra)batches.push_back(std::move(batch));
+    }
+    output=std::move(batches);
+    structures=std::move(slice.pillarCells);
+    return true;
+}
+
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells)
 {

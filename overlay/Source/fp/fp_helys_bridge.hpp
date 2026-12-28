@@ -95,6 +95,9 @@ bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
     return true;
 }
 
+bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions,
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures);
+
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells);
 
