@@ -1,5 +1,20 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — linked local world producer entrypoint (unbuilt)
+
+Parent source 2b3e75d06273d6a96d9d080172322291854a96d5. CMake has an
+explicit source-provider option; BuildTerrainProps resolves the registered
+callback or a compiled HelysProduceLocalWorld automatically, ahead of
+local packs and native fallback. The output is validated by the existing
+world-quad material bridge, with no change to weapons, Horizon or sky.
+Two strict C++ fixture modes passed (unlinked and linked), including
+correct layout rejection, quad conversion and override selection. CMake
+executable is unavailable in this container; native configuration and
+Android compile not run. The actual complete upstream geometry source is
+not linked in the default build. This is a connection mechanism, not the
+requested equivalent world. No new release pin or APK build.
+
+
 ## 2026-12-28 — Kayo texture sampling (unbuilt)
 
 Parent tree from source 84c139400d836687285f7ddb3ba479a963c502df. Maintainer

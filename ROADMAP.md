@@ -1,3 +1,9 @@
+## Linked world producer hook
+
+- Automatic compile-time provider selection implemented and fixture-tested.
+- Concrete full-world source producer and Android/Vulkan integration test
+  still required. No sky/weapon/HUD changes or new release build.
+
 
 ## Kayo sampler improvement
 

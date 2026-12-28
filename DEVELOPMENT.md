@@ -1,3 +1,13 @@
+## Direct local source linking
+
+`HELYS_LOCAL_WORLD_PROVIDER_SOURCES` (absolute file list) optionally links
+reviewed producer sources at build time; a supplied include path list is
+supported. The linked provider exports HelysProduceLocalWorld and is
+selected automatically by ResolveKayoSceneProvider. See MODEL_IMPORT.md.
+Provider returns only complete scenes; rejected data preserves native path.
+`first_person_kayo_link_test.cpp` compiles both with and without
+`HELYS_KAYO_LINKED_PROVIDER=1`; fixture only. No actual producer bundled.
+
 
 ## Kayo filtered terrain materials
 

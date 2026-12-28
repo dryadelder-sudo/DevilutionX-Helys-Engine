@@ -1,3 +1,19 @@
+## Compile a local geometry producer into Helys
+
+Set `HELYS_LOCAL_WORLD_PROVIDER_SOURCES` to absolute paths of the reviewed
+local C++ producer source files (and `HELYS_LOCAL_WORLD_PROVIDER_INCLUDE_DIRS`
+if needed). CMake compiles them into `libdevilutionx`, which automatically
+calls `devilution::first_person::HelysProduceLocalWorld(int type, int level,
+uint64_t layout, const TownVolumePalette&, KayoDirectScene&)` during level
+loading, ahead of the local pack/native fallback. Return `true` only for a
+complete authorized static scene. The callback receives the live layout
+fingerprint; it may access the local game state as a linked module. A
+runtime registered provider overrides this built-in hook. No executable
+code is loaded from a data file and no manual placement is required for a
+producer that already emits the complete scene. The default source tree
+does not include the concrete upstream full-world producer; the option
+is not equivalent to a complete stock Kayo integration.
+
 ## Direct local geometry producer (no world pack conversion)
 
 An authorized local renderer can register a game-thread callback through

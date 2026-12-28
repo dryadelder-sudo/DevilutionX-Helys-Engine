@@ -1051,6 +1051,22 @@ endif()
 
 add_devilutionx_object_library(libdevilutionx ${libdevilutionx_SRCS})
 target_sources(libdevilutionx PRIVATE engine/render/first_person_vulkan_probe.cpp)
+# Explicit opt-in local source module, compiled into the engine with its normal
+# ABI and renderer; no runtime loading of arbitrary executable files.
+set(HELYS_LOCAL_WORLD_PROVIDER_SOURCES "" CACHE STRING "Semicolon-separated absolute paths to reviewed local geometry producer C++ sources")
+set(HELYS_LOCAL_WORLD_PROVIDER_INCLUDE_DIRS "" CACHE STRING "Include directories of the local geometry producer")
+if(HELYS_LOCAL_WORLD_PROVIDER_SOURCES)
+  foreach(provider_source IN LISTS HELYS_LOCAL_WORLD_PROVIDER_SOURCES)
+    if(NOT IS_ABSOLUTE "${provider_source}" OR NOT EXISTS "${provider_source}" OR IS_DIRECTORY "${provider_source}")
+      message(FATAL_ERROR "Local world provider source must be an existing absolute file: ${provider_source}")
+    endif()
+  endforeach()
+  target_sources(libdevilutionx PRIVATE ${HELYS_LOCAL_WORLD_PROVIDER_SOURCES})
+  if(HELYS_LOCAL_WORLD_PROVIDER_INCLUDE_DIRS)
+    target_include_directories(libdevilutionx PRIVATE ${HELYS_LOCAL_WORLD_PROVIDER_INCLUDE_DIRS})
+  endif()
+  target_compile_definitions(libdevilutionx PRIVATE HELYS_KAYO_LINKED_PROVIDER=1)
+endif()
 # Android uses NDK headers, with optional Windows SDK headers. Runtime loader
 # is dynamic so Android API 21/22 and machines without Vulkan keep CPU startup.
 if(DEFINED FP_ANDROID_VERSION_CODE)

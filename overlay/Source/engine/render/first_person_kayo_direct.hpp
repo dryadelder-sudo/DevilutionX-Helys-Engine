@@ -31,6 +31,26 @@ struct KayoDirectScene {
 // only submit input it is authorized to use; there is no stock provider here.
 using KayoSceneProvider=bool (*)(int,int,uint64_t,const TownVolumePalette&,KayoDirectScene&);
 
+// A source module linked at configure time supplies this single symbol.
+// No dynamic libraries, binary execution from a model pack, or hardcoded
+// scene data. The ordinary build has no linked provider and falls back.
+#ifdef HELYS_KAYO_LINKED_PROVIDER
+bool HelysProduceLocalWorld(int type,int level,uint64_t layout,const TownVolumePalette& palette,KayoDirectScene& out);
+#endif
+inline KayoSceneProvider LinkedKayoSceneProvider()
+{
+#ifdef HELYS_KAYO_LINKED_PROVIDER
+    return &HelysProduceLocalWorld;
+#else
+    return nullptr;
+#endif
+}
+inline KayoSceneProvider ResolveKayoSceneProvider(KayoSceneProvider registered)
+{
+    return registered?registered:LinkedKayoSceneProvider();
+}
+
+
 // For Kayo-compatible producers: adapt their quad layout directly. Callers
 // resolve material slot / optional cutout texture; no dependency on game
 // classes, procedural layout code or source art.

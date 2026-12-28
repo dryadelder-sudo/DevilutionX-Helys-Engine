@@ -2689,17 +2689,17 @@ void BuildTerrainProps()
     }
     // A linked local Kayo-compatible producer takes priority. The provider
     // returns already produced, authorized quads, not a reconstruction recipe.
-    if(KayoProvider&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+    if(const auto provider=ResolveKayoSceneProvider(KayoProvider);provider&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
         TownVolumePalette palette{};
         for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
         if(!KayoCurrentLayoutSignature)KayoCurrentLayoutSignature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
         KayoDirectScene direct;std::vector<KayoWorldInstance> world;
         try {
-            if(KayoProvider(int(leveltype),int(currlevel),KayoCurrentLayoutSignature,palette,direct)&&BuildKayoDirectScene(direct,world)) {
+            if(provider(int(leveltype),int(currlevel),KayoCurrentLayoutSignature,palette,direct)&&BuildKayoDirectScene(direct,world)) {
                 for(auto& entry:world)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
                 KayoWholeWorld=true;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO direct batches="+std::to_string(world.size()));
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("WORLD KAYO ")+(KayoProvider?"registered":"linked")+" direct batches="+std::to_string(world.size()));
 #endif
             }
         } catch(const std::exception& e){LogError("Kayo direct provider rejected: {}",e.what());}
