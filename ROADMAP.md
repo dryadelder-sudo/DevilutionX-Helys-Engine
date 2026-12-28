@@ -1,3 +1,7 @@
+## Source ground / transitions / special material progress (WIP)
+
+Generic source stairwells for non-overlapping native transitions, town source ground with editor banks, and source-selected runtime special floor materials are wired. Two isolated synthetic host contracts passed. Remaining: specialized transition meshes (including overlapping native transitions), source liquid/per-pixel lighting fidelity, runtime coverage, device tests and verified backup. No game build/CI before explicit authorization.
+
 ## Runtime source snapshot and lighting (WIP)
 
 Source light interpolation now feeds indexed rows per triangle and source attempts regenerate on world edits. Remaining: full transitions, liquids/special surfaces, town and runtime/platform validation, upstream per-pixel lighting. No build/CI.

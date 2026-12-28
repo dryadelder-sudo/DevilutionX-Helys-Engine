@@ -27,7 +27,7 @@ bool AdaptKayoArchitecture(const std::vector<fp::CleanQuad>& input, size_t count
     for(size_t i=0;i<count;++i) {
         const auto& q=input[i];
         const size_t slot=static_cast<size_t>(q.surface);
-        if(slot>=SurfaceCount||q.sprite>=0) return false;
+        if(slot>=SurfaceCount||q.sprite>=0||q.runtimeMaterial>=0) return false;
         if(slots[slot]<0) slots[slot]=int(used++);
     }
     KayoDirectScene staged;
@@ -95,7 +95,13 @@ bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
     return true;
 }
 
-bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions,
+// Runtime material adapter only: the caller resolves an already-loaded
+// material by opaque key. No source geometry or artwork is manufactured here.
+using KayoRuntimeMaterialProvider=PropMaterialAtlas (*)(int key);
+bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& groups,
+    KayoRuntimeMaterialProvider material,std::vector<KayoWorldInstance>& output);
+
+bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& structures);
 
 bool BuildUpstreamKayoArchitecture(float targetCeiling,

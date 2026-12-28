@@ -2423,7 +2423,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
         if(!c.present)continue;
         const float fx=float(x),fy=float(y),h=wall(x,y);
         if(h<=0) {
-            if(!c.floorHole)flat(fx,fy,0,true,CleanSurface::Floor);
+            if(!c.floorHole){flat(fx,fy,0,true,CleanSurface::Floor);q.back().runtimeMaterial=c.runtimeFloorMaterial;}
             if(hasCeiling)flat(fx,fy,ceiling,false,CleanSurface::Ceiling);
         } else {
             const bool cut=c.cutX!=0&&c.cutY!=0;
@@ -2440,7 +2440,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
             if(cut) {
                 if(!c.floorHole)tri(corner,aCut,bCut,0,CleanSurface::Floor);
                 if(!hasCeiling||h<ceiling-.001f)tri(opposite,bCut,aCut,h,CleanSurface::Stone);
-            } else if(!hasCeiling||h<ceiling-.001f)flat(fx,fy,h,true,CleanSurface::Stone);
+            } else if(!hasCeiling||h<ceiling-.001f){flat(fx,fy,h,true,CleanSurface::Stone);q.back().runtimeMaterial=c.runtimeTopMaterial;}
             const auto side=[&](float low,P3 a,P3 b,P3 normal,int axis) {
                 if(low>=h-.001f)return;
                 const auto part=[&](float z0,float z1,CleanSurface surface,float uvTop) {
@@ -2506,6 +2506,50 @@ bool BuildHelysTerrainGeometry(int width, int height,
     return true;
 }
 
+bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
+    std::vector<HelysGroundQuad>& output)
+{
+    if(width<=0||height<=0||width>256||height>256||cells.size()!=size_t(width)*height)return false;
+    for(const auto& c:cells)if(c.present&&(!std::isfinite(c.z)||std::abs(c.z)>16))return false;
+    using P3=std::array<float,3>;
+    std::vector<HelysGroundQuad> staged;
+    const auto at=[&](int x,int y)->const HelysGroundCell* {
+        return x>=0&&y>=0&&x<width&&y<height?&cells[size_t(y)*width+x]:nullptr;
+    };
+    for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
+        const auto& c=*at(x,y);if(!c.present)continue;
+        const float fx=float(x),fy=float(y),z=c.z;
+        const auto emit=[&](P3 a,P3 b,P3 d,P3 e,P3 normal,bool flat) {
+            CleanQuad q{};q.p={a,b,d,e};q.normal=normal;q.surface=CleanSurface::Floor;
+            q.uv=flat?std::array<std::array<float,2>,4>{{{0,0},{1,0},{1,1},{0,1}}}:
+                std::array<std::array<float,2>,4>{{{0,1},{1,1},{1,0},{0,0}}};
+            staged.push_back({q,{x,y}});
+        };
+        emit({fx,fy,z},{fx+1,fy,z},{fx+1,fy+1,z},{fx,fy+1,z},{0,0,1},true);
+        const auto bank=[&](int nx,int ny,P3 a,P3 b,P3 normal) {
+            const auto* n=at(nx,ny);
+            if(!n||!n->present||n->z>=z-.001f)return;
+            P3 loA=a,loB=b;loA[2]=loB[2]=n->z;
+            emit(loA,loB,b,a,normal,false);
+        };
+        bank(x-1,y,{fx,fy+1,z},{fx,fy,z},{-1,0,0});
+        bank(x+1,y,{fx+1,fy,z},{fx+1,fy+1,z},{1,0,0});
+        bank(x,y-1,{fx,fy,z},{fx+1,fy,z},{0,-1,0});
+        bank(x,y+1,{fx+1,fy+1,z},{fx,fy+1,z},{0,1,0});
+    }
+    if(staged.empty()||staged.size()>65000)return false;
+    output=std::move(staged);return true;
+}
+
+// A source stairwell occupies a single backing tile. Do not duplicate any
+// native transition which already owns either that cell or its trigger.
+static bool HelysSourceStair(const CleanStairs& stair,const std::vector<uint8_t>& native)
+{
+    if(native.size()!=size_t(MAXDUNX)*MAXDUNY||!InDungeonBounds(stair.tile)||!InDungeonBounds(stair.trigger))return false;
+    return !native[size_t(stair.tile.y)*MAXDUNX+stair.tile.x]
+        && !native[size_t(stair.trigger.y)*MAXDUNX+stair.trigger.x];
+}
+
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
     std::vector<CleanQuad>& output)
 {
@@ -2524,18 +2568,26 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
             c.doorAxis=span.door->alongX?0:1;
         }
         c.height=hell?top:WallHeights[i];
+        if(hell) {
+            c.runtimeFloorMaterial=HellFloorPieceAt({x,y});
+            if(IsHellBlood({x,y}))c.runtimeTopMaterial=dPiece[x][y];
+        } else if(c.kind==CleanKind::Flat)c.runtimeFloorMaterial=dPiece[x][y];
         if(leveltype==DTYPE_CAVES&&c.kind==CleanKind::Wall) {
             const auto cut=ChamferAt({x,y});c.cutX=int8_t(cut.deltaX);c.cutY=int8_t(cut.deltaY);
         }
         c.transition=transitions[i]!=0||c.kind==CleanKind::Stairs;
         c.floorHole=transitions[i]==2;
+        if(c.kind==CleanKind::Stairs&&i<StairsIndex.size()&&StairsIndex[i]>=0) {
+            const auto& stair=Stairs[size_t(StairsIndex[i])];
+            if(HelysSourceStair(stair,transitions)) c.floorHole=stair.down;
+        }
     }
     return BuildHelysTerrainGeometry(MAXDUNX,MAXDUNY,cells,top,
         CleanHasCeiling(),CleanDoorOpening(),CleanDoorwaysAreGates(),output,
         hell?0:Textures.baseBand,hell?0:Textures.topBand);
 }
 
-void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes, HelysArchitectureSlice *helys, bool includeGateFrames)
+void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes, HelysArchitectureSlice *helys, bool includeGateFrames, const std::vector<uint8_t>* nativeTransitions)
 {
     if (helys) { *helys = {}; helys->includeGateFrames=includeGateFrames; }
 	EnsureKindsForLevel();
@@ -2811,11 +2863,12 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
     if (helys) {
         if (leveltype == DTYPE_CAVES) AddCaveGeometry(quads, addTri, helys);
         helys->quadCount = quads.size();
-        return; // do not generate or mask native stairs/holes in this path
+        if(!nativeTransitions)return; // old structure-only adapter
     }
 	// Stairwells: steps inside the opening beside each stairs trigger, down into a pit or up into the dark.
 	const bool woodenSteps = leveltype == DTYPE_CAVES;
 	for (const CleanStairs &stairs : Stairs) {
+        if(helys&&(!nativeTransitions||!HelysSourceStair(stairs,*nativeTransitions)))continue;
 		const Vec2 forward { static_cast<float>(stairs.tile.x - stairs.trigger.x), static_cast<float>(stairs.tile.y - stairs.trigger.y) };
 		const Vec2 side { -forward.y, forward.x };
 		const Vec2 centre { static_cast<float>(stairs.tile.x) + 0.5F, static_cast<float>(stairs.tile.y) + 0.5F };
@@ -2825,6 +2878,45 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 		};
 		const float half = StairsHalfWidth;
 		const int n = StairsSteps;
+        if(helys) {
+            // The source raycaster supplied the backing wall and opening
+            // separately from the step mesh. Emit that enclosure in world
+            // space, with the original opening profile and floor cut.
+            const auto opening=StairsOpening();
+            const auto wallFace=[&](P3 a,P3 b,P3 c,P3 d,P3 normal,CleanSurface surface,bool flat) {
+                CleanQuad q{};q.p={a,b,c,d};q.normal=normal;q.surface=surface;
+                for(int i=0;i<4;++i) {
+                    const auto& p=q.p[i];
+                    q.uv[i]=flat?std::array<float,2>{p[0],p[1]}:
+                        std::array<float,2>{p[0]*-normal[1]+p[1]*normal[0],-p[2]};
+                }
+                quads.push_back(q);
+            };
+            const P3 front{-forward.x,-forward.y,0},back{forward.x,forward.y,0};
+            const auto frontBand=[&](float a,float b,float za,float zb) {
+                za=std::min(za,ceiling);zb=std::min(zb,ceiling);
+                wallFace(at(0,a,za),at(0,b,zb),at(0,b,ceiling),at(0,a,ceiling),front,CleanSurface::Wall,false);
+            };
+            frontBand(-.5f,-opening.halfWidth,0,0);
+            frontBand(opening.halfWidth,.5f,0,0);
+            constexpr int Segments=12;
+            for(int i=0;i<Segments;++i) {
+                const float a=-opening.halfWidth+2*opening.halfWidth*i/Segments;
+                const float b=-opening.halfWidth+2*opening.halfWidth*(i+1)/Segments;
+                frontBand(a,b,i==0?opening.spring:CleanOpeningTop(opening,a+.5f),
+                    i==Segments-1?opening.spring:CleanOpeningTop(opening,b+.5f));
+            }
+            wallFace(at(1,.5f,0),at(1,-.5f,0),at(1,-.5f,ceiling),at(1,.5f,ceiling),back,CleanSurface::Wall,false);
+            for(float sign:{-1.f,1.f}) {
+                const P3 outward{sign*side.x,sign*side.y,0};
+                wallFace(at(0,sign*.5f,0),at(1,sign*.5f,0),at(1,sign*.5f,ceiling),
+                    at(0,sign*.5f,ceiling),outward,CleanSurface::Wall,false);
+                if(stairs.down)wallFace(at(0,sign*half,0),at(0,sign*.5f,0),at(1,sign*.5f,0),
+                    at(1,sign*half,0),{0,0,1},CleanSurface::Floor,true);
+            }
+            if(!CleanHasCeiling())
+                wallFace(at(0,-.5f,ceiling),at(0,.5f,ceiling),at(1,.5f,ceiling),at(1,-.5f,ceiling),{0,0,1},CleanSurface::Stone,true);
+        }
 		auto addStep = [&](float in0, float in1, float riserBottom, float tread, float darkness) {
 			// The riser (facing back out to the trigger) and the tread on top of it.
 			const P3 facing { -forward.x, -forward.y, 0 };
@@ -2875,6 +2967,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 			holes.push_back({ std::min(c0[0], c1[0]), std::min(c0[1], c1[1]), std::max(c0[0], c1[0]), std::max(c0[1], c1[1]) });
 		}
 	}
+    if(helys) {helys->quadCount=quads.size();return;}
 	if (leveltype == DTYPE_CAVES)
 		AddCaveGeometry(quads, addTri);
 	if (IsCatacombs())

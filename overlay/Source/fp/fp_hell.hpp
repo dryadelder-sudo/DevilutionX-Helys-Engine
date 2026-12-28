@@ -43,6 +43,8 @@ constexpr float HellMeshReach = 26.0F;
 /** @brief Tells hell's tiles apart (fp_dungeon.cpp's ClassifyTiles): walls, columns, props; the heights of its walls. */
 void ClassifyHellTiles(std::vector<CleanKind> &kinds, std::vector<float> &heights);
 /** @brief Whether a hell wall tile has blood on top (a trough, or the lake). */
+// Runtime material selection from the source floor classification.
+[[nodiscard]] int HellFloorPieceAt(Point tile);
 [[nodiscard]] bool IsHellBlood(Point tile);
 /** @brief Whether a tile belongs to one of hell's flights of stairs (their rib cages: fp_buildings.cpp's BuildHellStairs). */
 [[nodiscard]] bool IsHellStairsTile(Point tile);

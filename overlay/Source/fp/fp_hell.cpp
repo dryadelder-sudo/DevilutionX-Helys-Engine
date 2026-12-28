@@ -707,6 +707,12 @@ void ClassifyHellTiles(std::vector<CleanKind> &kinds, std::vector<float> &height
 	LogInfo("fp: hell tiles: {} walls, {} spine columns, {} spikes and rib cages", walls, columns, props);
 }
 
+int HellFloorPieceAt(Point tile)
+{
+    if(!InDungeonBounds(tile)||FloorPieces.empty())return -1;
+    return FloorPieces[size_t(tile.y)*MAXDUNX+tile.x];
+}
+
 bool IsHellBlood(Point tile)
 {
 	if (!InDungeonBounds(tile) || Flags.empty())

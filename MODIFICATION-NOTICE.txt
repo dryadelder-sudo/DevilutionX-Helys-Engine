@@ -54,3 +54,8 @@ Helys source adapter WIP: source-classified primary terrain mesh, generic doorwa
 apertures, cave corners and source wall bands; transactional shared-scene
 ownership, indexed source light sampling and map snapshot invalidation.
 Original Kayo source authorship and notices remain unchanged.
+
+Additional Helys adapter modifications: renderer-neutral open-air ground and
+recessed bank geometry, source stairwell enclosure/ownership, existing-runtime
+material handle adapter and bounded transactional batches. No upstream notices
+or licensing terms modified.

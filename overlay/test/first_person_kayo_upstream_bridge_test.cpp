@@ -33,4 +33,15 @@ int main()
     auto bad=[](fp::CleanSampler&,fp::CleanSurface,float){};
     assert(!AdaptKayoArchitecture({q},1,2,3,bad,scene));
     assert(scene.quads.size()==2);
+    q.runtimeMaterial=17;
+    assert(!AdaptKayoArchitecture({q},1,1,1,prepare,scene));
+    const auto runtime=[](int key) -> PropMaterialAtlas {
+        return key==17?PropMaterialAtlas{2,2,{1,2,3,4}}:PropMaterialAtlas{};
+    };
+    std::map<int,std::vector<fp::CleanQuad>> groups{{17,{q,q}}};
+    assert(BuildKayoRuntimeBatches(groups,runtime,batches));
+    assert(batches.size()==1&&batches[0].mesh.faces.size()==4);
+    groups.emplace(99,std::vector<fp::CleanQuad>{q});
+    assert(!BuildKayoRuntimeBatches(groups,runtime,batches));
+    assert(batches.size()==1&&batches[0].mesh.faces.size()==4);
 }

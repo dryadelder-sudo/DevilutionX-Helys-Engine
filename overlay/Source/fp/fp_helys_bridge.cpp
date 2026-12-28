@@ -50,7 +50,44 @@ bool ReadKayoAuthoredTown(std::istream& input, uint64_t expectedLayout,
     return true;
 }
 
-bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions,
+bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& groups,
+    KayoRuntimeMaterialProvider material,std::vector<KayoWorldInstance>& output)
+{
+    if(!material||groups.empty()||groups.size()>1024)return false;
+    std::vector<KayoWorldInstance> staged;
+    KayoDirectScene scene;
+    size_t pixelBudget=0,totalQuads=0;
+    const auto flush=[&]() {
+        if(scene.quads.empty())return true;
+        std::vector<KayoWorldInstance> batch;
+        if(!BuildKayoDirectScene(scene,batch))return false;
+        staged.reserve(staged.size()+batch.size());
+        for(auto& b:batch)staged.push_back(std::move(b));
+        scene={};return true;
+    };
+    for(const auto& [key,items]:groups) {
+        if(items.empty())continue;
+        for(const auto& q:items)if(q.sprite>=0||(q.runtimeMaterial>=0&&q.runtimeMaterial!=key))return false;
+        if(items.size()>65000-totalQuads)return false;
+        totalQuads+=items.size();
+        auto pixels=material(key);
+        if(!pixels.Valid()||pixels.pixels.size()>8U*1024U*1024U-pixelBudget)return false;
+        pixelBudget+=pixels.pixels.size();
+        for(size_t offset=0;offset<items.size();) {
+            if((scene.materials.size()>=128||scene.quads.size()>=32000)&&!flush())return false;
+            KayoDirectMaterial m;m.indexed=pixels;
+            const auto slot=uint16_t(scene.materials.size());
+            scene.materials.push_back(std::move(m));
+            const size_t count=std::min(items.size()-offset,32000-scene.quads.size());
+            for(size_t i=0;i<count;++i)scene.quads.push_back(AdaptKayoQuad(items[offset+i],slot));
+            offset+=count;
+        }
+    }
+    if(!flush()||staged.empty())return false;
+    output=std::move(staged);return true;
+}
+
+bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& structures)
 {
     if(!fp::IsCleanDungeon())return false;
@@ -60,11 +97,24 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions,
     std::vector<std::array<float,4>> holes;
     fp::HelysArchitectureSlice slice;
     if(!fp::BuildHelysRuntimeTerrain(transitions,terrain))return false;
-    fp::BuildCleanGeometry(quads,stands,holes,&slice,true);
+    fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
     KayoDirectScene scene;
-    std::vector<KayoWorldInstance> batches,extra;
-    if(!AdaptKayoArchitecture(terrain,terrain.size(),1,1,fp::PrepareCleanSampler,scene)
-        ||!BuildKayoDirectScene(scene,batches))return false;
+    std::vector<KayoWorldInstance> batches,extra,special;
+    std::map<int,std::vector<fp::CleanQuad>> runtime;
+    std::vector<fp::CleanQuad> generic;
+    generic.reserve(terrain.size());
+    for(const auto& q:terrain) {
+        if(q.runtimeMaterial>=0)runtime[q.runtimeMaterial].push_back(q);
+        else generic.push_back(q);
+    }
+    if(!generic.empty()&&(!AdaptKayoArchitecture(generic,generic.size(),1,1,fp::PrepareCleanSampler,scene)
+        ||!BuildKayoDirectScene(scene,batches)))return false;
+    if(!runtime.empty()) {
+        if(!BuildKayoRuntimeBatches(runtime,material,special))return false;
+        batches.reserve(batches.size()+special.size());
+        for(auto& batch:special)batches.push_back(std::move(batch));
+    }
+    if(batches.empty())return false;
     if(slice.quadCount) {
         if(!AdaptKayoArchitecture(quads,slice.quadCount,1,1,fp::PrepareCleanSampler,scene)
             ||!BuildKayoDirectScene(scene,extra))return false;

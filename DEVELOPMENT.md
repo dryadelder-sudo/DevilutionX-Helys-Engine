@@ -1,3 +1,7 @@
+## Source transitions and ground material contract (WIP)
+
+Source generic stairwells are emitted only without competing native transition coverage. Their opening and floor strips supplement original source steps and pit sides. `BuildHelysGroundGeometry` returns owner-tagged open-air planes and banks from live semantic height grid; town uses separate non-colliding source ground batches after source building admission. `BuildKayoRuntimeBatches` routes lifetime-local runtime material handles to the existing renderer adapter; no game art or placement files are exported. Source `Flat` and `HellFloorPieceAt` consume these handles. Tests `first_person_kayo_primary_terrain_test.cpp` and `first_person_kayo_upstream_bridge_test.cpp` passed as isolated host executables, not as game builds. Source specialized transitions, full device render and visual parity remain pending.
+
 ## Source lighting and map invalidation (WIP)
 
 Source terrain draws the source interpolated light field at triangle centroids using the shared indexed light rows. Cache reset per capture; no pixel-level lighting parity claimed. `KayoSourceAttempted` tracks both selected and rejected source snapshots; changes in native pieces, specials or object indices invalidate batches before subsequent rendering. Native actors/doors and transitions retain responsibility. Syntax only verified, no runtime admission evidence.

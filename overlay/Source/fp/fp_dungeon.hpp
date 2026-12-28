@@ -198,6 +198,7 @@ struct CleanQuad {
 	bool twoSided = false; // seen from both sides (the caves' roots)
 	int16_t sprite = -1; // instead of the surface: an art cut-out (fp_hell.hpp's HellSpriteAt), u and v 0..1 over it, clear where it has no art
 	float spriteWidth = 0; // the cut-out's whole width on its card (tiles), for its detail level
+    int runtimeMaterial = -1; // optional live material handle; never asset bytes
 };
 /**
  * @brief The level's pillars, arches and stairs as quads; `stands` gets the tiles to give the kept torch stand, and
@@ -213,12 +214,19 @@ struct HelysTerrainCell {
     bool floorHole = false;
     bool transition = false;
     int8_t doorAxis = -1; // -1 infer, 0 along x, 1 along y
+    int runtimeFloorMaterial = -1, runtimeTopMaterial = -1;
     int8_t cutX = 0, cutY = 0; // source rock corner direction
 };
 bool BuildHelysTerrainGeometry(int width, int height,
     const std::vector<HelysTerrainCell>& cells, float ceiling, bool hasCeiling,
     CleanOpening opening, bool gates, std::vector<CleanQuad>& output,
     float baseBand = 0, float topBand = 0);
+// Renderer-neutral open-air ground, including recessed surfaces. The
+// material resolver remains the caller's authority; no asset IDs in geometry.
+struct HelysGroundCell { bool present=false; float z=0; };
+struct HelysGroundQuad { CleanQuad quad; Point owner; };
+bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
+    std::vector<HelysGroundQuad>& output);
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
     std::vector<CleanQuad>& output);
 // The optional bounded architecture slice identifies only arches/pillars
@@ -231,7 +239,8 @@ struct HelysArchitectureSlice {
     bool includeGateFrames = false;
 };
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes,
-    HelysArchitectureSlice *helys = nullptr, bool includeGateFrames = false);
+    HelysArchitectureSlice *helys = nullptr, bool includeGateFrames = false,
+    const std::vector<uint8_t>* nativeTransitions = nullptr);
 /** @brief A number that changes whenever the clean dungeon has to be rebuilt (the level, its palette or its map), as of the last PrepareCleanDungeon. */
 [[nodiscard]] uint32_t CleanDungeonVersion();
 

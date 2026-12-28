@@ -1,3 +1,7 @@
+## Source ground and special runtime surfaces (WIP)
+
+Source-generated open-air ground and recessed banks share existing runtime material providers without saving extracted assets. Town terrain admission is gated on accepted building geometry; sky, editor and collision remain Helys-owned. Source flat tiles and Hell floor classification provide opaque runtime material handles, resolved by the existing renderer and bounded independently. Generic source stairwells use source steps/pits when native transitions do not overlap; model-based or overlapping native stairs are not claimed. Synthetic host geometry and bridge tests passed; device verification pending.
+
 ## Primary dungeon terrain adapter (WIP)
 
 The automatic dungeon path submits source semantic terrain and source structures at natural heights, not rescaled to Helys RoomHeight. Successful admission disables the native base surfaces, including in the CPU fallback, while native gameplay actors and stairs stay enabled. Rejected geometry records an explicit fallback diagnostic. No stock layout or art reconstruction is included. Town uses the prior separate generic foundation path; source transition, special surface and device verification remain incomplete.

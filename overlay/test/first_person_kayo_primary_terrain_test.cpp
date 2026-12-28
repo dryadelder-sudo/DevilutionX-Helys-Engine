@@ -36,6 +36,22 @@ int main()
         if(v.surface==CleanSurface::Top)trim=true;
     }
     assert(diagonal&&cornerFloor&&base&&trim);
+    grid[3].kind=CleanKind::Flat;grid[3].runtimeFloorMaterial=17;
+    assert(BuildHelysTerrainGeometry(3,2,grid,2,false,door,true,q));
+    bool runtime=false;
+    for(const auto& v:q)if(v.runtimeMaterial==17) {
+        runtime=true;assert(v.surface==CleanSurface::Floor);
+    }
+    assert(runtime);
+    std::vector<HelysGroundCell> ground{{true,0.f},{true,-.3f},{true,0.f},{false,0.f}};
+    std::vector<HelysGroundQuad> groundQuads;
+    assert(BuildHelysGroundGeometry(2,2,ground,groundQuads));
+    unsigned floors=0,banks=0;
+    for(const auto& v:groundQuads) {
+        if(v.quad.normal[2]==1)++floors;
+        else {++banks;assert(v.owner.x==0&&v.owner.y==0);}
+    }
+    assert(floors==3&&banks==1);
     auto count=q.size();
     assert(!BuildHelysTerrainGeometry(2,2,grid,2,false,door,false,q));
     assert(q.size()==count); // failed generation must not publish
