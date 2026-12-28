@@ -13,6 +13,23 @@ uint sampleIndex(uint id,vec2 coord,bool repeatUv) {
     uint i=texel.y*size.x+texel.x;
     return (data.words[data.words[r]+i/4u]>>((i%4u)*8u))&255u;
 }
+// Kayo's generic ordered-dither / mip selection adapted for the Helys
+// packed 256 x 508 indexed atlas (no change to other textures or sprites).
+uint sampleKayoMip(uint id,vec2 coord,float footprint) {
+    uint r=data.words[1]+id*3u;
+    if(data.words[r+1u]!=256u||data.words[r+2u]!=508u)return sampleIndex(id,coord,false);
+    int level=footprint<1.5?0:int(clamp(floor(log2(footprint/1.5))+1.0,0.0,6.0));
+    int size=256>>level, offset=512-(512>>level);
+    vec2 st=coord*float(size);
+    if(footprint<1.0) {
+        const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+        ivec2 p=ivec2(gl_FragCoord.xy);
+        st+=(vec2(bayer[((p.y+1)&3)*4+((p.x+2)&3)],bayer[((p.y+3)&3)*4+((p.x+1)&3)])+0.5)/16.0-0.5;
+    }
+    uvec2 t=uvec2(clamp(floor(st),vec2(0),vec2(size-1)));
+    uint i=(uint(offset)+t.y)*256u+t.x;
+    return (data.words[data.words[r]+i/4u]>>((i%4u)*8u))&255u;
+}
 void emitColor(uint index,uint kind) {
     if(data.words[3]==3u) {
         outputColor=vec4(float(index)/255.0,0,0,1);
@@ -72,7 +89,9 @@ void main() {
     if((flags&8u)!=0u){emitColor(meta.x,0u);return;}
     bool mesh=(flags&4u)!=0u;
     vec2 coord=uv;
-    uint index=sampleIndex(meta.x,coord,mesh);
+    // Evaluate derivatives in uniform control flow, before any transparency discard.
+    float footprint=256.0*max(length(dFdx(coord)),length(dFdy(coord)));
+    uint index=(flags&32768u)!=0u?sampleKayoMip(meta.x,coord,footprint):sampleIndex(meta.x,coord,mesh);
     bool sprite=(flags&16u)!=0u;
     if(sprite) {
         if((flags&1024u)!=0u && (uint(gl_FragCoord.x)+2u*uint(gl_FragCoord.y))%3u!=0u)discard;

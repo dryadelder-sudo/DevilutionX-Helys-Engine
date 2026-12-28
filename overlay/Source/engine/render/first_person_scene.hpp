@@ -15,6 +15,7 @@
 #include "engine/render/first_person_actor_presentation.hpp"
 #include "engine/render/first_person_surface.hpp"
 #include "engine/render/first_person_architecture.hpp"
+#include "engine/render/first_person_kayo_filter.hpp"
 
 namespace devilution::first_person {
 
@@ -172,6 +173,8 @@ struct SceneFrame {
     MaterialId floorFallback=NoMaterial,ceiling=NoMaterial,wallFallback=NoMaterial;
     uint8_t skyColor=0;
     MaterialId skyImage=NoMaterial;
+    std::vector<MaterialId> kayoFilteredMaterials;
+    bool IsKayoFiltered(MaterialId id) const {return std::find(kayoFilteredMaterials.begin(),kayoFilteredMaterials.end(),id)!=kayoFilteredMaterials.end();}
     size_t missingTerrainMaterials=0,missingPanelMaterials=0,invalidTiles=0,invalidMeshTriangles=0;
     bool Complete()const{return missingTerrainMaterials==0&&missingPanelMaterials==0&&invalidTiles==0&&invalidMeshTriangles==0;}
     std::array<std::array<uint8_t,3>,256> palette {};

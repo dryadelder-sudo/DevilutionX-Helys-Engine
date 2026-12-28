@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "engine/render/first_person_world.hpp"
+#include "engine/render/first_person_kayo_filter.hpp"
 
 namespace devilution::first_person {
 
@@ -26,7 +27,7 @@ template<class SurfaceType, class ShadePixel>
 inline void RasterizeWorldTriangle(const SurfaceType &out,
     std::vector<float> &depths, const SoftwareMeshView &view,
     const WorldTriangle &triangle, ShadePixel shade,
-    const IndexedMaterialView* fallback=nullptr,const uint8_t* translation=nullptr,bool sprite=false,bool energy=false)
+    const IndexedMaterialView* fallback=nullptr,const uint8_t* translation=nullptr,bool sprite=false,bool energy=false,bool kayoFiltered=false)
 {
     auto vertices=triangle.vertices;
     const auto *texture=triangle.material.pixels;
@@ -69,6 +70,20 @@ const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
 				const auto texel=[&](double t,int n){return sprite||fallback?std::clamp(Tile(t*n),0,n-1):(Tile(t*n)%n+n)%n;};
                 const int sx=texel(u,textureWidth),sy=texel(v,textureHeight);
                 uint8_t color=texture[sy*textureWidth+sx];
+                if(kayoFiltered&&!sprite&&textureWidth==KayoMipBase&&textureHeight==KayoMipHeight) {
+                    // Perspective-correct neighboring UVs match the shader's footprint convention.
+                    const auto neighbor=[&](double x1,double y1) {
+                        const double aa=edge(screen[1],screen[2],x1,y1)/area;
+                        const double bb=edge(screen[2],screen[0],x1,y1)/area,cc=1-aa-bb;
+                        const double rr=aa*screen[0].reciprocal+bb*screen[1].reciprocal+cc*screen[2].reciprocal;
+                        if(rr<=1e-12)return Vec2{u,v};
+                        return Vec2{(aa*screen[0].u+bb*screen[1].u+cc*screen[2].u)/rr,
+                            (aa*screen[0].v+bb*screen[1].v+cc*screen[2].v)/rr};
+                    };
+                    const auto dx=neighbor(x+1.5,y+.5),dy=neighbor(x+.5,y+1.5);
+                    const double footprint=KayoMipBase*std::max(std::hypot(dx.x-u,dx.y-v),std::hypot(dy.x-u,dy.y-v));
+                    color=SampleKayoMip(texture,u,v,footprint,x,y);
+                }
                 if(!color&&fallback)color=fallback->pixels[texel(v,fallback->height)*fallback->width+texel(u,fallback->width)];
                 else if(!color)continue;
                 if(translation)color=translation[color];

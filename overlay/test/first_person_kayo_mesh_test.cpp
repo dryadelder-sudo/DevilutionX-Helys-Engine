@@ -145,7 +145,20 @@ int main(){
         for(const auto* theme:{"cathedral","crypt","caves"}) {
             auto surfaces=BakeKayoSurfaceTiles(materials,theme,2.6);
             assert(surfaces.valid&&surfaces.floor[3].Valid()&&surfaces.wall[1].Valid());
+            const auto base=surfaces.floor[3].pixels;
+            FilterKayoSurfaceTiles(surfaces,palette);
+            const auto& mip=surfaces.floor[3];
+            assert(mip.Valid()&&mip.width==256&&mip.height==508);
+            assert(std::equal(base.begin(),base.end(),mip.pixels.begin()));
+            for(int l=0;l<=KayoMipMax;++l) {
+                const int n=256>>l,offset=KayoMipOffset(l);
+                for(int y=0;y<n;++y)for(int x=0;x<n;++x)assert(mip.pixels[size_t(offset+y)*256+x]!=0);
+            }
+            assert(SampleKayoMip(mip.pixels.data(),.25,.25,1.,0,0)==base[64*256+64]);
+            assert(SampleKayoMip(mip.pixels.data(),.25,.25,2.,0,0)==mip.pixels[(256+32)*256+32]);
         }
+        assert(KayoMipLevel(.99)==0&&KayoMipLevel(1.499)==0&&KayoMipLevel(1.5)==1&&KayoMipLevel(3.)==2&&KayoMipLevel(48.)==6);
+        assert(KayoMipOffset(6)==504);
         PropMaterialAtlas sky;
         assert(ParseKayoSky(read("assets/kayo/hellsky.khs"),sky)&&sky.width==1024&&sky.height==256);
         SceneFrame scene;scene.view.camera={0,0};scene.view.yaw=0;scene.view.width=160;scene.view.height=120;
@@ -159,11 +172,20 @@ int main(){
         const uint8_t c=5;scene.floorFallback=scene.ceiling=scene.wallFallback=scene.materials.Intern(&c,1,1);
         scene.x0=0;scene.x1=1;scene.y0=0;scene.y1=1;
         scene.cells.push_back({0,0,scene.floorFallback,{scene.wallFallback,scene.wallFallback},0,false,false});
+        auto tiles=BakeKayoSurfaceTiles(materials,"cathedral",2.6);
+        FilterKayoSurfaceTiles(tiles,palette);
+        const auto& mip=tiles.floor[0];
+        scene.cells.front().floor=scene.materials.Intern(mip.pixels.data(),mip.width,mip.height);
+        scene.kayoFilteredMaterials.push_back(scene.cells.front().floor);
         unsigned floors=0,ceilings=0;
         EmitSceneTerrain(scene,[&](const TerrainFace& f){floors+=f.kind==TerrainKind::Floor;ceilings+=f.kind==TerrainKind::Ceiling;});
         assert(floors==1&&ceilings==0);
-        const auto gpu=BuildWorldProbeGeometry(scene,true,true);
+        const auto gpu=BuildWorldProbeGeometry(scene,true,true,nullptr,nullptr,true);
         assert(gpu.skyVertices==32*24*6&&gpu.vertices.front().flags==4&&gpu.vertices.front().light==0);
+        assert(std::any_of(gpu.vertices.begin()+gpu.skyVertices,gpu.vertices.end(),[](const auto& v){return (v.flags&KayoFilteredFlag)!=0;}));
+        ResidentTerrain terrain;
+        auto resident=BuildWorldProbeGeometry(scene,true,true,nullptr,nullptr,true,nullptr,&terrain);
+        assert(resident.residentTerrain&&std::any_of(terrain.Vertices().begin(),terrain.Vertices().end(),[](const auto& v){return (v.flags&KayoFilteredFlag)!=0;}));
     }
     assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);
     assert(ClampLookPitch(100)==MaxLookPitch&&ClampLookPitch(-100)==-MaxLookPitch);

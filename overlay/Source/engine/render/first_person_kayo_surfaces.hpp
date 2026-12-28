@@ -4,6 +4,7 @@
 // fp-tools/export/export_dungeon_textures.py. The bundled records contain
 // credited surface textures, not level data or recreated models.
 #include "first_person_kayo_mesh.hpp"
+#include "first_person_kayo_filter.hpp"
 #include <map>
 
 namespace devilution::first_person {
@@ -78,6 +79,44 @@ inline KayoSurfaceTiles BakeKayoSurfaceTiles(const KayoFptMaterials& source,cons
         }
     }
     out.valid=true;return out;
+}
+// Preserve each tile's base image and create palette-space 2x2 RGB averages
+// before nearest-colour quantization. No transparent index in opaque terrain.
+inline PropMaterialAtlas BuildKayoMipAtlas(const PropMaterialAtlas& base,const TownVolumePalette& palette)
+{
+    if(!base.Valid()||base.width!=KayoMipBase||base.height!=KayoMipBase)return {};
+    PropMaterialAtlas out{KayoMipBase,KayoMipHeight,std::vector<uint8_t>(KayoMipBase*KayoMipHeight)};
+    std::copy(base.pixels.begin(),base.pixels.end(),out.pixels.begin());
+    std::array<int16_t,32768> lookup;lookup.fill(-1);
+    for(int l=1;l<=KayoMipMax;++l) {
+        const int n=KayoMipBase>>l, old=KayoMipOffset(l-1), offset=KayoMipOffset(l);
+        for(int y=0;y<n;++y)for(int x=0;x<n;++x) {
+            std::array<int,3> sum{};
+            for(int dy=0;dy<2;++dy)for(int dx=0;dx<2;++dx) {
+                const auto& col=palette[out.pixels[size_t(old+y*2+dy)*KayoMipBase+x*2+dx]];
+                for(int c=0;c<3;++c)sum[c]+=col[c];
+            }
+            for(auto& c:sum)c=(c+2)/4;
+            const int key=(sum[0]>>3)*1024+(sum[1]>>3)*32+(sum[2]>>3);
+            if(lookup[key]<0) {
+                int best=std::numeric_limits<int>::max();
+                for(int i=1;i<256;++i) {
+                    if(i>=112&&i<=127)continue;
+                    const int dr=int(palette[i][0])-((sum[0]&~7)+4),dg=int(palette[i][1])-((sum[1]&~7)+4),db=int(palette[i][2])-((sum[2]&~7)+4);
+                    const int distance=3*dr*dr+6*dg*dg+db*db;
+                    if(distance<best){best=distance;lookup[key]=int16_t(i);}
+                }
+            }
+            out.pixels[size_t(offset+y)*KayoMipBase+x]=uint8_t(lookup[key]);
+        }
+    }
+    return out;
+}
+inline void FilterKayoSurfaceTiles(KayoSurfaceTiles& tiles,const TownVolumePalette& palette)
+{
+    if(!tiles.valid)return;
+    for(auto* group:{&tiles.floor,&tiles.ceiling})for(auto& t:*group)if(t.Valid())t=BuildKayoMipAtlas(t,palette);
+    for(auto& t:tiles.wall)if(t.Valid())t=BuildKayoMipAtlas(t,palette);
 }
 inline size_t KayoTilePhase(int x,int y){return size_t((x%2+2)%2)*2+(y%2+2)%2;}
 

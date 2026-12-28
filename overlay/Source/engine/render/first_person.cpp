@@ -1329,6 +1329,7 @@ void PrepareKayoBundledSurfaces()
             ||!ParseKayoFpt(bytes,palette,materials))return;
     }
     KayoSurfaceMaterials=BakeKayoSurfaceTiles(materials,theme,RoomHeight);
+    FilterKayoSurfaceTiles(KayoSurfaceMaterials,palette);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO bundled materials="+std::to_string(materials.size())+(KayoSurfaceMaterials.valid?" active":" fallback"));
 #endif
@@ -3389,7 +3390,7 @@ void FinishSceneCapture()
     RecordScene("terrain", [](SceneFrame &scene){
         if(KayoWholeWorldActive()) {
             if(!scene.cells.empty()||!scene.panels.empty()||scene.terrainRevision==0)scene.terrainRevision=scene.lightRevision=scene.sequence;
-            scene.cells.clear();scene.panels.clear();scene.terrainStamp.clear();
+            scene.cells.clear();scene.panels.clear();scene.terrainStamp.clear();scene.kayoFilteredMaterials.clear();
             scene.x0=scene.x1=scene.y0=scene.y1=0;
             scene.missingTerrainMaterials=scene.missingPanelMaterials=scene.invalidTiles=0;
             scene.floorFallback=scene.ceiling=scene.wallFallback=NoMaterial;
@@ -3426,6 +3427,7 @@ void FinishSceneCapture()
         scene.cells.clear();
         scene.panels.clear();
         scene.terrainStamp.clear();
+        scene.kayoFilteredMaterials.clear();
         scene.missingTerrainMaterials = scene.missingPanelMaterials = scene.invalidTiles = 0;
         const bool blank=ArchitectureBlankActive();
         const auto *fallback=EnsureCaptureTexture(FloorPiece);
@@ -3437,7 +3439,12 @@ void FinishSceneCapture()
         std::array<MaterialId,2> kayoWalls{};
         kayoFloors.fill(NoMaterial);kayoCeilings.fill(NoMaterial);kayoWalls.fill(NoMaterial);
         if(KayoSurfaceMaterials.valid&&!blank) {
-            const auto bind=[&](const PropMaterialAtlas& m){return m.Valid()?scene.materials.Intern(m.pixels.data(),m.width,m.height,true):NoMaterial;};
+            const auto bind=[&](const PropMaterialAtlas& m){
+                if(!m.Valid())return NoMaterial;
+                const auto id=scene.materials.Intern(m.pixels.data(),m.width,m.height,true);
+                if(m.width==KayoMipBase&&m.height==KayoMipHeight)scene.kayoFilteredMaterials.push_back(id);
+                return id;
+            };
             for(size_t i=0;i<4;++i){kayoFloors[i]=bind(KayoSurfaceMaterials.floor[i]);kayoCeilings[i]=bind(KayoSurfaceMaterials.ceiling[i]);}
             for(size_t i=0;i<2;++i)kayoWalls[i]=bind(KayoSurfaceMaterials.wall[i]);
         }
@@ -9213,7 +9220,7 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
             IndexedMaterialView fallback{};
             if(face.fallback!=NoMaterial){const auto& f=scene.materials.Get(face.fallback);fallback={f.pixels.data(),f.width,f.height,light};}
             RasterizeWorldTriangle(out,depths,view,{face.vertices,{im.pixels.data(),im.width,im.height,light}},shade,
-                face.fallback==NoMaterial?nullptr:&fallback);
+                face.fallback==NoMaterial?nullptr:&fallback,nullptr,false,false,scene.IsKayoFiltered(face.image));
         },[](const ScenePanel&){return true;});
         const auto right=Right(Yaw);
         for(const auto& b:scene.billboards) {

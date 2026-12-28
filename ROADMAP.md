@@ -1,3 +1,13 @@
+
+## Kayo sampler improvement
+
+- Core authored terrain: seven mip levels and ordered dithering connected
+  to shared CPU/Vulkan material submission. Native shader/device test pending.
+- Town and Hell sky unchanged; no BTSX or Daggerfall. Preserve Helys HUD,
+  weapon/shield presentation and locked legacy generators.
+- Full authored mesh scene input remains a separate outstanding task; do
+  not report pixel-perfect or complete world equivalence.
+
 ## Real Kayo surface material and sky update
 
 - Actual generic FPT1 material records now bundled for the 3D terrain

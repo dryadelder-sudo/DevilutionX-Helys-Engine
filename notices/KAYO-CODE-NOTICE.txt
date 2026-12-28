@@ -6,7 +6,11 @@ Source/fp/fp_buildings.cpp (LoadMeshFile), indexed palette conversion
 (QuantizeMeshTextures), and V-axis texture convention (MeshTexel), plus
 vertical-look slope from Source/fp/fp_controls.cpp. Bounded shared texture
 tables, editor texture remapping, local scene/tile kit formats, and common
-CPU/Vulkan routing are Helys changes. Only authorized user-local FPL textures
-are read; no Kayo game level, model pack, texture, skybox, imported weapon or
-other third-party art is supplied by this repository or APK. Mip selection
-and Kayo's complete separate software renderer are not ported.
+CPU/Vulkan routing are Helys changes. Authorized user-local FPL textures are read; separately credited generic
+surface textures and procedural Hell sky are bundled (KAYO-SURFACE-ASSETS.txt).
+Adapted the generic CleanBayer ordered texture dither (Source/fp/fp_dungeon.hpp)
+and PrepareSampler mip footprint rule (Source/fp/fp_dungeon.cpp) at the same
+revision into a shared CPU/Vulkan indexed atlas. Helys changes: fixed-size
+phase tiles, palette-space mip generation, GPU derivative footprint and
+viewport-space CPU footprint, native lighting and separate opaque flags.
+Kayo's complete separate software renderer is not ported.

@@ -130,7 +130,8 @@ public:
                 vertex.u = float(v.u); vertex.v = float(v.v);
                 vertex.image = image; vertex.fallback = back; vertex.kind = kind;
                 vertex.flags = ModelSpaceTerrain | (face.side ? 1U : 0U)
-                    | (face.kind == TerrainKind::Ceiling ? 2U : 0U);
+                    | (face.kind == TerrainKind::Ceiling ? 2U : 0U)
+                    | (scene.IsKayoFiltered(face.image) ? KayoFilteredFlag : 0U);
                 vertex.light = cell ? cell->nativeLight : -1;
                 group.vertices.push_back(vertex);
             }
@@ -773,7 +774,8 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 p.u=float(u);p.v=float(vv);p.image=image;p.fallback=fallback;
                 p.kind=kind;p.light=tri.light;
                 p.flags=(tri.side?1U:0U)|(tri.kind==WorldSurfaceKind::Ceiling?2U:0U)|
-                    (tri.kind==WorldSurfaceKind::Mesh?4U:0U) | (modelSpace ? ModelSpaceTerrain : 0U);
+                    (tri.kind==WorldSurfaceKind::Mesh?4U:0U) | (modelSpace ? ModelSpaceTerrain : 0U)
+                    | (scene.IsKayoFiltered(tri.image) ? KayoFilteredFlag : 0U);
             }
         }
         result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());

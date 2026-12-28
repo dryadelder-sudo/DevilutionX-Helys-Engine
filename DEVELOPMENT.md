@@ -1,3 +1,18 @@
+
+## Kayo filtered terrain materials
+
+`first_person_kayo_filter.hpp` adapts Kayo's generic ordered texture dither
+and mip threshold. `FilterKayoSurfaceTiles` transforms the actual core
+surface tiles at level load into a 256x508 vertically stacked opaque index
+atlas. `SceneFrame::kayoFilteredMaterials` is preserved on retained terrain
+and cleared at topology capture. Shared terrain and resident batches mark
+flag 32768; the GLSL shader samples the correct mip via screen derivatives.
+The CPU perspective scene computes the matching UV footprint. No new sky,
+model data, slot IDs or lighting changes; other materials stay unfiltered.
+The base is already palette-quantized, so reduced levels are not byte-exact
+upstream RGB mips. The shader must be compiled and tested on the next
+native build before claiming visual parity.
+
 ## Bundled Kayo generic surface/sky data
 
 `first_person_kayo_surfaces.hpp` validates FPT1 and KHS1 assets.

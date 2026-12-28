@@ -1,5 +1,25 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — Kayo texture sampling (unbuilt)
+
+Parent tree from source 84c139400d836687285f7ddb3ba479a963c502df. Maintainer
+restated BTSX/Daggerfall exclusions and instructed leaving the town sky
+alone. No change to either sky, Horizon, weapons/HUD or native collision.
+Generic Kayo CleanBayer/PrepareSampler detail and dither rules adapted to
+Helys shared CPU and Vulkan terrain paths. The actual bundled FPT core
+surfaces now use seven mip levels (256,128,64,32,16,8,4), packed into a
+256x508 atlas with base pixels unchanged. Reduced levels average the
+runtime palette RGB and re-quantize; native lighting remains in place.
+Dedicated flag 32768 activates only the authored terrain materials;
+legacy textures, HUD, sprite cutouts and the sky are unaffected.
+CPU perspective UV footprint and Vulkan fragment derivatives select detail.
+Five strict portable C++ tests passed: Kayo mesh/material, scene, core,
+Horizon and world-probe (prepared source tree). Native
+shader/Android compile and device comparison not performed. No full
+Kayo world geometry provider introduced; existing authored direct input
+and native fallback remain. No release pin or APK build in this checkpoint.
+
+
 ## 2026-12-28 — actual Kayo surface textures and procedural Hell sky (unbuilt)
 
 Maintainer requested the permitted real data under Helys Vulkan and clarified
