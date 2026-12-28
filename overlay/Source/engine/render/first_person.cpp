@@ -2936,17 +2936,18 @@ void BuildTerrainProps()
         }
         (void)start;
     }
-    // Kayo source town path: optional authored data wins, otherwise detect
-    // generic isolated foundations directly from the native semantic grid.
-    // No original art fitting, stock coordinates or inferred walkable area.
+    // Kayo town composition: authored ownership, imported landmarks/decorations,
+    // model houses and remaining procedural foundations, in that order.
+    // Never claim gameplay cells or replace native collision.
     if(town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
-        &&TerrainProps.empty()) {
+        &&(!HelysLegacyWorldUnlocked||TerrainProps.empty())) {
         const auto signature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
         KayoCurrentLayoutSignature=signature;
         const auto start=SDL_GetTicks();
         std::vector<KayoWorldInstance> generated;
         std::vector<Point> cells;
         bool valid=false,authored=false;
+        KayoTownReport townReport;
         try {
             const auto root=paths::ConfigPath();
             if(!root.empty()) {
@@ -2958,13 +2959,15 @@ void BuildTerrainProps()
                     input.seekg(0);input.imbue(std::locale::classic());
                     authored=ReadKayoAuthoredTown(input,signature,MAXDUNX,MAXDUNY,generated,cells);
                     if(authored)for(auto p:cells)
-                        if(ArchitectureProtectedCell(p)||!IsTileSolid(p)||claimed[cellIndex(p.x,p.y)]) {authored=false;break;}
+                        if(!InDungeonBounds(p)||ArchitectureProtectedCell(p)||!IsTileSolid(p)||claimed[cellIndex(p.x,p.y)]) {authored=false;break;}
                     if(!authored)LogError("Kayo authored town recipe rejected; trying semantic source");
                 }
             }
             valid=authored;
-            if(!authored) {
-                generated.clear();cells.clear();
+            {
+                if(!authored){generated.clear();cells.clear();}
+                auto townClaims=claimed;
+                for(auto p:cells)townClaims[cellIndex(p.x,p.y)]=1;
                 std::vector<fp::BuildingFootprintCell> grid(ownership.size());
                 for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
                     const Point p{x,y};const auto idx=cellIndex(x,y);
@@ -2972,7 +2975,7 @@ void BuildTerrainProps()
                     auto &c=grid[idx];
                     c.solid=native.solid;
                     const auto surface=TownSurfaceAt(x,y);
-                    c.excluded=claimed[idx]||ArchitectureProtectedCell(p)||native.semantic!=0
+                    c.excluded=townClaims[idx]||ArchitectureProtectedCell(p)||native.semantic!=0
                         ||surface==SurfaceType::Water||surface==SurfaceType::Bridge;
                     if(c.excluded||!dPiece[x][y])continue;
                     const auto &tex=GetTexture(dPiece[x][y]);
@@ -3002,20 +3005,28 @@ void BuildTerrainProps()
                     &&ParseKayoPack(landmarkData,palette,landmarks,landmarkError);
                 // Actual upstream replacement landmarks first, only on the
                 // live native map; retain native occupancy and fallback cells.
-                bool placedLandmarks=landmarksReady&&BuildKayoTownLandmarks(grid,MAXDUNX,MAXDUNY,landmarks,palette,generated,cells);
-                if(placedLandmarks)for(auto p:cells)grid[cellIndex(p.x,p.y)].excluded=true;
-                std::vector<KayoWorldInstance> remainder;std::vector<Point> extraCells;
-                bool placedHouses=housesReady&&BuildAutomaticKayoModelTown(grid,MAXDUNX,MAXDUNY,houseModels,palette,remainder,extraCells);
-                if(!placedHouses)placedHouses=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,remainder,extraCells);
-                if(placedHouses){for(auto& entry:remainder)generated.push_back(std::move(entry));cells.insert(cells.end(),extraCells.begin(),extraCells.end());}
-                valid=placedLandmarks||placedHouses;
+                std::vector<KayoWorldInstance> landmarkInstances;std::vector<Point> landmarkCells;
+                const bool placedLandmarks=landmarksReady&&BuildKayoTownLandmarks(grid,MAXDUNX,MAXDUNY,
+                    landmarks,palette,landmarkInstances,landmarkCells,&townClaims,&townReport);
+                if(placedLandmarks) {
+                    for(auto p:landmarkCells)grid[cellIndex(p.x,p.y)].excluded=true;
+                    for(auto& entry:landmarkInstances)generated.push_back(std::move(entry));
+                    cells.insert(cells.end(),landmarkCells.begin(),landmarkCells.end());
+                }
+                if(!housesReady)houseModels.clear();
+                const bool placedHouses=ComposeKayoTownHouses(grid,MAXDUNX,MAXDUNY,houseModels,palette,
+                    sampler,generated,cells,townReport);
+                valid=authored||placedLandmarks||placedHouses;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                 if(!voxels.empty()||!triangles.empty())
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO house catalog entries="+std::to_string(houseModels.size())+" landmarks="+std::to_string(landmarksReady?landmarks.size():0));
 #endif
-                if(valid)for(auto p:cells)
+                auto validatedClaims=claimed;
+                if(valid)for(auto p:cells) {
                     if(!InDungeonBounds(p)||!IsTileSolid(p)
-                        ||ArchitectureProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
+                        ||ArchitectureProtectedCell(p)||validatedClaims[cellIndex(p.x,p.y)]) {valid=false;break;}
+                    validatedClaims[cellIndex(p.x,p.y)]=1;
+                }
             }
             if(valid) {
                 TerrainProps.reserve(TerrainProps.size()+generated.size());
@@ -3024,7 +3035,12 @@ void BuildTerrainProps()
             }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
             PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town layout="+std::to_string(signature)
-                +(valid?(authored?" authored":" automatic"):" native fallback")
+                +(valid?(authored?" authored+automatic":" automatic"):" native fallback")
+                +" landmark_models="+std::to_string(townReport.landmarkModels)
+                +" decorations="+std::to_string(townReport.decorations)
+                +" model_houses="+std::to_string(townReport.houseModels)
+                +" generated_houses="+std::to_string(townReport.generatedHouses)
+                +" uncovered_houses="+std::to_string(townReport.uncoveredHouses)
                 +" batches="+std::to_string(valid?generated.size():0)+" cells="+std::to_string(valid?cells.size():0)
                 +" ms="+std::to_string(SDL_GetTicks()-start));
 #endif

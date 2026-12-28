@@ -96,12 +96,9 @@ bool ReadKayoAuthoredTown(std::istream& input, uint64_t expectedLayout,
 // The actual Kayo source footprint detector and convex wall/roof bodies
 // operate on generic semantic input. Caller supplies a safe material sampler.
 template<class Prepare>
-bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
-    int width,int height,Prepare prepare,std::vector<KayoWorldInstance>& output,
-    std::vector<Point>& footprintCells)
+bool BuildKayoFootprintGeometry(const std::vector<fp::AuthoredBuildingSpec>& buildings,
+    Prepare prepare,std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells)
 {
-    std::vector<fp::AuthoredBuildingSpec> buildings;
-    if(!fp::DetectBuildingFootprints(grid,width,height,buildings))return false;
     std::vector<fp::CleanQuad> quads;
     std::vector<Point> cells;
     for(const auto &spec:buildings) {
@@ -120,17 +117,25 @@ bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
     return true;
 }
 
+template<class Prepare>
+bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
+    int width,int height,Prepare prepare,std::vector<KayoWorldInstance>& output,
+    std::vector<Point>& footprintCells)
+{
+    std::vector<fp::AuthoredBuildingSpec> buildings;
+    return fp::DetectBuildingFootprints(grid,width,height,buildings)
+        &&BuildKayoFootprintGeometry(buildings,prepare,output,footprintCells);
+}
+
 // Use an independently-authored house catalog as geometry for the same
 // semantic footprints. Selection is based on proportions (not names, tile
 // IDs or art). Fit within the claimed rectangle; native collision still owns
 // gameplay. Any invalid instance rejects the batch before claims are made.
-inline bool BuildAutomaticKayoModelTown(const std::vector<fp::BuildingFootprintCell>& grid,
-    int width,int height,const ArchitectureCatalog& catalog,const TownVolumePalette& palette,
-    std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells)
+inline bool BuildKayoModelFootprints(const std::vector<fp::AuthoredBuildingSpec>& buildings,
+    const ArchitectureCatalog& catalog,const TownVolumePalette& palette,
+    std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells,
+    std::vector<fp::AuthoredBuildingSpec>* missed=nullptr)
 {
-    if(catalog.empty())return false;
-    std::vector<fp::AuthoredBuildingSpec> buildings;
-    if(!fp::DetectBuildingFootprints(grid,width,height,buildings))return false;
     std::vector<KayoWorldInstance> staged;std::vector<Point> cells;
     auto materials=MakeArchitectureMaterials(palette);
     size_t total=0;
@@ -144,19 +149,58 @@ inline bool BuildAutomaticKayoModelTown(const std::vector<fp::BuildingFootprintC
             const double ratio=std::abs(std::log((w/d)/(mw/md)))+.25*vertical;
             if(ratio<score){score=ratio;best=i;rotate=r;}
         }
-        if(best==catalog.size()||score>2.0)continue;
+        if(best==catalog.size()||score>2.0){if(missed)missed->push_back(spec);continue;}
         const auto& m=catalog[best];
+        if(m.faces.empty()||m.faces.size()>65000-total){if(missed)missed->push_back(spec);continue;}
         const double sx=(rotate?d:w)/m.width,sy=(rotate?w:d)/m.depth;
         const double sz=std::min({sx,sy,26.0/m.height});
         auto mesh=InstantiateArchitectureTransform(catalog,best,{spec.x0+w*.5,spec.y0+d*.5},0,rotate?90.:0.,
             {sx,sy,sz},PropPrimitive::Authored,materials);
-        if(mesh.faces.empty()||mesh.faces.size()>65000-total)continue;
+        if(mesh.faces.empty()||mesh.faces.size()>65000-total){if(missed)missed->push_back(spec);continue;}
         total+=mesh.faces.size();mesh.architectureModel=-1;
         staged.push_back({std::move(mesh),{}});
         for(int x=spec.x0;x<spec.x1;++x)for(int y=spec.y0;y<spec.y1;++y)cells.push_back({x,y});
     }
     if(staged.empty())return false;
     output=std::move(staged);footprintCells=std::move(cells);return true;
+}
+
+inline bool BuildAutomaticKayoModelTown(const std::vector<fp::BuildingFootprintCell>& grid,
+    int width,int height,const ArchitectureCatalog& catalog,const TownVolumePalette& palette,
+    std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells)
+{
+    std::vector<fp::AuthoredBuildingSpec> buildings;
+    return fp::DetectBuildingFootprints(grid,width,height,buildings)
+        &&BuildKayoModelFootprints(buildings,catalog,palette,output,footprintCells);
+}
+
+struct KayoTownReport {
+    size_t landmarkModels=0,decorations=0,houseModels=0,generatedHouses=0,uncoveredHouses=0;
+};
+
+// Detect once: never split a rejected model's footprint into smaller houses.
+// Keep successful model instances when procedural material admission fails.
+template<class Prepare>
+bool ComposeKayoTownHouses(const std::vector<fp::BuildingFootprintCell>& grid,
+    int width,int height,const ArchitectureCatalog& catalog,const TownVolumePalette& palette,
+    Prepare prepare,std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells,
+    KayoTownReport& report)
+{
+    std::vector<fp::AuthoredBuildingSpec> specs,missed;
+    if(!fp::DetectBuildingFootprints(grid,width,height,specs))return false;
+    std::vector<KayoWorldInstance> models,procedural;
+    std::vector<Point> modelCells,proceduralCells;
+    BuildKayoModelFootprints(specs,catalog,palette,models,modelCells,&missed);
+    report.houseModels=models.size();
+    if(!missed.empty()&&BuildKayoFootprintGeometry(missed,prepare,procedural,proceduralCells))
+        report.generatedHouses=missed.size();
+    report.uncoveredHouses=missed.size()-report.generatedHouses;
+    if(models.empty()&&procedural.empty())return false;
+    for(auto& batch:models)output.push_back(std::move(batch));
+    for(auto& batch:procedural)output.push_back(std::move(batch));
+    footprintCells.insert(footprintCells.end(),modelCells.begin(),modelCells.end());
+    footprintCells.insert(footprintCells.end(),proceduralCells.begin(),proceduralCells.end());
+    return true;
 }
 
 // Adapt Kayo's independently authored model placement records to the already
@@ -167,7 +211,8 @@ struct KayoLandmarkPlacement {
 };
 inline bool BuildKayoTownLandmarks(const std::vector<fp::BuildingFootprintCell>& grid,int width,int height,
     const ArchitectureCatalog& catalog,const TownVolumePalette& palette,std::vector<KayoWorldInstance>& output,
-    std::vector<Point>& footprintCells)
+    std::vector<Point>& footprintCells,const std::vector<uint8_t>* existingClaims=nullptr,
+    KayoTownReport* report=nullptr)
 {
     // Kayo-b/DevilutionX1p Source/fp/fp_buildings.cpp: Landmarks (SUL 1.0),
     // use only the replacement mesh transform; never project native artwork.
@@ -186,20 +231,22 @@ inline bool BuildKayoTownLandmarks(const std::vector<fp::BuildingFootprintCell>&
         {"adria",74,16,79,21,74.519,79.041,16.571,20.951,.875,100,.875,true},
         {"cauldron",81,18,83,19,81.537,83.367,18.464,19.434,.956,100,.956,true},
     };
-    if(width<=0||height<=0||grid.size()!=size_t(width)*height)return false;
+    if(width<=0||height<=0||grid.size()!=size_t(width)*height
+        ||(existingClaims&&existingClaims->size()!=grid.size()))return false;
     std::vector<KayoWorldInstance> staged;std::vector<Point> cells;std::vector<uint8_t> claimed(grid.size());
     const auto materials=MakeArchitectureMaterials(palette);
     for(const auto& place:placements) {
         if(place.x0<0||place.y0<0||place.x1>=width||place.y1>=height)continue;
         auto it=std::find_if(catalog.begin(),catalog.end(),[&](const auto& m){return m.name==place.name&&m.available;});
         if(it==catalog.end())continue;
-        int witness=0,total=0;std::vector<Point> owned;
+        int witness=0,total=0;bool overlaps=false;std::vector<Point> owned;
         for(int x=place.x0;x<=place.x1;++x)for(int y=place.y0;y<=place.y1;++y) {
             size_t k=size_t(x)*height+y;const auto& cell=grid[k];++total;
-            if(cell.solid||cell.structureHint)++witness;
+            if(!cell.excluded&&(cell.solid||cell.structureHint))++witness;
+            if(claimed[k]||(existingClaims&&(*existingClaims)[k]))overlaps=true;
             if(cell.solid&&!cell.excluded&&!claimed[k])owned.push_back({x,y});
         }
-        if(witness*4<total||owned.empty())continue;
+        if(overlaps||witness*4<total||owned.empty())continue;
         ArchitectureCatalog single{*it};auto& m=single.front();
         const auto raw=m.sourceMax-m.sourceMin;const double rawHorizontal=std::max(raw.x,raw.y);
         if(rawHorizontal<=0||m.width<=0||m.depth<=0)continue;
@@ -214,6 +261,10 @@ inline bool BuildKayoTownLandmarks(const std::vector<fp::BuildingFootprintCell>&
         mesh.architectureModel=-1;
         for(auto p:owned){claimed[size_t(p.x)*height+p.y]=1;cells.push_back(p);}
         staged.push_back({std::move(mesh),{}});
+        if(report) {
+            if(it->name=="fountain"||it->name=="cauldron")++report->decorations;
+            else ++report->landmarkModels;
+        }
     }
     if(staged.empty())return false;
     output=std::move(staged);footprintCells=std::move(cells);return true;

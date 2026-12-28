@@ -31,7 +31,9 @@ int main(int argc,char** argv)
     std::vector<fp::BuildingFootprintCell> grid(112*112,{true,true,false});
     std::vector<KayoWorldInstance> instances;
     std::vector<Point> cells;
-    if(!BuildKayoTownLandmarks(grid,112,112,landmarks,palette,instances,cells)||instances.size()!=13) {
+    KayoTownReport report;
+    if(!BuildKayoTownLandmarks(grid,112,112,landmarks,palette,instances,cells,nullptr,&report)
+        ||instances.size()!=13||report.decorations!=2||report.landmarkModels!=11) {
         std::cerr<<"Placement contract failed: "<<instances.size()<<'\n';return 2;
     }
     size_t filteredFaces=0;
@@ -44,6 +46,23 @@ int main(int argc,char** argv)
         }
     }
     if(!filteredFaces)return 5;
+    // Simulate an existing edit/placement using one previously accepted cell,
+    // with an otherwise valid synthetic map. A conflicting landmark may not
+    // publish geometry or claims; unrelated decoration and houses remain.
+    std::vector<uint8_t> prior(grid.size());
+    const auto reserved=cells.front();
+    prior[size_t(reserved.x)*112+reserved.y]=1;
+    grid[size_t(reserved.x)*112+reserved.y].excluded=true;
+    std::vector<KayoWorldInstance> remaining;
+    std::vector<Point> remainingCells;
+    KayoTownReport remainingReport;
+    if(!BuildKayoTownLandmarks(grid,112,112,landmarks,palette,remaining,remainingCells,&prior,&remainingReport)
+        ||remaining.size()!=12||remainingReport.decorations!=2||remainingReport.landmarkModels!=10)return 6;
+    std::vector<uint8_t> seen(grid.size());
+    for(const auto p:remainingCells) {
+        const auto i=size_t(p.x)*112+p.y;
+        if(prior[i]||seen[i]++)return 7;
+    }
     std::cout<<"Filtered landmark faces: "<<filteredFaces<<'\n';
     std::cout<<"Four packs accepted; 13 landmark transforms accepted; "<<cells.size()<<" synthetic cells claimed.\n";
 #else
