@@ -45,3 +45,7 @@ THIRD-PARTY-NOTICES/resources/KAYO-CODE-NOTICE.txt; retain original credits.
 Helys WIP extends the Kayo bridge to generic structures in all dungeon
 styles and explicitly authored local town footprints (KBT1); no original
 art fitting or stock placement data is activated by the bridge.
+
+Helys WIP: native-semantic automatic town footprint discovery using the
+Kayo source solid rectangle criterion; KBT1 no longer required. See Kayo
+code notice for generic geometry and asset boundaries.

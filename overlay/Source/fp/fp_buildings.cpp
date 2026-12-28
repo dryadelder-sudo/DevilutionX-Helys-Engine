@@ -3336,6 +3336,37 @@ struct Candidate {
  * @brief Builds the model for one house given a way to tell its ground tiles apart.
  * @param isGround whether a tile belongs to the footprint block that the wall-art tiles stand in front of
  */
+struct SolidRectangle {
+    int x0=0,y0=0,x1=0,y1=0; // exclusive maximum
+    int Area() const { return (x1-x0)*(y1-y0); }
+};
+
+template <typename Predicate>
+SolidRectangle LargestSolidRectangle(int x0,int y0,int x1,int y1,Predicate solid)
+{
+    // Same fully filled rectangle criterion as MakeCandidate's spill
+    // reduction. Intersect rows incrementally instead of testing every
+    // rectangle's cells again; equal areas retain the original scan order.
+    SolidRectangle best;
+    std::vector<uint8_t> rows(size_t(y1-y0));
+    for(int left=x0;left<x1;++left) {
+        std::fill(rows.begin(),rows.end(),1);
+        for(int right=left;right<x1;++right) {
+            for(int y=y0;y<y1;++y) rows[size_t(y-y0)] &= uint8_t(solid(right,y));
+            for(int start=y0;start<y1;) {
+                if(!rows[size_t(start-y0)]) { ++start;continue; }
+                int end=start+1;
+                while(end<y1&&rows[size_t(end-y0)]) ++end;
+                const SolidRectangle r{left,start,right+1,end};
+                if(r.Area()>best.Area()||(r.Area()==best.Area()&&
+                    std::array<int,4>{r.y0,r.x0,r.y1,r.x1}<std::array<int,4>{best.y0,best.x0,best.y1,best.x1}))best=r;
+                start=end;
+            }
+        }
+    }
+    return best;
+}
+
 template <typename Predicate>
 Candidate MakeCandidate(const std::vector<Point> &art, int artMinX, int artMaxX, int artMinY, int artMaxY, Predicate isGround)
 {
@@ -3379,45 +3410,13 @@ Candidate MakeCandidate(const std::vector<Point> &art, int artMinX, int artMaxX,
 	// A house is a rectangle. If the flooded area is clearly not one (it spilled into neighbouring ground), keep
 	// the largest fully solid rectangle of it instead.
 	if (static_cast<float>(block.size()) < SpilledFillShare * static_cast<float>((maxX - minX + 1) * (maxY - minY + 1))) {
-		const int w = maxX - minX + 1;
-		const int h = maxY - minY + 1;
-		int bestArea = 0;
-		int bx0 = 0;
-		int by0 = 0;
-		int bx1 = 0;
-		int by1 = 0;
-		for (int ry0 = 0; ry0 < h; ry0++) {
-			for (int rx0 = 0; rx0 < w; rx0++) {
-				for (int ry1 = ry0; ry1 < h; ry1++) {
-					for (int rx1 = rx0; rx1 < w; rx1++) {
-						bool full = true;
-						for (int ry = ry0; ry <= ry1 && full; ry++)
-							for (int rx = rx0; rx <= rx1 && full; rx++)
-								full = inBlock[index(minX + rx, minY + ry)] != 0;
-						if (!full)
-							break;
-						const int rectArea = (rx1 - rx0 + 1) * (ry1 - ry0 + 1);
-						if (rectArea > bestArea) {
-							bestArea = rectArea;
-							bx0 = rx0;
-							by0 = ry0;
-							bx1 = rx1;
-							by1 = ry1;
-						}
-					}
-				}
-			}
-		}
-		if (bestArea < MinBuildingTiles)
-			return result;
-		block.clear();
-		for (int ry = by0; ry <= by1; ry++)
-			for (int rx = bx0; rx <= bx1; rx++)
-				block.push_back({ minX + rx, minY + ry });
-		maxX = minX + bx1;
-		maxY = minY + by1;
-		minX += bx0;
-		minY += by0;
+        const auto best=LargestSolidRectangle(minX,minY,maxX+1,maxY+1,
+            [&](int x,int y){return inBlock[index(x,y)]!=0;});
+        if(best.Area()<MinBuildingTiles)return result;
+        block.clear();
+        for(int y=best.y0;y<best.y1;++y)for(int x=best.x0;x<best.x1;++x)block.push_back({x,y});
+        minX=best.x0;minY=best.y0;maxX=best.x1-1;maxY=best.y1-1;
+    
 	}
 	const int area = (maxX - minX + 1) * (maxY - minY + 1);
 	if (static_cast<float>(block.size()) < MinFillShare * static_cast<float>(area) || maxX - minX >= MaxBuildingSpan || maxY - minY >= MaxBuildingSpan)
@@ -9389,6 +9388,64 @@ void DrawTownProps(const Surface &out, const Projection &proj, std::vector<float
 
 } // namespace
 
+bool DetectBuildingFootprints(const std::vector<BuildingFootprintCell>& grid,
+    int width,int height,std::vector<AuthoredBuildingSpec>& output)
+{
+    if(width<=0||height<=0||width>256||height>256||grid.size()!=size_t(width)*height)return false;
+    const auto index=[height](int x,int y){return size_t(x)*height+y;};
+    const auto inside=[&](int x,int y){return x>=0&&y>=0&&x<width&&y<height;};
+    const auto eligible=[&](int x,int y){
+        if(!inside(x,y))return false;
+        const auto &c=grid[index(x,y)];return c.solid&&!c.excluded;
+    };
+    constexpr std::array<Point,4> sides{{{1,0},{-1,0},{0,1},{0,-1}}};
+    std::vector<uint8_t> seen(grid.size()),inBlock(grid.size());
+    std::vector<AuthoredBuildingSpec> staged;
+    for(int x=0;x<width;++x)for(int y=0;y<height;++y) {
+        if(!eligible(x,y)||seen[index(x,y)])continue;
+        std::vector<Point> block{{x,y}};
+        seen[index(x,y)]=1;inBlock[index(x,y)]=1;
+        int x0=x,y0=y,x1=x+1,y1=y+1;
+        bool hinted=false;
+        for(size_t i=0;i<block.size();++i) {
+            const Point p=block[i];
+            x0=std::min(x0,p.x);y0=std::min(y0,p.y);x1=std::max(x1,p.x+1);y1=std::max(y1,p.y+1);
+            hinted|=grid[index(p.x,p.y)].structureHint;
+            for(const auto d:sides) {
+                const Point n{p.x+d.x,p.y+d.y};
+                if(!inside(n.x,n.y))continue;
+                const auto ni=index(n.x,n.y);
+                // Adjacent explicit structural hints can identify a
+                // foundation; excluded objects never qualify as hints.
+                if(!grid[ni].excluded)hinted|=grid[ni].structureHint;
+                if(!eligible(n.x,n.y)||seen[ni])continue;
+                seen[ni]=1;inBlock[ni]=1;block.push_back(n);
+            }
+        }
+        // Kayo's original minimum area, maximum span and solid rectangle
+        // rule. Large or ambiguous blocks remain native; no arbitrary
+        // subdivision of cliffs and no enclosing empty holes.
+        if(hinted&&block.size()>=size_t(MinBuildingTiles)
+            &&x1-x0<=MaxBuildingSpan&&y1-y0<=MaxBuildingSpan
+            &&x1-x0>=2&&y1-y0>=2) {
+            const auto r=LargestSolidRectangle(x0,y0,x1,y1,[&](int a,int b){return inBlock[index(a,b)]!=0;});
+            if(r.x1-r.x0>=2&&r.y1-r.y0>=2&&r.Area()>=MinBuildingTiles
+                &&r.Area()*4>=int(block.size())*3) {
+                const float shortSide=float(std::min(r.x1-r.x0,r.y1-r.y0));
+                // Geometry proportions intentionally generic; no original
+                // art fitting, roof silhouette tracing or placement table.
+                staged.push_back({r.x0,r.y0,r.x1,r.y1,
+                    std::clamp(shortSide*.65f,1.3f,4.f),std::clamp(shortSide*.45f,.7f,3.f),
+                    0.f,r.x1-r.x0>=r.y1-r.y0});
+            }
+        }
+        for(const auto p:block)inBlock[index(p.x,p.y)]=0;
+        if(staged.size()>128)return false;
+    }
+    output=std::move(staged);
+    return !output.empty();
+}
+
 bool BuildAuthoredBuildingGeometry(const AuthoredBuildingSpec &spec, std::vector<CleanQuad> &output)
 {
     // Tessellate the original Kayo half-space bodies, with caller-authored
@@ -9437,7 +9494,12 @@ bool BuildAuthoredBuildingGeometry(const AuthoredBuildingSpec &spec, std::vector
                 CleanQuad q{};
                 q.p={face[0],face[i],face[i+1],face[i+1]};
                 q.normal=n;q.surface=body==&roof?CleanSurface::Top:CleanSurface::Wall;q.triangle=true;
-                for(size_t j=0;j<4;++j)q.uv[j]={q.p[j][0]+q.p[j][1],q.p[j][2]};
+                for(size_t j=0;j<4;++j) {
+                    const auto &p=q.p[j];
+                    q.uv[j]=body==&roof
+                        ? (spec.ridgeAlongX?std::array<float,2>{p[0],p[1]}:std::array<float,2>{p[1],p[0]})
+                        : std::array<float,2>{std::abs(n[0])>.5f?p[1]:p[0],-p[2]};
+                }
                 staged.push_back(q);
             }
         }

@@ -1,3 +1,43 @@
+## Automatic Kayo town geometry (WIP)
+
+Town no longer requires a manually authored KBT1 file for source geometry.
+The active Kayo source module fp_buildings exposes DetectBuildingFootprints
+using connected solid foundations, original MinBuildingTiles/MaxBuildingSpan,
+and the fully solid rectangle criterion shared with original MakeCandidate.
+The original rectangle loop is now a shared incremental row-intersection
+helper with the original equal-area ordering. Helys feeds semantic native
+solidity/structural hints, excludes already claimed cells, protected gameplay
+cells, known independent props, foliage and water/bridge surfaces. The
+automatic path admits compact rectangular support (no empty or protected
+cells enclosed), leaves ambiguous/large/thin/unhinted regions native, and
+does not extend roofs outside collision footprints. The original source
+MakeWalls and MakeRoof half-spaces are tessellated by the same bridge as
+the authored source. Generic height/roof proportions and credited generic
+FPT stone/timber material sampling avoid original art projection, game-specific
+models or stock placement tables. No manual coordinate data is bundled.
+Authorized local scene providers retain precedence, a matching KBT1 file is
+optional override, invalid/missing override falls back to automatic source;
+if there is no admissible footprint or scene budget fails, native visuals
+remain. Native collision, actors, doors, gameplay, Helys camera/HUD/sky,
+weapons and Vulkan remain unchanged. The diagnostic reports layout signature,
+automatic/authored/native mode, mesh batches, accepted cells and timing.
+
+Portable test: compile test/first_person_kayo_automatic_town_test.cpp with
+fp_buildings.o (C++23, dependency include paths, -ffunction-sections,
+-fdata-sections, -Wl,--gc-sections), using only synthetic grid and material
+fixtures. The original KBT1 fixture remains valid as an optional override.
+
+Local host only: modified fp_buildings, fp_dungeon, fp_helys_bridge and
+first_person.cpp objects compiled with C++23 against 0.9.23 source kit plus
+WIP overlay; ld -r across fp objects and renderer has no unresolved internal
+bridge symbols. PASS actual source automatic-town fixture with synthetic
+foundation, central protected hole, thin wall, oversized and unhinted
+components, vertex containment and atomic invalid sampler rejection.
+PASS previous actual source authored-town fixture. No shipped WIP assets
+or live town were tested; admitted footprint count and on-device appearance
+unknown. This is not proof of complete Kayo visual parity. No APK, no CI,
+no main/pin change, no verified Drive backup.
+
 ## Expanded upstream world integration (WIP)
 
 All five dungeon themes now enter the original source architecture path:

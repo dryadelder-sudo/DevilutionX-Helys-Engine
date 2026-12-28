@@ -1364,6 +1364,11 @@ float CleanCeiling()
 	return WallHeight() * VerticalScale();
 }
 
+void PrepareHelysTownMaterials()
+{
+	EnsureTextures(true); // generic materials only; no town/game art preparation
+}
+
 void PrepareHelysCleanDungeon()
 {
 	EnsureKinds(true);

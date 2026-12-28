@@ -51,6 +51,7 @@ namespace devilution::fp {
 void PrepareCleanDungeon();
 // Helys shared-scene mode: generic FPT samples, no art-derived texture generation.
 void PrepareHelysCleanDungeon();
+void PrepareHelysTownMaterials();
 
 /** @brief What a tile of the clean dungeon is. */
 enum class CleanKind : uint8_t {

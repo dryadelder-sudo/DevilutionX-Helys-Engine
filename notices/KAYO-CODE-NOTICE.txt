@@ -26,3 +26,8 @@ Expanded Helys WIP modifications: generic-only texture preparation, source
 catacomb/cave/hell geometry slices, direct town tessellation of original
 MakeWalls/MakeRoof half-spaces for caller-authored dimensions, and bounded
 local KBT1 reader. No stock building placement or art fitting enabled.
+
+Helys WIP automatic town integration: factored original MakeCandidate solid
+rectangle selection, generic semantic footprint detection and shared wall/
+roof body emission with bounded generic FPT materials; no stock placement
+or art fitting activated. Existing KBT1 override remains optional.

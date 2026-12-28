@@ -1,3 +1,11 @@
+## Automatic town source integration (WIP)
+
+- Source footprint detection and original wall/roof generator connected to
+  runtime semantic collision input. Local KBT1 now optional, not required.
+- Remaining: real map admission/coverage, asset validation, platform build
+  and visual/device tests; exact stock art/placement parity not provided.
+- No CI or release pin change until explicitly authorized.
+
 ## Expanded upstream source paths (WIP)
 
 - Five dungeon themes have active generic source structure paths; common

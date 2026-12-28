@@ -43,3 +43,6 @@ license terms or claim rights over an independent upstream build.
 
 - WIP: generic-only source structure slices, original Kayo wall/roof body
   tessellation for explicitly authored town footprints, bounded KBT1 input.
+
+- WIP: native-semantic automatic footprint discovery with Kayo's shared solid
+  rectangle rule and original bodies; optional KBT1 override retained.

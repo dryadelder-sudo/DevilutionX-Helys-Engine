@@ -1,3 +1,30 @@
+## Automatic town source (KBT1 optional)
+
+Town no longer requires a manually authored KBT1 file for source geometry.
+The active Kayo source module fp_buildings exposes DetectBuildingFootprints
+using connected solid foundations, original MinBuildingTiles/MaxBuildingSpan,
+and the fully solid rectangle criterion shared with original MakeCandidate.
+The original rectangle loop is now a shared incremental row-intersection
+helper with the original equal-area ordering. Helys feeds semantic native
+solidity/structural hints, excludes already claimed cells, protected gameplay
+cells, known independent props, foliage and water/bridge surfaces. The
+automatic path admits compact rectangular support (no empty or protected
+cells enclosed), leaves ambiguous/large/thin/unhinted regions native, and
+does not extend roofs outside collision footprints. The original source
+MakeWalls and MakeRoof half-spaces are tessellated by the same bridge as
+the authored source. Generic height/roof proportions and credited generic
+FPT stone/timber material sampling avoid original art projection, game-specific
+models or stock placement tables. No manual coordinate data is bundled.
+Authorized local scene providers retain precedence, a matching KBT1 file is
+optional override, invalid/missing override falls back to automatic source;
+if there is no admissible footprint or scene budget fails, native visuals
+remain. Native collision, actors, doors, gameplay, Helys camera/HUD/sky,
+weapons and Vulkan remain unchanged. The diagnostic reports layout signature,
+automatic/authored/native mode, mesh batches, accepted cells and timing.
+
+The earlier KBT1 format below remains supported only as an explicit override;
+its absence is no longer a blocker for generic automatic town geometry.
+
 ## Optional authored town geometry (KBT1)
 
 Town now also has a source-based generic provider: fp_buildings exposes

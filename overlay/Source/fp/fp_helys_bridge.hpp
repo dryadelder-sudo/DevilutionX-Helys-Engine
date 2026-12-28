@@ -68,6 +68,33 @@ bool ReadKayoAuthoredTown(std::istream& input, uint64_t expectedLayout,
     int width, int height, std::vector<KayoWorldInstance>& output,
     std::vector<Point>& footprintCells);
 
+// The actual Kayo source footprint detector and convex wall/roof bodies
+// operate on generic semantic input. Caller supplies a safe material sampler.
+template<class Prepare>
+bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
+    int width,int height,Prepare prepare,std::vector<KayoWorldInstance>& output,
+    std::vector<Point>& footprintCells)
+{
+    std::vector<fp::AuthoredBuildingSpec> buildings;
+    if(!fp::DetectBuildingFootprints(grid,width,height,buildings))return false;
+    std::vector<fp::CleanQuad> quads;
+    std::vector<Point> cells;
+    for(const auto &spec:buildings) {
+        const auto first=quads.size();
+        if(!fp::BuildAuthoredBuildingGeometry(spec,quads))return false;
+        // Generic credited timber for roof surfaces, stone for walls.
+        for(size_t i=first;i<quads.size();++i)
+            if(quads[i].surface==fp::CleanSurface::Top)quads[i].surface=fp::CleanSurface::Wood;
+        for(int x=spec.x0;x<spec.x1;++x)for(int y=spec.y0;y<spec.y1;++y)cells.push_back({x,y});
+    }
+    KayoDirectScene scene;
+    std::vector<KayoWorldInstance> batches;
+    if(!AdaptKayoArchitecture(quads,quads.size(),1,1,prepare,scene)
+        ||!BuildKayoDirectScene(scene,batches))return false;
+    output=std::move(batches);footprintCells=std::move(cells);
+    return true;
+}
+
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells);
 

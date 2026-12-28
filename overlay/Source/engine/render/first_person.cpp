@@ -2814,40 +2814,74 @@ void BuildTerrainProps()
         } catch(const std::exception& e){LogError("Kayo upstream architecture rejected: {}",e.what());}
         (void)start;
     }
-    // Explicit, local town recipes use Kayo's actual convex wall and roof
-    // bodies. Never infer stock buildings or read their original art.
+    // Kayo source town path: optional authored data wins, otherwise detect
+    // generic isolated foundations directly from the native semantic grid.
+    // No original art fitting, stock coordinates or inferred walkable area.
     if(town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
-        &&std::none_of(claimed.begin(),claimed.end(),[](auto n){return n!=0;})) {
+        &&TerrainProps.empty()) {
         const auto signature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
         KayoCurrentLayoutSignature=signature;
-#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town layout="+std::to_string(signature));
-#endif
-        const auto root=paths::ConfigPath();
-        if(!root.empty()) {
-            auto path=root;
-            if(path.back()!='/'&&path.back()!='\\')path+='/';
-            path+="kayo-town-geometry-v1.txt";
-            std::ifstream input(path,std::ios::binary|std::ios::ate);
-            if(input&&input.tellg()>0&&input.tellg()<=65536) {
-                input.seekg(0);
-                input.imbue(std::locale::classic());
-                std::vector<KayoWorldInstance> generated;
-                std::vector<Point> cells;
-                try {
-                    bool valid=ReadKayoAuthoredTown(input,signature,MAXDUNX,MAXDUNY,generated,cells);
-                    if(valid)for(auto p:cells)if(ArchitectureProtectedCell(p)||!IsTileSolid(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
-                    if(valid) {
-                        TerrainProps.reserve(TerrainProps.size()+generated.size());
-                        for(auto p:cells){auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoStructureCoverage[idx]=1;}
-                        for(auto &entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
-#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-                        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO authored town batches="+std::to_string(generated.size())+" cells="+std::to_string(cells.size()));
-#endif
-                    } else LogError("Kayo authored town recipe rejected; native fallback retained");
-                } catch(const std::exception& e){LogError("Kayo authored town rejected: {}",e.what());}
+        const auto start=SDL_GetTicks();
+        std::vector<KayoWorldInstance> generated;
+        std::vector<Point> cells;
+        bool valid=false,authored=false;
+        try {
+            const auto root=paths::ConfigPath();
+            if(!root.empty()) {
+                auto path=root;
+                if(path.back()!='/'&&path.back()!='\\')path+='/';
+                path+="kayo-town-geometry-v1.txt";
+                std::ifstream input(path,std::ios::binary|std::ios::ate);
+                if(input&&input.tellg()>0&&input.tellg()<=65536) {
+                    input.seekg(0);input.imbue(std::locale::classic());
+                    authored=ReadKayoAuthoredTown(input,signature,MAXDUNX,MAXDUNY,generated,cells);
+                    if(authored)for(auto p:cells)
+                        if(ArchitectureProtectedCell(p)||!IsTileSolid(p)||claimed[cellIndex(p.x,p.y)]) {authored=false;break;}
+                    if(!authored)LogError("Kayo authored town recipe rejected; trying semantic source");
+                }
             }
-        }
+            valid=authored;
+            if(!authored) {
+                generated.clear();cells.clear();
+                std::vector<fp::BuildingFootprintCell> grid(ownership.size());
+                for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
+                    const Point p{x,y};const auto idx=cellIndex(x,y);
+                    const auto &native=ownership[idx];
+                    auto &c=grid[idx];
+                    c.solid=native.solid;
+                    const auto surface=TownSurfaceAt(x,y);
+                    c.excluded=claimed[idx]||ArchitectureProtectedCell(p)||native.semantic!=0
+                        ||surface==SurfaceType::Water||surface==SurfaceType::Bridge;
+                    if(c.excluded||!dPiece[x][y])continue;
+                    const auto &tex=GetTexture(dPiece[x][y]);
+                    // Reuse only the renderer's structural classification,
+                    // not the sprite pixels for shape or texture generation.
+                    if(std::any_of(tex.foliage.begin(),tex.foliage.end(),[](uint8_t v){return v!=0;})) {c.excluded=true;continue;}
+                    c.structureHint=native.structural||tex.completeWallFace[0]||tex.completeWallFace[1];
+                }
+                bool materialsPrepared=false;
+                const auto sampler=[&](fp::CleanSampler &s,fp::CleanSurface surface,float footprint) {
+                    if(!materialsPrepared){fp::PrepareHelysTownMaterials();materialsPrepared=true;}
+                    fp::PrepareCleanSampler(s,surface,footprint);
+                };
+                valid=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,generated,cells);
+                if(valid)for(auto p:cells)
+                    if(!InDungeonBounds(p)||grid[cellIndex(p.x,p.y)].excluded||!IsTileSolid(p)
+                        ||ArchitectureProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
+            }
+            if(valid) {
+                TerrainProps.reserve(TerrainProps.size()+generated.size());
+                for(auto p:cells){auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoStructureCoverage[idx]=1;}
+                for(auto &entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
+            }
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town layout="+std::to_string(signature)
+                +(valid?(authored?" authored":" automatic"):" native fallback")
+                +" batches="+std::to_string(valid?generated.size():0)+" cells="+std::to_string(valid?cells.size():0)
+                +" ms="+std::to_string(SDL_GetTicks()-start));
+#endif
+        } catch(const std::exception& e){LogError("Kayo town source rejected: {}",e.what());}
+        (void)start;
     }
     const int grouping=town?2:1;
     if(!KayoWholeWorld)for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {

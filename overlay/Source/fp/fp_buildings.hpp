@@ -28,6 +28,15 @@ struct AuthoredBuildingSpec {
     float eave=0,rise=0,overhang=0;
     bool ridgeAlongX=false;
 };
+// Row-major by x*height+y. Semantic collision input only: no tile IDs,
+// art pixels, named landmarks, or predefined placement coordinates.
+struct BuildingFootprintCell {
+    bool solid=false;
+    bool structureHint=false;
+    bool excluded=false;
+};
+bool DetectBuildingFootprints(const std::vector<BuildingFootprintCell>& grid,
+    int width,int height,std::vector<AuthoredBuildingSpec>& output);
 struct CleanQuad;
 bool BuildAuthoredBuildingGeometry(const AuthoredBuildingSpec &spec, std::vector<CleanQuad> &output);
 
