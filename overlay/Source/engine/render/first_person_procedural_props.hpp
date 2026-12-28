@@ -225,6 +225,7 @@ struct PropMaterialAtlas {
     std::vector<uint8_t> pixels;
     bool Valid() const { return width>0&&height>0&&pixels.size()==size_t(width)*height; }
 };
+using PropTextureTable=std::vector<PropMaterialAtlas>;
 using PropSharedMaterials=std::array<std::array<uint8_t,128*128>,5>;
 struct PropVolume {
     PropPrimitive kind = PropPrimitive::Native;
@@ -237,8 +238,13 @@ struct PropVolume {
     int architectureModel=-1;
     double architectureYaw=0,architectureZ=0;
     std::array<double,3> architectureScale{1,1,1};
+    std::shared_ptr<const PropTextureTable> meshTextures{};
     IndexedMaterialView MaterialForFace(const TownVolumeFace &face,int light) const
     {
+        if(meshTextures&&face.texture<meshTextures->size()) {
+            const auto &texture=(*meshTextures)[face.texture];
+            if(texture.Valid())return {texture.pixels.data(),texture.width,texture.height,light};
+        }
         if(sharedMaterials && face.shade<sharedMaterials->size())return {(*sharedMaterials)[face.shade].data(),128,128,light};
         if(material.Valid())return {material.pixels.data(),material.width,material.height,light};
         return {patches[face.foliage?1:0].data(),8,8,light};

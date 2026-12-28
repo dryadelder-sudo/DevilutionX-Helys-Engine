@@ -31,6 +31,7 @@ struct TownVolumeFace {
     std::array<MeshVertex,3> vertices;
     uint8_t shade;
     bool foliage;
+    uint16_t texture=0xffff; // optional local indexed material, independent of shade
 };
 using TownVolumePalette=std::array<std::array<uint8_t,3>,256>;
 enum class TownVolumeKind { None, Bare, Leafy };

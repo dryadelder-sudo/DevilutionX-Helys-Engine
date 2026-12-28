@@ -1,24 +1,49 @@
 #include "engine/render/first_person_kayo_world.hpp"
 #include "engine/render/first_person_math.hpp"
+#include "engine/render/first_person_world_probe.hpp"
 #include <cassert>
 using namespace devilution::first_person;
 static void u(std::vector<uint8_t>& o,uint32_t x,unsigned n=4){for(unsigned i=0;i<n;++i)o.push_back(uint8_t(x>>(8*i)));}
 static void f(std::vector<uint8_t>& o,float x){uint32_t bits;std::memcpy(&bits,&x,4);u(o,bits);}
 int main(){
-    const TownVolumePalette palette{};ArchitectureModel model{};std::string error;
+    TownVolumePalette palette{};palette[5]={255,0,0};palette[6]={0,255,0};palette[7]={0,0,255};palette[8]={255,255,255};palette[112]={255,0,0};ArchitectureModel model{};std::string error;
     for(bool textured:{false,true}){
         std::vector<uint8_t> b{'F','P','L',uint8_t(textured?'2':'1')};
-        if(textured){u(b,1);u(b,1,2);u(b,1,2);b.insert(b.end(),{255,0,0});}
+        if(textured){u(b,1);u(b,2,2);u(b,2,2);b.insert(b.end(),{255,0,0,0,255,0,0,0,255,255,255,255});}
         u(b,1);b.insert(b.end(),{1,'x'});f(b,1);u(b,1);
         for(float value:{0.f,0.f,0.f,1.f,0.f,0.f,0.f,1.f,1.f})f(b,value);
         if(textured)for(float value:{0.f,0.f,1.f,0.f,0.f,1.f})f(b,value);
-        b.push_back(1);if(textured)u(b,0,2);
+        b.push_back(textured?0x81:1);if(textured)u(b,0,2);
         assert(ParseKayoMesh(b,palette,model,error));assert(model.custom&&model.vertices.size()==3&&model.faces.size()==1&&model.height==1);
         assert(model.faces[0].material==1&&model.customMaterials);
         std::vector<std::vector<uint8_t>> split;
         assert(SplitKayoMeshes(b,split)&&split.size()==1);
         assert(ParseKayoMesh(split[0],palette,model,error));
-        if(textured)assert(split[0].size()==b.size()-7);
+        if(textured){
+            assert(split[0]==b);
+            assert(model.meshTextures&&model.meshTextures->size()==1&&model.faces[0].texture==0);
+            const auto& tex=(*model.meshTextures)[0];
+            assert(tex.width==2&&tex.height==2&&(tex.pixels==std::vector<uint8_t>{5,6,7,8}));
+            assert(model.uv[2].y==-1);
+            ArchitectureCatalog catalog{model};
+            auto mesh=InstantiateArchitectureTransform(catalog,0,{4,5},0,90,{2,2,2},PropPrimitive::Authored,model.customMaterials);
+            auto view=mesh.MaterialForFace(mesh.faces[0],3);
+            assert(view.width==2&&view.height==2&&view.light==3&&view.pixels[2]==7);
+            SceneMaterials mats;const auto first=mats.Intern(view.pixels,view.width,view.height,true);
+            assert(mats.Intern(view.pixels,view.width,view.height,true)==first);
+            // Real multi-mesh format, shared table and art-colour policy.
+            auto multi=b;const size_t countOffset=4+4+4+12;
+            multi[countOffset]=2;
+            multi.insert(multi.end(),b.begin()+countOffset+4,b.end());
+            ArchitectureCatalog parsed;assert(ParseKayoPack(multi,palette,parsed,error)&&parsed.size()==2);
+            assert(parsed[0].meshTextures==parsed[1].meshTextures);
+            assert(SplitKayoMeshes(multi,split)&&split.size()==2&&split[0]==b&&split[1]==b);
+            // Negative signed texture ref means explicit fallback, out-of-range positive rejects.
+            auto bad=b;bad[bad.size()-2]=1;
+            assert(!ParseKayoMesh(bad,palette,model,error)&&!SplitKayoMeshes(bad,split));
+            bad=b;bad[bad.size()-2]=255;bad.back()=255;
+            assert(ParseKayoMesh(bad,palette,model,error)&&model.faces[0].texture==KayoNoTexture);
+        }
         auto worldPack=[&](const std::string& placements){
             std::vector<uint8_t> result{'K','W','P','1'};
             u(result,0);u(result,0);u(result,uint32_t(b.size()));u(result,uint32_t(placements.size()));
@@ -30,10 +55,55 @@ int main(){
         assert(ParseKayoWorld(pack,0,0,10,10,palette,world));
         assert(world.size()==1&&world[0].mesh.faces.size()==1&&world[0].cells[0]==43);
         assert(world[0].mesh.center.x==4&&world[0].mesh.center.y==5);
+        if(textured) {
+            const auto material=world[0].mesh.MaterialForFace(world[0].mesh.faces[0],0);
+            assert(material.width==2&&material.height==2&&material.pixels[0]==5);
+        }
         assert(!ParseKayoWorld(pack,0,1,10,10,palette,world));
         assert(!ParseKayoWorld(worldPack("KWPLAC1 1\n0 4 5 0 90 2 2 2 2 43 43\n"),0,0,10,10,palette,world));
         assert(!ParseKayoWorld(worldPack("KWPLAC1 1\n1 4 5 0 90 2 2 2 0\n"),0,0,10,10,palette,world));
         assert(world.size()==1); // transactional failure
+        // Whole worlds are strictly bound to the exact layout, with no cell claims.
+        const auto signature=KayoLayoutSignature(10,10,[](int x,int y){return x+y;});
+        const auto other=KayoLayoutSignature(10,10,[](int x,int y){return x+y+1;});
+        assert(signature&&signature!=other);
+        auto full=worldPack("KWPLAC1 1\n0 4 5 0 90 2 2 2 0\n");
+        full[3]='2';
+        std::vector<uint8_t> key;u(key,uint32_t(signature));u(key,uint32_t(signature>>32));
+        full.insert(full.begin()+20,key.begin(),key.end());
+        bool isFull=false;
+        assert(!ParseKayoWorld(full,0,0,10,10,palette,world,other,&isFull)&&!isFull);
+        assert(ParseKayoWorld(full,0,0,10,10,palette,world,signature,&isFull)&&isFull);
+        const auto& mesh=world.front().mesh;
+        SceneFrame scene;
+        scene.view.camera={0,0};scene.view.yaw=0;scene.view.focal=100;scene.view.width=160;scene.view.height=120;
+        scene.view.horizon=60;scene.view.eyeHeight=1;scene.view.roomHeight=3;scene.view.farPlane=24;
+        scene.palette=palette;scene.lighting.resize(1);
+        for(unsigned i=0;i<256;++i)scene.lighting[0][i]=uint8_t(i);
+        scene.terrainRevision=scene.lightRevision=1;
+        for(const auto& face:mesh.faces)scene.AddTriangle({face.vertices,mesh.MaterialForFace(face,0)});
+        size_t triangles=0;
+        EmitSceneWorld(scene,[&](const WorldSurfaceTriangle& face){assert(face.kind==WorldSurfaceKind::Mesh);++triangles;},[](const ScenePanel&){return true;});
+        assert(triangles==1);
+        ResidentTerrain terrain;
+        auto gpu=BuildWorldProbeGeometry(scene,true,true,nullptr,nullptr,true,nullptr,&terrain);
+        assert(terrain.ChunkCount()==0&&gpu.terrain==0);
+        // The same mesh kit places into two different arbitrary local grids
+        // without hand-placing objects or generating a substitute solid.
+        auto kitPack=[&](const std::string& rules){
+            std::vector<uint8_t> v{'K','W','K','1'};
+            u(v,1);u(v,uint32_t(b.size()));u(v,uint32_t(rules.size()));
+            v.insert(v.end(),b.begin(),b.end());v.insert(v.end(),rules.begin(),rules.end());return v;
+        };
+        auto kit=kitPack("KWKIT1 2\n11 0 0 0 0 90 2 2 2\n12 -1 0 0 0 0 1 1 1\n");
+        assert(ParseKayoTileKit(kit,1,3,3,palette,[](int x,int y){return x==y?11:12;},world));
+        assert(world.size()==3&&world[1].mesh.center.x==1.5&&world[1].mesh.center.y==1.5);
+        assert(ParseKayoTileKit(kit,1,3,3,palette,[](int x,int y){return x==0&&y==2?11:0;},world));
+        assert(world.size()==1&&world[0].mesh.center.y==2.5);
+        assert(!ParseKayoTileKit(kit,1,3,3,palette,[](int,int){return 13;},world)&&world.size()==1);
+        assert(!ParseKayoTileKit(kit,0,3,3,palette,[](int,int){return 11;},world));
+
+
         b.pop_back();assert(!ParseKayoMesh(b,palette,model,error));assert(!SplitKayoMeshes(b,split));
     }
     assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);

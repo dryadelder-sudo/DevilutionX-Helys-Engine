@@ -1,5 +1,39 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — textured Kayo-compatible whole-world / tile-kit checkpoint (unbuilt)
+
+Source parent 13f74757da0cd2735dda95e55292e593f80826b0. Adapted generic Kayo
+FPL2 RGB texture tables, signed per-face references, art-colour flags,
+V origin, dusk palette quantization and exclusion of the red-sensitive
+near-black palette range from reviewed source d626d1563d1d8b2e28f81511e1b701db52bab89b.
+A shared immutable indexed texture table feeds the common CPU and Vulkan
+material stream. Editor cache split retains only referenced textures with
+remapped IDs. No Kayo scene art downloaded or bundled. FPL2 mip selection
+and the entire separate Kayo software renderer are not ported.
+
+KWP2 whole-scene package is bound to the exact live grid fingerprint and
+removes native floor/wall/ceiling/panels/static props/stairs/scenery overlays
+from the 3D render path; native gameplay collision, interactive object and
+actor sprites, equipment and FPS overlays remain. KWK1 reusable tile kits
+instantiate actual supplied FPL models per input tile using explicit
+author-supplied rules, including intentionally empty tiles. They do not
+generate cubes or require per-level placement. Missing rules, wrong layout,
+invalid data or budgets reject the whole input, and native terrain remains.
+Prioritize exact whole scene, then full tile kit, then town-only partial
+KWP1. Legacy Helys generation remains locked, Clay absent. No stock tile
+IDs, map placements, Kayo scene files or asset data shipped.
+
+Verified: strict C++ Kayo mesh/world/kit tests with synthetic authored
+textures and grids; geometry recipe, scene, world core, world probe
+(prepared tree with PicoSHA2) and Horizon tests passed. CI materialization
+verified 1,879 files and confirmed lack of Clay; no main CI pin update or
+native Android/device test. Current version remains 0.9.23 WIP. User's next
+goal is a genuine Kayo-style textured world; provide authorized local FPL
+scene/kit and authored binding rules to exercise the new data path, then
+verify world visuals, collisions, FPS and iso Horizon anchors on handset.
+Do not claim Kayo renderer parity or start CI before valid scene input.
+
+
 ## 2026-12-28 — Kayo world route checkpoint (unbuilt)
 
 Maintainer requested Kayo as main world in FPS/ISO3D, no Helys mathematical

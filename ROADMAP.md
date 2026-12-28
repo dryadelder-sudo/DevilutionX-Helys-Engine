@@ -1,3 +1,13 @@
+## Active world integration update
+
+- Generic Kayo FPL2 texture path and complete local world route implemented:
+  shared indexed materials, exact grid-bound scene and reusable
+  tile-to-FPL mesh kit. Actual author-supplied scene/kit inputs, full visual
+  parity and native device validation remain. No procedural substitute.
+- Preserve native gameplay and Helys FPS weapon/actor overlays, lock
+  Helys automatic mesh generation, remove Clay. Keep native fallback
+  if no verified local world input is present.
+
 ## Active world direction — 2026-12-28
 
 - Main 3D route: local Kayo-compatible world scene, shared CPU/Vulkan FPS and

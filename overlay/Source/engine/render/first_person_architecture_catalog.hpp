@@ -11,7 +11,7 @@
 namespace devilution::first_person {
 
 enum class ArchitectureKind : uint8_t { Building=1, Hall=2, Wall=3, Prop=4 };
-struct ArchitectureFace { std::array<uint16_t,3> vertex; uint8_t material; };
+struct ArchitectureFace { std::array<uint16_t,3> vertex; uint8_t material; uint16_t texture=0xffff; };
 struct ArchitectureModel {
     ArchitectureKind kind;
     double width,depth,height;
@@ -21,6 +21,7 @@ struct ArchitectureModel {
     std::shared_ptr<const PropSharedMaterials> customMaterials{};
     bool custom=false,available=true;
     std::string name{};
+    std::shared_ptr<const PropTextureTable> meshTextures{};
 };
 using ArchitectureCatalog=std::vector<ArchitectureModel>;
 using ArchitectureMaterials=PropSharedMaterials;
@@ -139,6 +140,7 @@ inline PropVolume InstantiateArchitectureTransform(const ArchitectureCatalog &ca
     const double angle=std::remainder(yaw,360.)*Pi/180.;
     const double c=std::cos(angle),s=std::sin(angle);
     out.center=root;out.faces.reserve(model.faces.size());out.sharedMaterials=model.customMaterials?model.customMaterials:materials;
+    out.meshTextures=model.meshTextures;
     out.architectureModel=int(index);out.architectureYaw=yaw;out.architectureZ=z;out.architectureScale=factors;
     const auto scale=[&](TownVolumePoint p) {
         const double x=p.x*factors[0],y=p.y*factors[1];
@@ -148,7 +150,7 @@ inline PropVolume InstantiateArchitectureTransform(const ArchitectureCatalog &ca
         const auto a=scale(model.vertices[f.vertex[0]]),b=scale(model.vertices[f.vertex[1]]),c=scale(model.vertices[f.vertex[2]]);
         const auto n=VolumeCross(b-a,c-a);
         if(VolumeDot(n,n)<1e-16)return {};
-        TownVolumeFace face;face.shade=f.material;face.foliage=false;
+        TownVolumeFace face;face.shade=f.material;face.foliage=false;face.texture=f.texture;
         const bool horizontal=std::abs(n.z)>std::max(std::abs(n.x),std::abs(n.y));
         const bool useX=std::abs(n.y)>=std::abs(n.x);
         for(unsigned k=0;k<3;++k) {

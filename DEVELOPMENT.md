@@ -1,3 +1,14 @@
+## Kayo-compatible material and scene integration
+
+`first_person_kayo_mesh.hpp` validates FPL tables once, quantizes RGB with
+Kayo's generic palette algorithm and tracks texture references independently
+of legacy face shade. Shared texture storage survives mesh transforms;
+`MaterialForFace` exposes it to the existing CPU/Vulkan scene. KWP2 and
+KWK1 whole-scene paths bypass native static terrain while retaining native
+gameplay; partial KWP1 is static-town-only. Invalid or missing input must
+never disable native fallback. See MODEL_IMPORT.md for the author contract.
+Do not bundle unknown external pack or hardcoded stock level bindings.
+
 ## Current 3D routing
 
 `HelysLegacyWorldUnlocked=false` gates all legacy automatic prop volumes,

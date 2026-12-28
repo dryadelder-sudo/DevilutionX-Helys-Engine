@@ -1,28 +1,52 @@
-# Kayo-compatible local world — unbuilt checkpoint
+# Kayo-compatible textured local worlds — checkpoint
 
-The default authored 3D scene route accepts a local KWP1 package. This is
-a Helys container around Kayo's FPL mesh format, not a drop-in port of Kayo's
-full renderer. Supply only authorized local geometry and placement records.
-No stock scene package ships. Native fallback remains when the package is
-missing, invalid, or for another level. The current FPL decoder preserves UV
-coordinates but uses Helys palette materials; original FPL2 embedded texture
-tables are not yet displayed. World pack contains at most 128 mesh definitions,
-512 instances, 65,000 placed triangles, 16 MiB total.
+Main authored geometry path reads local FPL1/FPL2 packs. Kayo FPL2 RGB
+textures are quantized to native indexed colors; signed per-face texture
+IDs, UV repeat with inverted V, art-colour flags and the exclusion of
+red-sensitive near-black palette indices are preserved. Original texture
+dimensions are retained and shared across all instances in a scene; cache
+splits retain only referenced textures. Current renderer uses nearest
+base-level texture sampling, not Kayo mip sampling. No complete Kayo
+renderer, stock scene, texture or layout assets supplied.
 
-Create KWPLAC1 text: first line `KWPLAC1 count`; each following line is
-`meshIndex x y z yaw scaleX scaleY scaleZ cellCount [cellIndices...]`.
-Mesh indices are zero-based in the input FPL, cell indices are zero-based in
-the engine grid. Claimed cells suppress native upper art, only after full
-scene validation; protected gameplay cells reject a claim. This is a generic
-format for authored scenes, not an automatic conversion of game layouts.
+## Supported local world modes
 
-Use `python3 tools/architecture/pack_kayo_world.py authorized.fpl placements.txt world.bin --type N --level N`
-in the prepared source tree. Import the .bin via the existing Android model
-picker or place it in the Windows Models folder. Reload the level to load
-the world. The pack remains local, is not added to the APK, and requires no
-individual in-game model placement. World pack geometry is not added to
-the editable catalog. The retired built-in 14 catalog slots remain reserved
-and unavailable; existing user custom IDs are unchanged.
+- **KWP2** full authored scene: provide the FPL pack and KWPLAC1 placement
+  text, with the exact `WORLD KAYO layout=` unsigned fingerprint from the
+  in-game diagnostics (first observed loaded tile grid). When valid the
+  scene replaces native static 3D terrain; gameplay collision/actors and
+  overlays stay native. Every placement must use cellCount=0.
+- **KWK1** automatic reusable tile kit: provide standalone FPL meshes and
+  explicit author-supplied mapping of input tile IDs to meshes. Instantiates
+  real meshes for changing maps; no procedural reconstruction or manual
+  per-level placement. First line `KWKIT1 count`, following rows
+  `tileId meshIndex offsetX offsetY z yaw scaleX scaleY scaleZ`.
+  meshIndex=-1 intentionally makes a nonzero tile invisible. Every nonzero
+  runtime tile must have a rule; zero is void. Up to 16 meshes per tile,
+  4096 rule rows, 8192 instances and 65,000 placed triangles. Any uncovered
+  input tile rejects the kit, preserving native fallback.
+- **KWP1** partial scenery for static town only, header `KWPLAC1 count`,
+  rows `meshIndex x y z yaw scaleX scaleY scaleZ cellCount [cellIndices...]`.
+  Zero-based FPL index; claimed grid cells suppress native upper art, never
+  protected gameplay cells. This does not replace the entire world.
+
+Exact scene > reusable kit > partial scenery > native fallback. KWP2 and
+KWK1 are complete visual replacements but don't override simulation. Packages
+are bounded, validated transactionally, and never distributed in the APK.
+Use only geometry, textures and mappings you are authorized to supply.
+
+## Pack a locally authorized scene or kit
+
+```sh
+python3 tools/architecture/pack_kayo_world.py authorized.fpl placements.txt world.bin --type N --level N --full-layout FINGERPRINT
+python3 tools/architecture/pack_kayo_world.py authorized.fpl rules.txt kit.bin --type N --kit
+```
+
+Import the resulting .bin through the existing Android model picker or
+copy it to Windows Models. Reload the level to activate. No separate
+player placement is needed. Custom scene packs remain private; the
+retired 14 built-in Clay slots remain unavailable and user custom IDs
+are preserved.
 
 # World Editor — custom GLB models
 

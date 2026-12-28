@@ -562,6 +562,8 @@ struct StaticProp {
     std::vector<size_t> nativeActive{}; // current visible subset
 };
 std::vector<StaticProp> TerrainProps;
+bool KayoWholeWorld=false;
+uint64_t KayoCurrentLayoutSignature=0;
 ArchitectureCatalog ActiveArchitectureCatalog;
 std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
 std::vector<ArchitectureEdit> ArchitectureEdits;
@@ -805,6 +807,7 @@ bool ArchitectureBlankActive()
 {
     return NativeBenchActive()||((ArchitectureBlankMode||ActorWorkshopMode||RecipePreviewActive)&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession);
 }
+bool KayoWholeWorldActive(){return KayoWholeWorld&&!ArchitectureBlankActive()&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession;}
 
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 int QaSandboxLevel=1, QaSandboxSpellLevel=5, QaSandboxItem=0;
@@ -2006,7 +2009,7 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
             for(const auto &input:inputs){
                 std::vector<uint8_t> data;
                 if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
-                if(data.size()>=4&&std::memcmp(data.data(),"KWP1",4)==0)continue; // world package, not an editor model
+                if(data.size()>=4&&(std::memcmp(data.data(),"KWP1",4)==0||std::memcmp(data.data(),"KWP2",4)==0||std::memcmp(data.data(),"KWK1",4)==0))continue; // world package, not an editor model
                 std::vector<std::vector<uint8_t>> models;
                 if(IsKayoMesh(data)) {
                     if(!SplitKayoMeshes(data,models)){++rejected;lastError="Invalid FPL pack";continue;}
@@ -2110,14 +2113,14 @@ void RecomposeNativeProp(StaticProp &prop,const std::vector<size_t> &active)
 }
 SurfaceType TownSurfaceAt(int x,int y)
 {
-    if(!ArchitectureDeletionScope()||ArchitectureBlankActive()||!TownSurfacesLoaded)return SurfaceType::Native;
+    if(KayoWholeWorldActive()||!ArchitectureDeletionScope()||ArchitectureBlankActive()||!TownSurfacesLoaded)return SurfaceType::Native;
     // Painting validates protected cells. Dynamic actors never change a
     // persisted surface or its visual appearance when entering that tile.
     return TownSurfaces.At(x,y);
 }
 SurfaceDecision ArchitectureSurfaceDecision(Point position,bool freeMotion)
 {
-    if(!ArchitectureDeletionScope()||ArchitectureBlankActive())return {-1,SurfaceBlockReason::Clear};
+    if(KayoWholeWorldActive()||!ArchitectureDeletionScope()||ArchitectureBlankActive())return {-1,SurfaceBlockReason::Clear};
     const bool valid=InDungeonBounds(position)&&dPiece[position.x][position.y]!=0;
     if(!valid)return {1,SurfaceBlockReason::Invalid};
     const auto state=ArchitectureNavigation.GameplayAt(position.x,position.y,freeMotion);
@@ -2201,7 +2204,7 @@ void UpdatePresentedFootHeight(Vec2 p)
 
 bool AuthoredFreeFits(Vec2 p)
 {
-    const bool fits=!ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
+    const bool fits=KayoWholeWorldActive()||!ArchitectureDeletionScope()||ArchitectureBlankActive()||ArchitectureNavigation.Fits(p);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     if(!fits)ReportCollisionReason({Tile(p.x),Tile(p.y)},"mesh-circle");
 #endif
@@ -2229,6 +2232,7 @@ void BuildTerrainProps()
     if (TerrainPropsReady) return;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
+    KayoWholeWorld=false;
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
     // Select generic props independently of the fixed native render groups.
@@ -2662,26 +2666,40 @@ void BuildTerrainProps()
         TownVolumePalette palette{};
         for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
         size_t loaded=0;
+        if(!KayoCurrentLayoutSignature)KayoCurrentLayoutSignature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
+        const auto signature=KayoCurrentLayoutSignature;
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO layout="+std::to_string(signature));
+        std::vector<KayoWorldInstance> selected;int selectedPriority=0;
         for(const auto& file:inputs) {
             std::vector<uint8_t> bytes;std::vector<KayoWorldInstance> world;
-            if(!ReadGlbFile(file,bytes)||!ParseKayoWorld(bytes,int(leveltype),int(currlevel),MAXDUNX,MAXDUNY,palette,world))continue;
-            // Do not suppress native actors, doors, stairs or transitions.
+            bool full=false;
+            if(!ReadGlbFile(file,bytes)||bytes.size()<4)continue;
+            const int priority=std::memcmp(bytes.data(),"KWP2",4)==0?3:std::memcmp(bytes.data(),"KWK1",4)==0?2:std::memcmp(bytes.data(),"KWP1",4)==0?1:0;
+            if(priority<=selectedPriority)continue;
+            if(priority==2) {
+                if(!ParseKayoTileKit(bytes,int(leveltype),MAXDUNX,MAXDUNY,palette,
+                    [](int x,int y){return dPiece[x][y];},world))continue;
+                full=true;
+            } else if(!ParseKayoWorld(bytes,int(leveltype),int(currlevel),MAXDUNX,MAXDUNY,palette,world,signature,&full))continue;
+            // Do not suppress native actors, doors, stairs or transitions in
+            // partial worlds. Full worlds have no native cell claims at all.
             bool valid=true;
             for(const auto& entry:world)for(auto cell:entry.cells)
                 if(ArchitectureProtectedCell({int(cell/MAXDUNY),int(cell%MAXDUNY)})||claimed[cell])valid=false;
             if(!valid)continue;
-            for(auto& entry:world) {
-                for(auto cell:entry.cells)claimed[cell]=1;
-                TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,std::move(entry.cells)});
-                ++loaded;
-            }
-            break; // deterministic single package for this level
+            selected=std::move(world);selectedPriority=priority;KayoWholeWorld=full;
+            if(priority==3)break;
         }
-        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO local instances="+std::to_string(loaded)+(loaded?" active":" native fallback"));
+        for(auto& entry:selected) {
+            for(auto cell:entry.cells)claimed[cell]=1;
+            TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,std::move(entry.cells)});
+            ++loaded;
+        }
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO local instances="+std::to_string(loaded)+(loaded?(KayoWholeWorld?" full":" partial"):" native fallback"));
     }
 #endif
     const int grouping=town?2:1;
-    for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
+    if(!KayoWholeWorld)for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
         StaticProp prop{};prop.nativeGroup=grouping;prop.nativeX=tx;prop.nativeY=ty;
         for(int dx=0;dx<grouping&&tx+dx<MAXDUNX;++dx)for(int dy=0;dy<grouping&&ty+dy<MAXDUNY;++dy) {
             const Point tile{tx+dx,ty+dy};const int piece=dPiece[tile.x][tile.y];
@@ -2807,6 +2825,7 @@ void RebuildArchitectureNavigation()
 {
     ++ArchitectureNavigationRevision;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
+    if(KayoWholeWorldActive())return;
     // Reset suppression when leaving generated authoring scope. Blank Canvas
     // remains detached and never mutates the native grid.
     if(!ArchitectureDeletionScope()||ArchitectureBlankActive()) {
@@ -2885,7 +2904,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
 {
     if(NativeBenchActive())return;
     if(!RecipePreviewActive)BuildTerrainProps();
-    const bool editing=leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
+    const bool editing=!KayoWholeWorldActive()&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
     const auto drawMesh=[&](const PropVolume &mesh) {
         const auto p=Project(Camera,Yaw,mesh.center,out.w());
@@ -3305,6 +3324,15 @@ void FinishSceneCapture()
     // misses for the actual referenced level materials, validating new CEL
     // reads first. Keep missing/invalid counters honest on rejection.
     RecordScene("terrain", [](SceneFrame &scene){
+        if(KayoWholeWorldActive()) {
+            if(!scene.cells.empty()||!scene.panels.empty()||scene.terrainRevision==0)scene.terrainRevision=scene.lightRevision=scene.sequence;
+            scene.cells.clear();scene.panels.clear();scene.terrainStamp.clear();
+            scene.x0=scene.x1=scene.y0=scene.y1=0;
+            scene.missingTerrainMaterials=scene.missingPanelMaterials=scene.invalidTiles=0;
+            scene.floorFallback=scene.ceiling=scene.wallFallback=NoMaterial;
+            if(!scene.liveCapture)scene.materials.Seal();
+            return;
+        }
         const int range = scene.view.isometric ? IsoCaptureRadius(scene.view.width, scene.view.height, scene.view.focal) : static_cast<int>(std::ceil(FarPlane * std::hypot(1.0, PlaneScale))) + 2;
         const int centerX = Tile(Camera.x), centerY = Tile(Camera.y);
         if (scene.liveCapture && scene.Complete() && scene.terrainRevision != 0
@@ -4315,7 +4343,7 @@ bool PresentIndexedMenuFrame(const Surface &surface, void (*draw)(void *), void 
 
 bool FirstPersonArchitectureMovementActive()
 {
-    return (Enabled||FirstPersonIsoWorldEnabled())&&ArchitectureDeletionScope()
+    return !KayoWholeWorldActive()&&(Enabled||FirstPersonIsoWorldEnabled())&&ArchitectureDeletionScope()
         &&!ArchitectureBlankActive()&&TerrainPropsReady;
 }
 int FirstPersonArchitectureCollision(Point position)
@@ -4494,6 +4522,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
+    KayoWholeWorld=false;KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
@@ -8890,7 +8919,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     const auto staticStart = LiveProfileClock::now();
 #endif
-	if(!ArchitectureBlankActive())DrawStairways(out, pixelDepths, horizon, focal, height);
+	if(!ArchitectureBlankActive()&&!KayoWholeWorldActive())DrawStairways(out, pixelDepths, horizon, focal, height);
 	DrawTerrainProps(out, pixelDepths, horizon, focal, height);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     const double staticMs = LiveElapsed(staticStart);
@@ -8911,7 +8940,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 				AddSprite(sprites, towner.position, towner.currentSprite(), 1.8, 0, nullptr, true,
                     { SceneEntityKind::Towner, unsigned(&towner - &Towners[0]) });
 		}
-		if (pSpecialCels&&!ArchitectureBlankActive()) {
+		if (pSpecialCels&&!ArchitectureBlankActive()&&!KayoWholeWorldActive()) {
 			for (int x = std::max(0, Tile(Camera.x) - 20); x < std::min(MAXDUNX, Tile(Camera.x) + 21); ++x) {
 				for (int y = std::max(0, Tile(Camera.y) - 20); y < std::min(MAXDUNY, Tile(Camera.y) + 21); ++y) {
 					const int frame = dSpecial[x][y] - 1;
@@ -9060,7 +9089,7 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
 {
     // At nonzero pitch the column raycaster cannot cover the full frustum.
     // Collect the same model-space scene as Vulkan; no duplicated world.
-    if(std::abs(Pitch)<1e-8)return false;
+    if(std::abs(Pitch)<1e-8&&!KayoWholeWorldActive())return false;
     const auto prior=SceneSequence;
     struct CaptureGuard {
         CaptureGuard(){CollectOnly=true;}
@@ -9350,7 +9379,7 @@ bool DrawFirstPersonIsoWorld(const Surface &output)
     if(!FirstPersonIsoWorldEnabled())return false;
     const auto out=output.subregionY(0,std::min(output.h(),static_cast<int>(GetViewportHeight())));
     FindTerrainDefaults();
-    if(ArchitectureDeletionScope()&&!TerrainPropsReady)BuildTerrainProps();
+    if(!TerrainPropsReady&&!ArchitectureBlankActive())BuildTerrainProps();
     if(MyPlayer!=nullptr)
         UpdatePresentedFootHeight(ActorLocation(MyPlayer->position.tile,MyPlayer->AnimInfo,MyPlayer->_pdir,MyPlayer->isWalking()));
     else ResetPresentedFootHeight();
@@ -9412,7 +9441,7 @@ void DrawFirstPerson(const Surface &output)
 			Yaw = DiagnosticEntryYaw;
 		}
 	}
-    if(ArchitectureDeletionScope()&&!TerrainPropsReady)BuildTerrainProps();
+    if(!TerrainPropsReady&&!ArchitectureBlankActive())BuildTerrainProps();
     UpdatePresentedFootHeight(Camera);
 	const Surface out = output.subregionY(0, std::min(output.h(), static_cast<int>(GetViewportHeight())));
 	const int width = out.w();
@@ -9449,6 +9478,10 @@ void DrawFirstPerson(const Surface &output)
     const bool blank=ArchitectureBlankActive();
     const bool openSky=leveltype==DTYPE_TOWN||NativeBenchActive();
 
+    if(KayoWholeWorldActive()) {
+        std::fill(pixelDepths.begin(),pixelDepths.end(),FarPlane);
+        for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=openSky?PAL16_BLUE+15:0;
+    } else {
 	// Floor and ceiling casting: square textures recovered directly from every active Diablo tileset.
 	for (int y = 0; y < out.h(); ++y) {
 		const bool floor = y > horizon;
@@ -9533,6 +9566,7 @@ void DrawFirstPerson(const Surface &output)
 			pixelDepths[y * width + x] = static_cast<float>(distance);
 		}
 	}
+    } // native terrain fallback
     VisitSceneObjects(out,pixelDepths,horizon,focal,height);
     FinishSceneCapture();
     }
