@@ -2853,14 +2853,18 @@ void BuildTerrainProps()
         std::memcpy(KayoSourceObjects.data(),dObject,sizeof(dObject));
         std::vector<KayoWorldInstance> generated;
         std::vector<Point> structures;
+        KayoSourceAdmission report;
         try {
             std::vector<uint8_t> transitions(size_t(MAXDUNX)*MAXDUNY);
-            for(int y=0;y<MAXDUNY;++y)for(int x=0;x<MAXDUNX;++x)
-                transitions[size_t(y)*MAXDUNX+x]=StairTiles[x][y]<0?2:StairTiles[x][y]!=0?1:0;
-            if(BuildUpstreamKayoTerrain(transitions,ResolveKayoRuntimeMaterial,generated,structures)) {
+            for(int y=0;y<MAXDUNY;++y)for(int x=0;x<MAXDUNX;++x) {
+                auto& flags=transitions[size_t(y)*MAXDUNX+x];
+                flags=StairTiles[x][y]<0?2:StairTiles[x][y]!=0?1:0;
+                if(ArchitectureGameplayProtectedCell({x,y}))flags|=4;
+            }
+            if(BuildUpstreamKayoTerrain(transitions,ResolveKayoRuntimeMaterial,generated,structures,report)) {
                 bool valid=true;
                 for(const auto& p:structures)
-                    if(!InDungeonBounds(p)||ArchitectureGameplayProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
+                    if(!InDungeonBounds(p)||ArchitectureGameplayProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;report.reason="source ownership conflict";break;}
                 if(valid) {
                     TerrainProps.reserve(TerrainProps.size()+generated.size());
                     for(const auto& p:structures) {
@@ -2870,15 +2874,18 @@ void BuildTerrainProps()
                     KayoSourceTerrain=true;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain batches="+std::to_string(generated.size())
-                        +" claimed="+std::to_string(structures.size())+" ms="+std::to_string(SDL_GetTicks()-start));
+                        +" claimed="+std::to_string(structures.size())+" terrain="+std::to_string(report.terrain)
+                        +" structures="+std::to_string(report.structures)+" runtime="+std::to_string(report.runtime)
+                        +" stairs="+std::to_string(report.stairs)+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
                 }
             }
-        } catch(const std::exception& e){LogError("Kayo source terrain rejected: {}",e.what());}
+        } catch(const std::exception& e){report.reason="exception";LogError("Kayo source terrain rejected: {}",e.what());}
         if(!KayoSourceTerrain) {
-            LogError("Kayo source terrain rejected; native fallback");
+            LogError("Kayo source terrain rejected ({}); native fallback",report.reason);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain rejected; native fallback");
+            PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("WORLD KAYO source terrain rejected: ")+report.reason
+                +" terrain="+std::to_string(report.terrain)+" structures="+std::to_string(report.structures));
 #endif
         }
         (void)start;
@@ -2964,7 +2971,7 @@ void BuildTerrainProps()
             const auto idx=cellIndex(tile.x,tile.y);
             const auto &texture=GetTexture(piece);
             const bool lowObstacle=TileHasAny(tile,TileProperties::Solid)&&!TileHasAny(tile,TileProperties::BlockLight|TileProperties::BlockMissile)&&StairTiles[tile.x][tile.y]==0;
-            const bool upper=!claimed[idx]&&(town||(lowObstacle&&(!KayoSourceTerrain||fp::CleanKindAt(tile)==fp::CleanKind::Stand||fp::CleanKindAt(tile)==fp::CleanKind::Prop)))
+            const bool upper=!claimed[idx]&&(town||(lowObstacle&&(!KayoSourceTerrain||ArchitectureGameplayProtectedCell(tile)||fp::CleanKindAt(tile)==fp::CleanKind::Stand||fp::CleanKindAt(tile)==fp::CleanKind::Prop)))
                 &&std::any_of(texture.iso.begin(),texture.iso.begin()+224*64,[](uint8_t c){return c!=0;});
             const bool foliage=std::any_of(texture.foliage.begin(),texture.foliage.begin()+16*64,[](uint8_t c){return c!=0;});
             if(!upper&&!foliage)continue;

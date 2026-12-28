@@ -1,3 +1,7 @@
+## Source admission hardening (WIP)
+
+Added source procedural Hell spine columns, catacomb scaffolds, cave shoring and selected stair frames; protected native interactions filtered before claim, bounded batch splitting and detailed source admission diagnostics. Host synthetic contracts pass. Remaining: source specialized catacomb stairs/model-based transitions, exact special-surface/light fidelity, runtime/device tests and verified backup. No game build/CI.
+
 ## Source ground / transitions / special material progress (WIP)
 
 Generic source stairwells for non-overlapping native transitions, town source ground with editor banks, and source-selected runtime special floor materials are wired. Two isolated synthetic host contracts passed. Remaining: specialized transition meshes (including overlapping native transitions), source liquid/per-pixel lighting fidelity, runtime coverage, device tests and verified backup. No game build/CI before explicit authorization.

@@ -237,6 +237,8 @@ struct HelysArchitectureSlice {
     size_t quadCount = 0;
     std::vector<Point> pillarCells;
     bool includeGateFrames = false;
+    const std::vector<uint8_t>* nativeOwnership = nullptr;
+    size_t stairCount = 0;
 };
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes,
     HelysArchitectureSlice *helys = nullptr, bool includeGateFrames = false,

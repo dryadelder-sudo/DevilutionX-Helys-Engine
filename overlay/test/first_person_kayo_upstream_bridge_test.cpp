@@ -44,4 +44,11 @@ int main()
     groups.emplace(99,std::vector<fp::CleanQuad>{q});
     assert(!BuildKayoRuntimeBatches(groups,runtime,batches));
     assert(batches.size()==1&&batches[0].mesh.faces.size()==4);
+    groups.clear();
+    groups[17].assign(32001,q);
+    assert(BuildKayoRuntimeBatches(groups,runtime,batches));
+    assert(batches.size()==2);
+    size_t faces=0;
+    for(const auto& batch:batches)faces+=batch.mesh.faces.size();
+    assert(faces==64002); // split rather than drop geometry at one-batch limit
 }

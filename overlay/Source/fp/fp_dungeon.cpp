@@ -1967,6 +1967,16 @@ namespace {
  * @brief The caves' own geometry: the ragged crest along the top of every rock face (CrestSegments), the stalagmites
  * of their lone rock tiles, and their wooden fences and the gates in them. `addTri` adds a triangle (BuildCleanGeometry).
  */
+// The native session supplies transition flags (1/2) and protected
+// interaction flags (4). These cells must never be claimed by source props.
+bool HelysProtectedStructure(const HelysArchitectureSlice* helys,Point tile)
+{
+    if(!helys||!helys->nativeOwnership)return false;
+    const auto& flags=*helys->nativeOwnership;
+    return InDungeonBounds(tile)&&flags.size()==size_t(MAXDUNX)*MAXDUNY
+        &&flags[size_t(tile.y)*MAXDUNX+tile.x]!=0;
+}
+
 template <typename AddTri>
 void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchitectureSlice *helys = nullptr)
 {
@@ -2205,7 +2215,8 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 	int stalagmites = 0;
 	for (int y = 0; y < MAXDUNY; y++) {
 		for (int x = 0; x < MAXDUNX; x++) {
-			if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] != CleanKind::Pillar)
+			if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] != CleanKind::Pillar
+                || HelysProtectedStructure(helys,{x,y}))
 				continue;
 			const auto before = quads.size();
 			stalagmites++;
@@ -2275,7 +2286,8 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 		for (int x = 0; x < MAXDUNX; x++) {
 			const Point tile { x, y };
 			const CleanKind kind = KindAt(tile);
-			if (kind != CleanKind::Fence && ((helys && !helys->includeGateFrames) || kind != CleanKind::Doorway))
+			if ((kind != CleanKind::Fence && ((helys && !helys->includeGateFrames) || kind != CleanKind::Doorway))
+                || (kind==CleanKind::Fence&&HelysProtectedStructure(helys,tile)))
 				continue;
 			const auto before = quads.size();
 			fences++;
@@ -2327,7 +2339,7 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 			if (helys && kind == CleanKind::Fence && quads.size() > before) helys->pillarCells.push_back({x,y});
 		}
 	}
-	if (helys) return; // native doors, stairs and their frames remain authoritative
+	if (helys && !helys->includeGateFrames) return; // older structure-only slice
 	// Shoring: posts and beams along the faces of the rock it props.
 	int shored = 0;
 	for (int y = 0; y < MAXDUNY; y++) {
@@ -2337,7 +2349,8 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 				continue;
 			for (const Displacement d : Sides) {
 				const Point front = tile + d;
-				if (!InDungeonBounds(front) || rock(front) || KindAt(front) != CleanKind::Open)
+				if (!InDungeonBounds(front) || rock(front) || KindAt(front) != CleanKind::Open
+                || HelysProtectedStructure(helys,front))
 					continue;
 				shored++;
 				const bool alongX = d.deltaY != 0; // the face runs along x when it faces y
@@ -2355,6 +2368,12 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 	// little out of the face.
 	const CleanOpening stairsOpening = StairsOpening();
 	for (const CleanStairs &stairs : Stairs) {
+        if(helys&&helys->nativeOwnership) {
+            const auto& flags=*helys->nativeOwnership;
+            if(flags.size()!=size_t(MAXDUNX)*MAXDUNY
+                ||(flags[size_t(stairs.tile.y)*MAXDUNX+stairs.tile.x]&7)
+                ||(flags[size_t(stairs.trigger.y)*MAXDUNX+stairs.trigger.x]&3))continue;
+        }
 		const int fx = stairs.trigger.x - stairs.tile.x;
 		const int fy = stairs.trigger.y - stairs.tile.y;
 		const bool xFace = fx != 0; // the face looks towards x (and runs along y)
@@ -2501,7 +2520,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
                 i==Segments-1?opening.spring:CleanOpeningTop(opening,b));
         }
     }
-    if(q.empty()||q.size()>32500)return false;
+    if(q.empty()||q.size()>65000)return false;
     output=std::move(q);
     return true;
 }
@@ -2546,8 +2565,8 @@ bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGround
 static bool HelysSourceStair(const CleanStairs& stair,const std::vector<uint8_t>& native)
 {
     if(native.size()!=size_t(MAXDUNX)*MAXDUNY||!InDungeonBounds(stair.tile)||!InDungeonBounds(stair.trigger))return false;
-    return !native[size_t(stair.tile.y)*MAXDUNX+stair.tile.x]
-        && !native[size_t(stair.trigger.y)*MAXDUNX+stair.trigger.x];
+    return !(native[size_t(stair.tile.y)*MAXDUNX+stair.tile.x]&7)
+        && !(native[size_t(stair.trigger.y)*MAXDUNX+stair.trigger.x]&3);
 }
 
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
@@ -2575,11 +2594,12 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
         if(leveltype==DTYPE_CAVES&&c.kind==CleanKind::Wall) {
             const auto cut=ChamferAt({x,y});c.cutX=int8_t(cut.deltaX);c.cutY=int8_t(cut.deltaY);
         }
-        c.transition=transitions[i]!=0||c.kind==CleanKind::Stairs;
-        c.floorHole=transitions[i]==2;
+        c.transition=(transitions[i]&3)!=0||c.kind==CleanKind::Stairs;
+        c.floorHole=(transitions[i]&3)==2;
         if(c.kind==CleanKind::Stairs&&i<StairsIndex.size()&&StairsIndex[i]>=0) {
             const auto& stair=Stairs[size_t(StairsIndex[i])];
             if(HelysSourceStair(stair,transitions)) c.floorHole=stair.down;
+            else if(!(transitions[i]&3)) { c.kind=CleanKind::Wall;c.transition=false; }
         }
     }
     return BuildHelysTerrainGeometry(MAXDUNX,MAXDUNY,cells,top,
@@ -2589,13 +2609,13 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
 
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes, HelysArchitectureSlice *helys, bool includeGateFrames, const std::vector<uint8_t>* nativeTransitions)
 {
-    if (helys) { *helys = {}; helys->includeGateFrames=includeGateFrames; }
+    if (helys) { *helys = {}; helys->includeGateFrames=includeGateFrames; helys->nativeOwnership=nativeTransitions; }
 	EnsureKindsForLevel();
 	quads.clear();
 	stands.clear();
 	holes.clear();
 	if (IsHell()) {
-		BuildHellGeometry(quads, helys != nullptr);
+		BuildHellGeometry(quads, helys != nullptr,nativeTransitions,helys&&includeGateFrames?&helys->pillarCells:nullptr);
 		if (helys) helys->quadCount = quads.size();
 		return;
 	}
@@ -2855,13 +2875,15 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 	// The pillars, now that the arches resting on them are known (the caves' are stalagmites, below).
     for (int y = 0; y < MAXDUNY; y++)
         for (int x = 0; x < MAXDUNX; x++)
-            if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] == CleanKind::Pillar && leveltype != DTYPE_CAVES && (!IsCatacombs() || helys)) {
+            if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] == CleanKind::Pillar && leveltype != DTYPE_CAVES && (!IsCatacombs() || helys)
+                && !HelysProtectedStructure(helys,{x,y})) {
                 const auto before = quads.size();
                 addPillar(static_cast<float>(x) + 0.5F, static_cast<float>(y) + 0.5F, carrying[static_cast<size_t>(y) * MAXDUNX + x]);
                 if (helys && quads.size() > before) helys->pillarCells.push_back({x,y});
             }
     if (helys) {
         if (leveltype == DTYPE_CAVES) AddCaveGeometry(quads, addTri, helys);
+        if(IsCatacombs()&&includeGateFrames)AddCatacombsGeometry(quads,holes,nativeTransitions,&helys->pillarCells);
         helys->quadCount = quads.size();
         if(!nativeTransitions)return; // old structure-only adapter
     }
@@ -2869,6 +2891,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 	const bool woodenSteps = leveltype == DTYPE_CAVES;
 	for (const CleanStairs &stairs : Stairs) {
         if(helys&&(!nativeTransitions||!HelysSourceStair(stairs,*nativeTransitions)))continue;
+        if(helys)++helys->stairCount;
 		const Vec2 forward { static_cast<float>(stairs.tile.x - stairs.trigger.x), static_cast<float>(stairs.tile.y - stairs.trigger.y) };
 		const Vec2 side { -forward.y, forward.x };
 		const Vec2 centre { static_cast<float>(stairs.tile.x) + 0.5F, static_cast<float>(stairs.tile.y) + 0.5F };

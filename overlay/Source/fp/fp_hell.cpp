@@ -1009,7 +1009,7 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 	}
 }
 
-void BuildHellGeometry(std::vector<CleanQuad> &quads, bool genericOnly)
+void BuildHellGeometry(std::vector<CleanQuad> &quads, bool genericOnly,const std::vector<uint8_t>* nativeOwnership,std::vector<Point>* covered)
 {
 	using P3 = std::array<float, 3>;
 	const CleanKind *kinds = CleanKindMap();
@@ -1245,18 +1245,25 @@ void BuildHellGeometry(std::vector<CleanQuad> &quads, bool genericOnly)
 			it->second.facing = add(it->second.facing, facing);
 		}
 	}
-	if (genericOnly) {
-        // Keep only the reusable tube generator's trims and plain vertical supports.
-        // No art cutouts, art-traced silhouettes, crowns or themed sculpture.
-        for (const auto &[key, post] : posts) {
+    if(genericOnly) {
+        // Original procedural spine/tube construction; do not extract art
+        // crowns, trace spike silhouettes or replace protected interactions.
+        for(const auto& [key,post]:posts) {
             (void)key;
-            P3 p = post.at;
-            P3 facing = post.facing;
-            facing[2] = 0;
-            facing = unit(facing);
-            p = add(p, mul(facing, PostOut));
-            P3 top = p; top[2] = WallTop + BeamLift;
-            addTube({p,top},{PostBody,PostBody},6,CleanSurface::Pillar,true,true);
+            P3 facing=post.facing;facing[2]=0;
+            facing=unit(std::abs(facing[0])+std::abs(facing[1])>1e-3f?facing:P3{1,0,0});
+            const P3 along{-facing[1],facing[0],0};
+            const P3 at=add(post.at,mul(facing,PostOut));
+            addSpine(at[0],at[1],WallTop+PostAbove,PostBody,PostJoint,along,facing,.62f,false);
+        }
+        if(covered)for(int y=0;y<MAXDUNY;++y)for(int x=0;x<MAXDUNX;++x) {
+            const size_t i=size_t(y)*MAXDUNX+x;
+            if(kinds[i]!=CleanKind::Pillar || (nativeOwnership&&nativeOwnership->size()==size_t(MAXDUNX)*MAXDUNY&&(*nativeOwnership)[i]))continue;
+            const size_t before=quads.size();
+            const bool alongX=((x+y)&1)==0;
+            addSpine(float(x)+.5f,float(y)+.5f,ColumnHeight,ColumnBody,ColumnJoint,
+                alongX?P3{1,0,0}:P3{0,1,0},alongX?P3{0,1,0}:P3{1,0,0},.95f,false);
+            if(quads.size()>before)covered->push_back({x,y});
         }
         return;
     }

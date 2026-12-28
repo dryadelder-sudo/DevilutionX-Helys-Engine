@@ -153,7 +153,8 @@ bool CatacombsArtTexture(CleanSurface surface, CleanSourceTexture &out);
  * round their towers, the stairs down in their trenches (the floor cut open over them: `holes`, x0, y0, x1, y1), the
  * scaffolds. (Their towers are drawn by the wall pass: TowerColumn.)
  */
-void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<float, 4>> &holes);
+void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<float, 4>> &holes,
+    const std::vector<uint8_t>* nativeOwnership = nullptr, std::vector<Point>* coveredScaffolds = nullptr);
 
 /**
  * @brief The flame of a wall torch (its sprite's animation without the iron and wood the frames share), on top of its

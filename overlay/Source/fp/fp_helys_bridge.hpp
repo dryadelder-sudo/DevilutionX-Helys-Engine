@@ -101,8 +101,12 @@ using KayoRuntimeMaterialProvider=PropMaterialAtlas (*)(int key);
 bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& groups,
     KayoRuntimeMaterialProvider material,std::vector<KayoWorldInstance>& output);
 
+struct KayoSourceAdmission {
+    const char* reason="not attempted";
+    size_t terrain=0, structures=0, runtime=0, stairs=0;
+};
 bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
-    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures);
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report);
 
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells);

@@ -1161,7 +1161,8 @@ bool CatacombsArtTexture(CleanSurface surface, CleanSourceTexture &out)
 	}
 }
 
-void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<float, 4>> &holes)
+void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<float, 4>> &holes,
+    const std::vector<uint8_t>* nativeOwnership, std::vector<Point>* coveredScaffolds)
 {
 	using P3 = std::array<float, 3>;
 	const float ceiling = CleanCeiling();
@@ -1172,6 +1173,7 @@ void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<
 	CeilingHoles.clear();
 	int spirals = 0;
 	int pits = 0;
+    if(!coveredScaffolds) {
 	for (int y = 0; y < MAXDUNY; y++) {
 		for (int x = 0; x < MAXDUNX; x++) {
 			const Point tile { x, y };
@@ -1339,6 +1341,7 @@ void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<
 			pits++;
 		}
 	}
+    } // source stair ownership is separate in the shared-scene adapter
 	// The scaffolds: on each of their front tiles, against the wall behind it.
 	auto add3 = [](P3 a, P3 b) { return P3 { a[0] + b[0], a[1] + b[1], a[2] + b[2] }; };
 	auto mul3 = [](P3 a, float k) { return P3 { a[0] * k, a[1] * k, a[2] * k }; };
@@ -1375,7 +1378,8 @@ void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<
 		for (int x = 0; x < MAXDUNX; x++) {
 			const Point tile { x, y };
 			const int id = MegatileAt(tile);
-			if (kinds[static_cast<size_t>(y) * MAXDUNX + x] != CleanKind::Prop || !IsScaffoldTile(id))
+			if (kinds[static_cast<size_t>(y) * MAXDUNX + x] != CleanKind::Prop || !IsScaffoldTile(id)
+                ||(nativeOwnership&&nativeOwnership->size()==size_t(MAXDUNX)*MAXDUNY&&(*nativeOwnership)[size_t(y)*MAXDUNX+x]))
 				continue;
 			// The wall it stands against: the neighbour that is a wall (a scaffold's tiles run along it).
 			Displacement toWall { 0, 0 };
@@ -1434,8 +1438,10 @@ void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<
 				addBeam(at(0.05F, 0.35F, b), at(0.95F, 0.8F, b), b, 0.5F);
 			}
 			scaffolds++;
+            if(coveredScaffolds)coveredScaffolds->push_back(tile);
 		}
 	}
+    if(coveredScaffolds)return; // live native torches are not claimed by static source scaffolds
 	// The wall torches (see TorchPlate*): meshes in the design of their sprites, their flames sprites (CatacombsTorchFlame).
 	/** A tube from a to b, radii ra and rb, its wood laid on along it (u 0..1) and round it (v0..v1); ends closed if asked. */
 	auto addTube = [&](P3 a, P3 b, float ra, float rb, CleanSurface surface, float v0, float v1, bool capA, bool capB) {

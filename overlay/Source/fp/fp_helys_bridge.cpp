@@ -87,42 +87,59 @@ bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& gro
     output=std::move(staged);return true;
 }
 
-bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
-    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures)
+// Bounded source batches prevent a detailed crest or a large map from
+// invalidating an otherwise valid scene at the single-batch triangle limit.
+static bool AppendSourceQuads(const std::vector<fp::CleanQuad>& input,size_t count,
+    std::vector<KayoWorldInstance>& output)
 {
-    if(!fp::IsCleanDungeon())return false;
+    if(count>input.size()||count>130000)return false;
+    for(size_t offset=0;offset<count;) {
+        const size_t n=std::min(size_t(32000),count-offset);
+        std::vector<fp::CleanQuad> chunk(input.begin()+offset,input.begin()+offset+n);
+        KayoDirectScene scene;
+        std::vector<KayoWorldInstance> batches;
+        if(!AdaptKayoArchitecture(chunk,n,1,1,fp::PrepareCleanSampler,scene)
+            ||!BuildKayoDirectScene(scene,batches))return false;
+        output.reserve(output.size()+batches.size());
+        for(auto& batch:batches)output.push_back(std::move(batch));
+        offset+=n;
+    }
+    return true;
+}
+
+bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report)
+{
+    report={};
+    if(!fp::IsCleanDungeon()){report.reason="unsupported theme";return false;}
     fp::PrepareHelysCleanDungeon();
     std::vector<fp::CleanQuad> terrain,quads;
     std::vector<Point> stands;
     std::vector<std::array<float,4>> holes;
     fp::HelysArchitectureSlice slice;
-    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain))return false;
+    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain)){report.reason="terrain geometry rejected";return false;}
+    report.terrain=terrain.size();
     fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
-    KayoDirectScene scene;
-    std::vector<KayoWorldInstance> batches,extra,special;
+    report.structures=slice.quadCount;report.stairs=slice.stairCount;
+    std::vector<KayoWorldInstance> batches,special;
     std::map<int,std::vector<fp::CleanQuad>> runtime;
     std::vector<fp::CleanQuad> generic;
     generic.reserve(terrain.size());
     for(const auto& q:terrain) {
-        if(q.runtimeMaterial>=0)runtime[q.runtimeMaterial].push_back(q);
+        if(q.runtimeMaterial>=0){runtime[q.runtimeMaterial].push_back(q);++report.runtime;}
         else generic.push_back(q);
     }
-    if(!generic.empty()&&(!AdaptKayoArchitecture(generic,generic.size(),1,1,fp::PrepareCleanSampler,scene)
-        ||!BuildKayoDirectScene(scene,batches)))return false;
+    if(!generic.empty()&&!AppendSourceQuads(generic,generic.size(),batches)){report.reason="generic terrain material or batch rejected";return false;}
     if(!runtime.empty()) {
-        if(!BuildKayoRuntimeBatches(runtime,material,special))return false;
+        if(!BuildKayoRuntimeBatches(runtime,material,special)){report.reason="runtime materials rejected";return false;}
         batches.reserve(batches.size()+special.size());
         for(auto& batch:special)batches.push_back(std::move(batch));
     }
-    if(batches.empty())return false;
-    if(slice.quadCount) {
-        if(!AdaptKayoArchitecture(quads,slice.quadCount,1,1,fp::PrepareCleanSampler,scene)
-            ||!BuildKayoDirectScene(scene,extra))return false;
-        batches.reserve(batches.size()+extra.size());
-        for(auto& batch:extra)batches.push_back(std::move(batch));
-    }
+    if(batches.empty()){report.reason="empty terrain";return false;}
+    if(slice.quadCount&&!AppendSourceQuads(quads,slice.quadCount,batches)){report.reason="structure material or batch rejected";return false;}
     output=std::move(batches);
     structures=std::move(slice.pillarCells);
+    report.reason="accepted";
     return true;
 }
 
