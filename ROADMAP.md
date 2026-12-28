@@ -1,3 +1,14 @@
+## Real Kayo surface material and sky update
+
+- Actual generic FPT1 material records now bundled for the 3D terrain
+  source; CPU/Vulkan common scene consumes cathedral/caves/crypt core
+  surfaces. More decorative materials await a complete authorized
+  geometry provider. No copied exact game model or stock scene bundled.
+- Kayo's original procedural Hell sky enabled; BTSX sky excluded.
+  Existing Helys town sky and gameplay overlays retained.
+- Real-world geometry and side-by-side renderer/device parity remain a
+  separate unfinished gate. Keep Helys legacy generators locked.
+
 ## Direct world priority
 
 Use authorized local Kayo-compatible world producer geometry directly under

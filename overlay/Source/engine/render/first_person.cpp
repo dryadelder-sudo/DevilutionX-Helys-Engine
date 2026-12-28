@@ -73,6 +73,7 @@
 #include "engine/render/first_person_kayo_mesh.hpp"
 #include "engine/render/first_person_kayo_world.hpp"
 #include "engine/render/first_person_kayo_direct.hpp"
+#include "engine/render/first_person_kayo_surfaces.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
 #include "utils/sdl_wrap.h"
@@ -524,6 +525,8 @@ int FloorPiece = 0;
 int WallPiece = 0;
 std::array<int, 2> WallMaterialPiece {};
 std::array<uint8_t, 64 * 64> CeilingMaterial {};
+KayoSurfaceTiles KayoSurfaceMaterials;
+PropMaterialAtlas KayoHellSky;
 std::array<uint8_t, 64 * 128> PlainWallMaterial {};
 int PlainWallPiece = 0;
 int PlainWallFace = 0;
@@ -1301,6 +1304,35 @@ Texture &GetTexture(int piece)
 	return texture;
 }
 
+bool ReadKayoBundledAsset(const std::string& path,std::vector<uint8_t>& bytes)
+{
+    size_t size=0;auto file=OpenAsset(path,size);
+    if(!file.ok()||size<8||size>KayoPackLimit)return false;
+    bytes.resize(size);return file.read(bytes.data(),bytes.size());
+}
+void PrepareKayoBundledSurfaces()
+{
+    KayoSurfaceMaterials={};KayoHellSky={};
+    if(leveltype==DTYPE_HELL) {
+        std::vector<uint8_t> sky;
+        if(ReadKayoBundledAsset("kayo/hellsky.khs",sky))ParseKayoSky(sky,KayoHellSky);
+    }
+    const char* theme=leveltype==DTYPE_CATHEDRAL?"cathedral":leveltype==DTYPE_CRYPT?"crypt":leveltype==DTYPE_CAVES?"caves":nullptr;
+    if(!theme)return;
+    const int parts=leveltype==DTYPE_CATHEDRAL?3:leveltype==DTYPE_CRYPT?2:4;
+    TownVolumePalette palette{};
+    for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+    KayoFptMaterials materials;
+    for(int part=0;part<parts;++part) {
+        std::vector<uint8_t> bytes;
+        if(!ReadKayoBundledAsset(std::string("kayo/")+theme+"-"+std::to_string(part)+".fpt",bytes)
+            ||!ParseKayoFpt(bytes,palette,materials))return;
+    }
+    KayoSurfaceMaterials=BakeKayoSurfaceTiles(materials,theme,RoomHeight);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO bundled materials="+std::to_string(materials.size())+(KayoSurfaceMaterials.valid?" active":" fallback"));
+#endif
+}
 void FindTerrainDefaults()
 {
 	if (FloorPiece != 0)
@@ -1379,6 +1411,7 @@ void FindTerrainDefaults()
 			if (color == 0) color = GetTexture(FloorPiece).floor[y * 64 + x];
 			CeilingMaterial[y * 64 + x] = color;
 		}
+    PrepareKayoBundledSurfaces();
 	LogVerbose("First person: materials floor={}, walls={}/{}", FloorPiece, WallMaterialPiece[0], WallMaterialPiece[1]);
 	BuildStairways();
 }
@@ -3315,6 +3348,11 @@ void BeginSceneCapture(int width,int height,double focal,double horizon)
         scene.view={Camera,Yaw,Pitch,ViewEyeHeight(),RoomHeight,PlaneScale,focal,horizon,FarPlane,width,height,IsoCapture,IsoScreenOriginX,!IsoCapture};
         scene.town=leveltype==DTYPE_TOWN||NativeBenchActive();
         scene.skyColor=scene.town?PAL16_BLUE+15:0;
+        scene.skyImage=NoMaterial;
+        if(leveltype==DTYPE_HELL&&KayoHellSky.Valid()) {
+            scene.skyImage=scene.materials.Intern(KayoHellSky.pixels.data(),KayoHellSky.width,KayoHellSky.height,true);
+            scene.skyColor=KayoHellSky.pixels[KayoHellSky.pixels.size()/2];
+        }
         for(size_t n=0;n<scene.palette.size();++n) {
             const auto &c=system_palette[n];
             scene.palette[n]={c.r,c.g,c.b};
@@ -3395,6 +3433,14 @@ void FinishSceneCapture()
         scene.floorFallback=scene.materials.Intern(fallback->floor.data(),64,64,true);
         scene.ceiling=scene.materials.Intern(CeilingMaterial.data(),64,64,true);
         scene.wallFallback=scene.materials.Intern(PlainWallMaterial.data(),64,128,true);
+        std::array<MaterialId,4> kayoFloors{},kayoCeilings{};
+        std::array<MaterialId,2> kayoWalls{};
+        kayoFloors.fill(NoMaterial);kayoCeilings.fill(NoMaterial);kayoWalls.fill(NoMaterial);
+        if(KayoSurfaceMaterials.valid&&!blank) {
+            const auto bind=[&](const PropMaterialAtlas& m){return m.Valid()?scene.materials.Intern(m.pixels.data(),m.width,m.height,true):NoMaterial;};
+            for(size_t i=0;i<4;++i){kayoFloors[i]=bind(KayoSurfaceMaterials.floor[i]);kayoCeilings[i]=bind(KayoSurfaceMaterials.ceiling[i]);}
+            for(size_t i=0;i<2;++i)kayoWalls[i]=bind(KayoSurfaceMaterials.wall[i]);
+        }
         const int paddedRange = range + (scene.liveCapture ? 4 : 0);
         scene.x0 = centerX - paddedRange; scene.x1 = centerX + paddedRange + 1;
         scene.y0 = centerY - paddedRange; scene.y1 = centerY + paddedRange + 1;
@@ -3424,12 +3470,16 @@ void FinishSceneCapture()
             c.surface=TownSurfaceAt(x,y);
             if(c.surface==SurfaceType::Water||c.surface==SurfaceType::Bridge)
                 c.floor=scene.materials.Intern(SurfaceMaterial(c.surface).data(),64,64,true);
+            else if(kayoFloors[KayoTilePhase(x,y)]!=NoMaterial)c.floor=kayoFloors[KayoTilePhase(x,y)];
             else if(const auto *texture=EnsureCaptureTexture(ResolveFloorArt(x,y)))
                 c.floor=scene.materials.Intern(texture->floor.data(),64,64,true);
             else ++scene.missingTerrainMaterials;
             if(blank){c.solidWall=false;c.floorHole=false;scene.cells.push_back(c);continue;}
+            c.ceiling=kayoCeilings[KayoTilePhase(x,y)];
             if(c.solidWall) {
-                if(const auto *texture=EnsureCaptureTexture(ResolveWallPiece(x,y))) {
+                if(kayoWalls[0]!=NoMaterial) {
+                    c.walls[0]=kayoWalls[(y%2+2)%2];c.walls[1]=kayoWalls[(x%2+2)%2];
+                } else if(const auto *texture=EnsureCaptureTexture(ResolveWallPiece(x,y))) {
                     for(int face=0;face<2;++face)
                         if(UseNativeWall(*texture,face))c.walls[face]=scene.materials.Intern(texture->wall[face].data(),64,128,true);
                 } else ++scene.missingTerrainMaterials;
@@ -4543,6 +4593,7 @@ void FirstPersonResetLevel()
 	FirstPersonReleaseMouse();
 	CameraReady = false;PendingIsoFacing.reset();
 	TileTextures.clear();
+    KayoSurfaceMaterials={};KayoHellSky={};
 	TileTextureLookup.fill(nullptr);
 	SpriteCache.clear();
 	ArchTextures.clear();
@@ -9126,7 +9177,7 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
 {
     // At nonzero pitch the column raycaster cannot cover the full frustum.
     // Collect the same model-space scene as Vulkan; no duplicated world.
-    if(std::abs(Pitch)<1e-8&&!KayoWholeWorldActive())return false;
+    if(std::abs(Pitch)<1e-8&&!KayoWholeWorldActive()&&!KayoSurfaceMaterials.valid&&!KayoHellSky.Valid())return false;
     const auto prior=SceneSequence;
     struct CaptureGuard {
         CaptureGuard(){CollectOnly=true;}
@@ -9143,7 +9194,15 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
         if(CaptureFailed||!LastScene||LastScene->sequence<=prior||!LastScene->Complete())return false;
         const auto& scene=*LastScene;
         depths.assign(size_t(out.w())*out.h(),FarPlane);
-        for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=scene.town?scene.skyColor:0;
+        if(scene.skyImage!=NoMaterial) {
+            const auto& sky=scene.materials.Get(scene.skyImage);
+            for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x) {
+                const auto uv=KayoPanoramaUv(scene.view,x+.5,y+.5);
+                const int u=std::clamp(int((uv.x-std::floor(uv.x))*sky.width),0,sky.width-1);
+                const int v=std::clamp(int(uv.y*sky.height),0,sky.height-1);
+                out[{x,y}]=sky.pixels[size_t(v)*sky.width+u];
+            }
+        } else for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=scene.town?scene.skyColor:0;
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon-Pitch*focal,focal,height,Pitch};
         const auto shade=[](uint8_t c,int light){return Shade(c,light);};
         EmitSceneWorld(scene,[&](const WorldSurfaceTriangle& face){
@@ -9513,11 +9572,12 @@ void DrawFirstPerson(const Surface &output)
     pixelDepths.resize(static_cast<size_t>(width)*out.h());
     BeginSceneCapture(width,height,focal,horizon);
     const bool blank=ArchitectureBlankActive();
-    const bool openSky=leveltype==DTYPE_TOWN||NativeBenchActive();
+    const bool openSky=leveltype==DTYPE_TOWN||NativeBenchActive()||KayoHellSky.Valid();
+    const uint8_t fallbackSky=KayoHellSky.Valid()?KayoHellSky.pixels[KayoHellSky.pixels.size()/2]:PAL16_BLUE+15;
 
     if(KayoWholeWorldActive()) {
         std::fill(pixelDepths.begin(),pixelDepths.end(),FarPlane);
-        for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=openSky?PAL16_BLUE+15:0;
+        for(int y=0;y<out.h();++y)for(int x=0;x<out.w();++x)out[{x,y}]=openSky?fallbackSky:0;
     } else {
 	// Floor and ceiling casting: square textures recovered directly from every active Diablo tileset.
 	for (int y = 0; y < out.h(); ++y) {
@@ -9536,7 +9596,7 @@ void DrawFirstPerson(const Surface &output)
 		for (int x = 0; x < width; ++x, point = point + step) {
 			pixelDepths[y * width + x] = static_cast<float>(!floor && openSky ? FarPlane : distance);
 			if (distance >= FarPlane || (!floor && openSky)) {
-				out[{ x, y }] = openSky && !floor ? PAL16_BLUE + 15 : 0;
+				out[{ x, y }] = openSky && !floor ? fallbackSky : 0;
 				continue;
 			}
 			const int tx = Tile(point.x);

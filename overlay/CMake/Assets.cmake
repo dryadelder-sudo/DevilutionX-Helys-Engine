@@ -44,6 +44,17 @@ if (Gettext_FOUND)
 endif()
 
 set(devilutionx_assets
+  kayo/cathedral-0.fpt
+  kayo/cathedral-1.fpt
+  kayo/cathedral-2.fpt
+  kayo/caves-0.fpt
+  kayo/caves-1.fpt
+  kayo/caves-2.fpt
+  kayo/caves-3.fpt
+  kayo/crypt-0.fpt
+  kayo/crypt-1.fpt
+  kayo/hell-0.fpt
+  kayo/hellsky.khs
   two_fronts/models/pistol.hwm
   two_fronts/models/sniper.hwm
   two_fronts/models/minigun.hwm

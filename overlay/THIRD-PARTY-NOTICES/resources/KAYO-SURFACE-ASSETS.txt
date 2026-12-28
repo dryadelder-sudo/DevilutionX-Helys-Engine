@@ -1,0 +1,26 @@
+Kayo-b / DevilutionX1p — https://github.com/Kayo-b/DevilutionX1p
+Source revision d626d1563d1d8b2e28f81511e1b701db52bab89b.
+Source asset credits:
+https://github.com/Kayo-b/DevilutionX1p/blob/d626d1563d1d8b2e28f81511e1b701db52bab89b/assets/fp/CREDITS.md
+
+FPT1 surface records: dungeontex.bin, Git blob
+740bb39cb1df17005f8603c0e03ce916b30908b3.
+Included as unchanged generic RGB material records, split by theme into
+bounded .fpt files. Noncommercial, free distribution only. Source authors
+credited by Kayo: Ed The Russian (Nexus Mods Skyrim mod 67266);
+Dmitriy Chugai / texturelib, Lugher Texture, SeamlessTextures,
+10ravens, Spiral Graphics, mb3d, texturez, borysses, Obsidian Dawn.
+CC0 1.0 entries: Screaming Brain Studios Tiny Texture Pack 2 (Elements_11,
+Elements_12, Stone_07, Stone_08, Stone_13, Stone_14, Dirt_05, Dirt_06).
+Maintainer confirmed permission for the referenced materials and their
+noncommercial use. No original game art is present in dungeontex.bin per
+upstream credits. Kayo's grade and resize are part of the credited records.
+
+Procedural hell sky: Kayo's hellsky.bin, Git blob
+bc149616fe61d916cfb8268a91078cfb28a02686. Upstream states noise and
+gradients only, code under SUL 1.0. Helys changes: project the procedural
+index field to an equirectangular panorama, omit the embedded original
+game palette, sample through existing renderer using the user's loaded
+palette. No BTSX sky.bin, BTSX asset, Daggerfall data, recreated game
+models, or stock level geometry included. Import reproduction script:
+tools/architecture/import_kayo_surface_pack.py.

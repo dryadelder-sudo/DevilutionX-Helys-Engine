@@ -87,6 +87,15 @@ struct SceneView {
     double screenOriginX=0;
     bool perspectivePitch=false;
 };
+inline Vec2 KayoPanoramaUv(const SceneView& view,double x,double y)
+{
+    const auto basis=PerspectiveBasis::FromSlope(view.perspectivePitch?view.pitch:0.);
+    const double center=view.perspectivePitch?view.horizon-view.pitch*view.focal:view.horizon;
+    const double side=(x-view.width*.5)/view.focal,down=(y-center)/view.focal;
+    const double forward=basis.cosine+basis.sine*down,z=basis.sine-basis.cosine*down;
+    const double elev=std::atan2(z,std::hypot(forward,side));
+    return {(view.yaw+std::atan2(side,forward))/(2*Pi),std::clamp((Pi*.5-elev)/(Pi*.5+Pi/16),0.,1.-1./512)};
+}
 struct SceneTriangle {
     std::array<MeshVertex,3> vertices;
     MaterialId image;
@@ -100,6 +109,7 @@ struct SceneCell {
     int nativeLight;
     bool solidWall, floorHole;
     SurfaceType surface=SurfaceType::Native;
+    MaterialId ceiling=NoMaterial; // optional phase-dependent authored surface
 };
 struct ScenePanel {
     int x,y,face;
@@ -161,6 +171,7 @@ struct SceneFrame {
     int x0=0,y0=0,x1=0,y1=0;
     MaterialId floorFallback=NoMaterial,ceiling=NoMaterial,wallFallback=NoMaterial;
     uint8_t skyColor=0;
+    MaterialId skyImage=NoMaterial;
     size_t missingTerrainMaterials=0,missingPanelMaterials=0,invalidTiles=0,invalidMeshTriangles=0;
     bool Complete()const{return missingTerrainMaterials==0&&missingPanelMaterials==0&&invalidTiles==0&&invalidMeshTriangles==0;}
     std::array<std::array<uint8_t,3>,256> palette {};
@@ -228,9 +239,9 @@ void EmitSceneTerrain(const SceneFrame &scene,Submit &&submit)
         if(!c.floorHole)
             submit(TerrainFace{{MeshVertex{a,floorZ,0,0},MeshVertex{b,floorZ,1,0},MeshVertex{e,floorZ,1,1},MeshVertex{d,floorZ,0,1}},
                 c.floor,scene.floorFallback,TerrainKind::Floor,c.x,c.y,false,c.x,c.y});
-        if(!scene.town&&!scene.view.isometric)
+        if(!scene.town&&scene.skyImage==NoMaterial&&!scene.view.isometric)
             submit(TerrainFace{{MeshVertex{a,z,0,0},MeshVertex{d,z,0,1},MeshVertex{e,z,1,1},MeshVertex{b,z,1,0}},
-                scene.ceiling,scene.floorFallback,TerrainKind::Ceiling,c.x,c.y,false,c.x,c.y});
+                c.ceiling==NoMaterial?scene.ceiling:c.ceiling,scene.floorFallback,TerrainKind::Ceiling,c.x,c.y,false,c.x,c.y});
         // Raised banks and bridge sides between the dry deck/ground and
         // recessed water. Emit each edge once from its higher owner.
         if (!c.floorHole && !c.solidWall) {

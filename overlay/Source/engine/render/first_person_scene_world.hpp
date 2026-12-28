@@ -91,7 +91,7 @@ public:
         const auto matchesCell = [](const SceneCell &a, const SceneCell &b) {
             return a.x == b.x && a.y == b.y && a.solidWall == b.solidWall && a.floorHole == b.floorHole && a.surface == b.surface;
         };
-        if (bounds_ != bounds || town_ != scene.town || iso_ != scene.view.isometric || roomHeight_ != scene.view.roomHeight
+        if (bounds_ != bounds || town_ != scene.town || sky_ != (scene.skyImage!=NoMaterial) || iso_ != scene.view.isometric || roomHeight_ != scene.view.roomHeight
             || !std::equal(topology_.begin(), topology_.end(), scene.cells.begin(), scene.cells.end(), matchesCell)) {
             faces_.clear();
             EmitSceneTerrain(scene, [&](TerrainFace face) {
@@ -100,7 +100,7 @@ public:
             });
             topology_ = scene.cells;
             bounds_ = bounds;
-            town_ = scene.town;
+            town_ = scene.town;sky_=scene.skyImage!=NoMaterial;
             iso_ = scene.view.isometric;
             roomHeight_ = scene.view.roomHeight;
         }
@@ -110,7 +110,7 @@ public:
             if (owner == nullptr)
                 throw std::runtime_error("Invalid cached terrain face owner");
             face.image = (face.kind == TerrainKind::Floor || face.kind == TerrainKind::Bank) ? owner->floor
-                : face.kind == TerrainKind::Ceiling ? scene.ceiling : owner->walls[face.side];
+                : face.kind == TerrainKind::Ceiling ? (owner->ceiling==NoMaterial?scene.ceiling:owner->ceiling) : owner->walls[face.side];
             face.fallback = face.kind == TerrainKind::Wall ? scene.wallFallback : scene.floorFallback;
             submit(face);
         }
@@ -118,7 +118,7 @@ public:
 
 private:
     std::array<int, 4> bounds_ {};
-    bool town_ = false, iso_ = false;
+    bool town_ = false, iso_ = false, sky_=false;
     double roomHeight_ = 0;
     std::vector<SceneCell> topology_;
     std::vector<TerrainFace> faces_;

@@ -1,3 +1,12 @@
+## Bundled Kayo surface/sky inventory
+
+The public source now includes 11 Kayo generic asset files under
+`assets/kayo/`, explicitly enumerated in `CMake/Assets.cmake`, with
+KAYO-SURFACE-ASSETS.txt copied to recipient notices. Do not ship BTSX
+sky.bin, original game palette, Clay or game-specific recreated meshes.
+The source is noncommercial as outlined in the asset notice. Do not
+advance the release pin until the whole-world acceptance gate is met.
+
 ## Retired Clay asset policy
 
 For the Kayo routing checkpoint, no `static-assets/architecture/` files

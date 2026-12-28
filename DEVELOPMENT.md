@@ -1,3 +1,15 @@
+## Bundled Kayo generic surface/sky data
+
+`first_person_kayo_surfaces.hpp` validates FPT1 and KHS1 assets.
+`PrepareKayoBundledSurfaces` loads the material theme at native level
+initialization and binds high-resolution periodic material tiles in
+`FinishSceneCapture`; it never overwrites original 2D assets or reconstructs
+native levels. The portable CPU scene path and direct Vulkan consume the
+same surfaces. Hell KHS1 uses a sky panorama sampled from view direction;
+no source-game palette or BTSX sky ships. See KAYO-SURFACE-ASSETS.txt and
+`tools/architecture/import_kayo_surface_pack.py` for provenance and exact
+reproduction. Geometry provider and native/device validation still required.
+
 ## Direct provider contract
 
 `first_person_kayo_direct.hpp` accepts producer-owned world-space quads and

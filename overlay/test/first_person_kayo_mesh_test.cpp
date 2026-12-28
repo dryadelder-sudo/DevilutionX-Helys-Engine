@@ -1,4 +1,6 @@
 #include "engine/render/first_person_kayo_direct.hpp"
+#include "engine/render/first_person_kayo_surfaces.hpp"
+#include <fstream>
 #include "engine/render/first_person_math.hpp"
 #include "engine/render/first_person_world_probe.hpp"
 #include <cassert>
@@ -128,6 +130,40 @@ int main(){
         assert(m.light==0&&m.pixels[0]==8&&m.width==2&&m.height==2);
         direct.quads.front().material=7;
         assert(!BuildKayoDirectScene(direct,world)&&world.size()==1);
+    }
+    {
+        // Check the actual shipped generic FPT1 records and procedural sky.
+        KayoFptMaterials materials;
+        const auto read=[](const std::string& path){
+            std::ifstream in(path,std::ios::binary);assert(in);
+            return std::vector<uint8_t>(std::istreambuf_iterator<char>(in),{});
+        };
+        for(const auto& part:std::array<std::pair<const char*,int>,4>{{{"cathedral",3},{"crypt",2},{"caves",4},{"hell",1}}})
+            for(int i=0;i<part.second;++i)assert(ParseKayoFpt(read(std::string("assets/kayo/")+part.first+"-"+std::to_string(i)+".fpt"),palette,materials));
+        assert(materials.size()==33);
+        assert(materials.at("caves/floor").indexed.width==512&&materials.at("caves/floor").across==2);
+        for(const auto* theme:{"cathedral","crypt","caves"}) {
+            auto surfaces=BakeKayoSurfaceTiles(materials,theme,2.6);
+            assert(surfaces.valid&&surfaces.floor[3].Valid()&&surfaces.wall[1].Valid());
+        }
+        PropMaterialAtlas sky;
+        assert(ParseKayoSky(read("assets/kayo/hellsky.khs"),sky)&&sky.width==1024&&sky.height==256);
+        SceneFrame scene;scene.view.camera={0,0};scene.view.yaw=0;scene.view.width=160;scene.view.height=120;
+        scene.view.focal=100;scene.view.horizon=60;scene.view.eyeHeight=1;scene.view.roomHeight=3;scene.view.farPlane=24;
+        scene.view.perspectivePitch=true;
+        const auto uv=KayoPanoramaUv(scene.view,80,60);assert(std::abs(uv.x)<1e-8);
+        scene.view.yaw=Pi/2;assert(std::abs(KayoPanoramaUv(scene.view,80,60).x-.25)<1e-8);
+        scene.palette=palette;scene.lighting.resize(1);
+        for(unsigned i=0;i<256;++i)scene.lighting[0][i]=uint8_t(i);
+        scene.skyImage=scene.materials.Intern(sky.pixels.data(),sky.width,sky.height,true);
+        const uint8_t c=5;scene.floorFallback=scene.ceiling=scene.wallFallback=scene.materials.Intern(&c,1,1);
+        scene.x0=0;scene.x1=1;scene.y0=0;scene.y1=1;
+        scene.cells.push_back({0,0,scene.floorFallback,{scene.wallFallback,scene.wallFallback},0,false,false});
+        unsigned floors=0,ceilings=0;
+        EmitSceneTerrain(scene,[&](const TerrainFace& f){floors+=f.kind==TerrainKind::Floor;ceilings+=f.kind==TerrainKind::Ceiling;});
+        assert(floors==1&&ceilings==0);
+        const auto gpu=BuildWorldProbeGeometry(scene,true,true);
+        assert(gpu.skyVertices==32*24*6&&gpu.vertices.front().flags==4&&gpu.vertices.front().light==0);
     }
     assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);
     assert(ClampLookPitch(100)==MaxLookPitch&&ClampLookPitch(-100)==-MaxLookPitch);

@@ -1,5 +1,40 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — actual Kayo surface textures and procedural Hell sky (unbuilt)
+
+Maintainer requested the permitted real data under Helys Vulkan and clarified
+BTSX sky must be excluded, Kayo's original non-BTSX Hell sky included.
+Parent source a4bd653e65a6f2022406f292ee127c8c01c84149. Reviewed upstream
+d626d1563d1d8b2e28f81511e1b701db52bab89b. Actual generic surface texture
+records (33 entries, source dungeontex.bin blob
+740bb39cb1df17005f8603c0e03ce916b30908b3) imported byte-for-byte, split
+into ten bounded FPT1 theme files. Kayo's procedural hellsky.bin blob
+bc149616fe61d916cfb8268a91078cfb28a02686 converted to 1024x256 indexed
+panorama without embedded original-game palette. Runtime uses local native
+palette and camera yaw/pitch. No BTSX sky.bin, Clay, protected recreated
+model pack or original level layouts included.
+
+The actual Kayo wall/floor/ceiling materials now feed the common CPU/Vulkan
+scene for cathedral, caves and crypt, using source repeat sizes and phase
+tiles while retaining native geometry, mask/sprite layers, input and
+collision. Decorative FPT materials remain in the asset catalog for an
+authorized geometry provider; not all are bound in the current native
+terrain route. Hell panorama renders as background with no native ceiling;
+existing Helys town sky is unchanged. Actual Hell bone material records
+are included in the FPT catalog but not used as a replacement floor/wall.
+The sky uses base-level indexed sampling and the loaded game palette,
+so exact per-pixel Kayo parity is unverified. No new model generators.
+
+Verified source byte hashes, 33 FPT records, 11 CMake assets, exact asset
+reproduction with the import tool, strict Kayo/scene/world-core/Horizon
+C++ tests. No native compile, Android installation or side-by-side device
+test yet. Full Kayo Tristram / dungeon geometry provider not linked and
+no claim of identical visual reconstruction. No new CI pin or release
+build because the previously requested whole-world parity gate remains
+incomplete. Next: attach a complete authorized local world geometry
+producer and device-test actual sky/materials plus Horizon.
+
+
 ## 2026-12-28 — direct Kayo-compatible Vulkan interface (unbuilt)
 
 Maintainer clarified: use Kayo world geometry under Helys Vulkan, keep Helys

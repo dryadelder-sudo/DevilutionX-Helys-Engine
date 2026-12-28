@@ -702,7 +702,21 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
     result.height=unsigned(std::max(1.0,std::round(view.height*scale)));
     if(textured)result.material.Init(scene, atlas);
     // Town sky uses the actual palette, only above the captured horizon.
-    if(textured&&scene.town&&!view.isometric) {
+    if(textured&&scene.skyImage!=NoMaterial&&!view.isometric) {
+        const auto image=result.material.Add(scene,scene.skyImage,images);
+        constexpr int cols=32,rows=24;
+        const auto vertex=[&](int x,int y) {
+            const auto uv=KayoPanoramaUv(view,view.width*double(x)/cols,view.height*double(y)/rows);
+            WorldProbeVertex v{float(2.*x/cols-1),float(2.*y/rows-1),1,1,0,0,0};
+            v.u=float(uv.x);v.v=float(uv.y);v.flags=4;v.image=image;v.light=0;return v;
+        };
+        for(int y=0;y<rows;++y)for(int x=0;x<cols;++x) {
+            auto a=vertex(x,y),b=vertex(x+1,y),c=vertex(x+1,y+1),d=vertex(x,y+1);
+            // Keep the azimuth continuous across the panorama seam.
+            for(auto* v:{&b,&c,&d})v->u=a.u+float(std::remainder(v->u-a.u,1.));
+            result.vertices.insert(result.vertices.end(),{a,b,c,a,c,d});
+        }
+    } else if(textured&&scene.town&&!view.isometric) {
         const float h=float(std::clamp(2*view.horizon/view.height-1,-1.0,1.0));
         if(h>-1)for(const auto &xy:std::array<Vec2,6>{{{-1,-1},{1,-1},{1,h},{-1,-1},{1,h},{-1,h}}}) {
             WorldProbeVertex v{float(xy.x),float(xy.y),1,1,0,0,0};
