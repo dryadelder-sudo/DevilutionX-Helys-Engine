@@ -2007,8 +2007,8 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 			const Point tile { x, y };
 			if (!rock(tile))
 				continue;
-			const float top = helys ? ceiling : std::min(WallHeights[static_cast<size_t>(y) * MAXDUNX + x], ceiling);
-			const Displacement cut = helys ? Displacement {0,0} : ChamferAt(tile);
+			const float top = helys && !helys->includeGateFrames ? ceiling : std::min(WallHeights[static_cast<size_t>(y) * MAXDUNX + x], ceiling);
+			const Displacement cut = helys && !helys->includeGateFrames ? Displacement {0,0} : ChamferAt(tile);
 			if (cut != Displacement { 0, 0 }) {
 				// The corner towards `cut` is cut off: the diagonal between the two corners beside it.
 				const float qx = static_cast<float>(x + (cut.deltaX > 0 ? 1 : 0));
@@ -2377,13 +2377,14 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchite
 
 bool BuildHelysTerrainGeometry(int width, int height,
     const std::vector<HelysTerrainCell>& cells, float ceiling, bool hasCeiling,
-    CleanOpening opening, bool gates, std::vector<CleanQuad>& output)
+    CleanOpening opening, bool gates, std::vector<CleanQuad>& output, float baseBand, float topBand)
 {
     if(width<=0 || height<=0 || width>256 || height>256
         || cells.size()!=size_t(width)*height || !std::isfinite(ceiling)
         || ceiling<=0 || ceiling>16 || !std::isfinite(opening.halfWidth)
         || !std::isfinite(opening.spring) || opening.halfWidth<=0
-        || opening.halfWidth>=.5f || opening.spring<0) return false;
+        || opening.halfWidth>=.5f || opening.spring<0
+        || !std::isfinite(baseBand)||!std::isfinite(topBand)||baseBand<0||topBand<0) return false;
     using P3=std::array<float,3>;
     std::vector<CleanQuad> q;
     const auto at=[&](int x,int y)->const HelysTerrainCell* {
@@ -2394,7 +2395,8 @@ bool BuildHelysTerrainGeometry(int width, int height,
         return c&&c->present&&!c->transition&&c->kind==CleanKind::Wall?c->height:0.f;
     };
     for(const auto& c:cells)
-        if(c.present&&(!std::isfinite(c.height)||c.height<0||c.height>16))return false;
+        if(c.present&&(!std::isfinite(c.height)||c.height<0||c.height>16
+            ||std::abs(c.cutX)>1||std::abs(c.cutY)>1||((c.cutX==0)!=(c.cutY==0))))return false;
     const auto flat=[&](float x,float y,float z,bool up,CleanSurface surface) {
         std::array<P3,4> p{{{x,y,z},{x+1,y,z},{x+1,y+1,z},{x,y+1,z}}};
         if(!up)std::swap(p[1],p[3]);
@@ -2418,16 +2420,44 @@ bool BuildHelysTerrainGeometry(int width, int height,
             if(!c.floorHole)flat(fx,fy,0,true,CleanSurface::Floor);
             if(hasCeiling)flat(fx,fy,ceiling,false,CleanSurface::Ceiling);
         } else {
-            if(!hasCeiling||h<ceiling-.001f)flat(fx,fy,h,true,CleanSurface::Stone);
+            const bool cut=c.cutX!=0&&c.cutY!=0;
+            const auto tri=[&](P3 a,P3 b,P3 d,float z,CleanSurface surface) {
+                a[2]=b[2]=d[2]=z;
+                if((b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0])<0)std::swap(b,d);
+                CleanQuad v{};v.p={a,b,d,d};v.normal={0,0,1};v.surface=surface;v.triangle=true;
+                for(int i=0;i<4;++i)v.uv[i]={v.p[i][0],v.p[i][1]};
+                q.push_back(v);
+            };
+            const float cx=fx+(c.cutX>0?1:0),cy=fy+(c.cutY>0?1:0);
+            const P3 corner={cx,cy,0},aCut={cx-c.cutX,cy,0},bCut={cx,cy-c.cutY,0};
+            const P3 opposite={cx-c.cutX,cy-c.cutY,0};
+            if(cut) {
+                if(!c.floorHole)tri(corner,aCut,bCut,0,CleanSurface::Floor);
+                if(!hasCeiling||h<ceiling-.001f)tri(opposite,bCut,aCut,h,CleanSurface::Stone);
+            } else if(!hasCeiling||h<ceiling-.001f)flat(fx,fy,h,true,CleanSurface::Stone);
             const auto side=[&](float low,P3 a,P3 b,P3 normal,int axis) {
                 if(low>=h-.001f)return;
-                a[2]=b[2]=low;P3 topA=a,topB=b;topA[2]=topB[2]=h;
-                face(a,b,topB,topA,normal,CleanSurface::Wall,axis);
+                const auto part=[&](float z0,float z1,CleanSurface surface,float uvTop) {
+                    if(z1<=z0+.001f)return;
+                    a[2]=b[2]=z0;P3 topA=a,topB=b;topA[2]=topB[2]=z1;
+                    face(a,b,topB,topA,normal,surface,axis);
+                    for(int i=0;i<4;++i) {
+                        auto& v=q.back();
+                        if(axis==2) v.uv[i][0]=v.p[i][0]*-normal[1]+v.p[i][1]*normal[0];
+                        if(surface!=CleanSurface::Wall)v.uv[i][1]=uvTop-v.p[i][2];
+                    }
+                };
+                const float base=std::min(baseBand,h);
+                const float trim=h>=ceiling-.01f?std::max(base,ceiling-topBand):h;
+                part(low,std::min(h,base),CleanSurface::Base,baseBand);
+                part(std::max(low,base),std::min(h,trim),CleanSurface::Wall,0);
+                part(std::max(low,trim),h,CleanSurface::Top,ceiling);
             };
-            side(wall(x,y-1),{fx,fy,0},{fx+1,fy,0},{0,-1,0},0);
-            side(wall(x+1,y),{fx+1,fy,0},{fx+1,fy+1,0},{1,0,0},1);
-            side(wall(x,y+1),{fx+1,fy+1,0},{fx,fy+1,0},{0,1,0},0);
-            side(wall(x-1,y),{fx,fy+1,0},{fx,fy,0},{-1,0,0},1);
+            if(!cut||c.cutY>0)side(wall(x,y-1),{fx,fy,0},{fx+1,fy,0},{0,-1,0},0);
+            if(!cut||c.cutX<0)side(wall(x+1,y),{fx+1,fy,0},{fx+1,fy+1,0},{1,0,0},1);
+            if(!cut||c.cutY<0)side(wall(x,y+1),{fx+1,fy+1,0},{fx,fy+1,0},{0,1,0},0);
+            if(!cut||c.cutX>0)side(wall(x-1,y),{fx,fy+1,0},{fx,fy,0},{-1,0,0},1);
+            if(cut)side(0,aCut,bCut,{c.cutX*DiagonalNormal,c.cutY*DiagonalNormal,0},2);
         }
         if(c.transition||c.kind!=CleanKind::Doorway||gates)continue;
         // Generic door plane follows adjoining supports; both sides and
@@ -2488,11 +2518,15 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
             c.doorAxis=span.door->alongX?0:1;
         }
         c.height=hell?top:WallHeights[i];
+        if(leveltype==DTYPE_CAVES&&c.kind==CleanKind::Wall) {
+            const auto cut=ChamferAt({x,y});c.cutX=int8_t(cut.deltaX);c.cutY=int8_t(cut.deltaY);
+        }
         c.transition=transitions[i]!=0||c.kind==CleanKind::Stairs;
         c.floorHole=transitions[i]==2;
     }
     return BuildHelysTerrainGeometry(MAXDUNX,MAXDUNY,cells,top,
-        CleanHasCeiling(),CleanDoorOpening(),CleanDoorwaysAreGates(),output);
+        CleanHasCeiling(),CleanDoorOpening(),CleanDoorwaysAreGates(),output,
+        hell?0:Textures.baseBand,hell?0:Textures.topBand);
 }
 
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes, HelysArchitectureSlice *helys, bool includeGateFrames)

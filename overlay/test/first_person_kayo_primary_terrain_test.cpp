@@ -26,6 +26,16 @@ int main()
     assert(lowCap&&exposedStep&&doorReveal);
     assert(BuildHelysTerrainGeometry(3,2,grid,2,false,door,true,q));
     for(const auto& v:q)assert(v.surface!=CleanSurface::Ceiling&&v.surface!=CleanSurface::Arch);
+    grid[0].cutX=-1;grid[0].cutY=-1;
+    assert(BuildHelysTerrainGeometry(3,2,grid,2,false,door,true,q,.2f,.15f));
+    bool diagonal=false,cornerFloor=false,base=false,trim=false;
+    for(const auto& v:q) {
+        if(v.normal[0]<-.5f&&v.normal[1]<-.5f)diagonal=true;
+        if(v.surface==CleanSurface::Floor&&v.triangle)cornerFloor=true;
+        if(v.surface==CleanSurface::Base)base=true;
+        if(v.surface==CleanSurface::Top)trim=true;
+    }
+    assert(diagonal&&cornerFloor&&base&&trim);
     auto count=q.size();
     assert(!BuildHelysTerrainGeometry(2,2,grid,2,false,door,false,q));
     assert(q.size()==count); // failed generation must not publish

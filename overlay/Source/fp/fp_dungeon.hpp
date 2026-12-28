@@ -211,10 +211,12 @@ struct HelysTerrainCell {
     bool floorHole = false;
     bool transition = false;
     int8_t doorAxis = -1; // -1 infer, 0 along x, 1 along y
+    int8_t cutX = 0, cutY = 0; // source rock corner direction
 };
 bool BuildHelysTerrainGeometry(int width, int height,
     const std::vector<HelysTerrainCell>& cells, float ceiling, bool hasCeiling,
-    CleanOpening opening, bool gates, std::vector<CleanQuad>& output);
+    CleanOpening opening, bool gates, std::vector<CleanQuad>& output,
+    float baseBand = 0, float topBand = 0);
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
     std::vector<CleanQuad>& output);
 // The optional bounded architecture slice identifies only arches/pillars

@@ -1,3 +1,7 @@
+## Source corner and material contract (WIP)
+
+The primary terrain adapter uses `ChamferAt` and source wall-height values for cave diagonals, exposes the corresponding triangular floor and retains the actual source crest outline. Generic `Base`, `Wall`, `Top` bands preserve the source texture set's vertical intervals. Synthetic terrain test includes corner and band checks; only syntax verified so far.
+
 ## Primary terrain source contract (WIP)
 
 `fp::BuildHelysTerrainGeometry` takes a row-major semantic grid and emits source-height CleanQuad terrain. `BuildHelysRuntimeTerrain` supplies source classification and door orientation; the bridge validates both primary surfaces and source structure output before publishing any batches. `KayoTerrainOwnedActive()` switches the base passes off only after successful admission. `KayoWholeWorldActive()` remains independent for complete external providers; actor/door/transition responsibility remains native. Regression source: `overlay/test/first_person_kayo_primary_terrain_test.cpp`; syntax only verified, runtime test pending. No platform build or CI authorized.

@@ -1,3 +1,7 @@
+# Cave corners and wall bands — WIP, no build
+
+Parent `3c10e1bedae52706795d8cbccc2691f2a47b95c9`. Source terrain now consumes the actual source cave corner-cut directions: diagonal wall face, triangular exposed floor and remaining wall top; cave crest uses the same corner and native wall height. Wall sides emit the source texture set's Base/Wall/Top intervals, avoiding hidden adjacent wall portions. Added synthetic regression cases for diagonals and bands. Syntax-only checks passed for the three affected translation units and the new test; no executable/runtime verification or build. Remaining (supersedes prior list): stair/transition meshes and floor holes, liquid/special surfaces, source lighting parity, town primary terrain, scene admission and device tests. Main/release pin unchanged. WIP is not a completed/Drive-archived checkpoint.
+
 # Primary Kayo semantic terrain ownership — WIP, no build
 
 Parent `e9daf3df8cf5e54516994a1c4bd1520d1fafffe9`; upstream `d626d1563d1d8b2e28f81511e1b701db52bab89b`. Source changes recorded in this commit. Main/release pin unchanged.
