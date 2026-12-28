@@ -1,3 +1,17 @@
+## Direct local geometry producer (no world pack conversion)
+
+An authorized local renderer can register a game-thread callback through
+`FirstPersonSetKayoSceneProvider`. It returns `KayoDirectScene` using
+`AdaptKayoQuad` and `AdaptKayoSampler` for compatible already-created
+world-space quad/sampler records. `BuildKayoDirectScene` keeps coordinates,
+world texture repeats, indexed light variants and extra face darkness.
+Sky-only surfaces and their unused materials are excluded. Direct producer
+takes precedence over KWP2/KWK1/KWP1; invalid or absent producer preserves
+fallback. No upstream stock producer or game scene data is linked yet.
+A complete authored producer must return floors, walls, ceilings and props,
+not just a subset of structural quads. This interface is not a promise of
+pixel-identical rendering.
+
 # Kayo-compatible textured local worlds — checkpoint
 
 Main authored geometry path reads local FPL1/FPL2 packs. Kayo FPL2 RGB

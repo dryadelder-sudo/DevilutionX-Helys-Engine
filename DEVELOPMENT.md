@@ -1,3 +1,16 @@
+## Direct provider contract
+
+`first_person_kayo_direct.hpp` accepts producer-owned world-space quads and
+indexed textures, converts to shared bounded spatial render batches without
+shape generation. `FirstPersonSetKayoSceneProvider` registers the callback
+on the game thread. The upstream generic CleanQuad and CleanSampler data
+interfaces are supported via templates; no stock producer is bundled.
+The callback must publish a complete authorized scene at level load or
+report false. Incomplete scene coverage is not automatically inferable.
+No sky mesh or sky-only material participates. Native fallback and gameplay
+remain. Direct path uses existing face lighting and base-level sampling,
+not Kayo's full per-pixel software lighting.
+
 ## Kayo-compatible material and scene integration
 
 `first_person_kayo_mesh.hpp` validates FPL tables once, quantizes RGB with

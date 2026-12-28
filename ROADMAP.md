@@ -1,3 +1,11 @@
+## Direct world priority
+
+Use authorized local Kayo-compatible world producer geometry directly under
+Helys Vulkan. Generic direct quad and indexed prelit sampler bridge exists;
+link a complete actual local producer and validate full coverage. Helys sky,
+HUD, weapons and simulation stay. Do not label the direct interface as the
+completed Kayo renderer or publish a parity build without real visual tests.
+
 ## Active world integration update
 
 - Generic Kayo FPL2 texture path and complete local world route implemented:

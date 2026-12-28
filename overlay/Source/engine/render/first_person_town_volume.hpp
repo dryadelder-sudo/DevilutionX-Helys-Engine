@@ -32,6 +32,8 @@ struct TownVolumeFace {
     uint8_t shade;
     bool foliage;
     uint16_t texture=0xffff; // optional local indexed material, independent of shade
+    int8_t lightBias=0; // direct scene producer optional additional darkness
+    uint8_t bakedLightRows=0; // consecutive already-lit upstream textures
 };
 using TownVolumePalette=std::array<std::array<uint8_t,3>,256>;
 enum class TownVolumeKind { None, Bare, Leafy };

@@ -72,6 +72,7 @@
 #include "engine/render/first_person_glb.hpp"
 #include "engine/render/first_person_kayo_mesh.hpp"
 #include "engine/render/first_person_kayo_world.hpp"
+#include "engine/render/first_person_kayo_direct.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
 #include "utils/sdl_wrap.h"
@@ -563,6 +564,7 @@ struct StaticProp {
 };
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false;
+KayoSceneProvider KayoProvider=nullptr;
 uint64_t KayoCurrentLayoutSignature=0;
 ArchitectureCatalog ActiveArchitectureCatalog;
 std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
@@ -2651,11 +2653,28 @@ void BuildTerrainProps()
         const auto owner=volume.architectureModel>=0?ArchitectureOwner(component.cells):0;
         TerrainProps.push_back({root,std::move(crop),elevation,std::move(volume),owner,component.cells});
     }
-    // Authorized local Kayo scene packages are the primary authored geometry.
+    // A linked local Kayo-compatible producer takes priority. The provider
+    // returns already produced, authorized quads, not a reconstruction recipe.
+    if(KayoProvider&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+        TownVolumePalette palette{};
+        for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+        if(!KayoCurrentLayoutSignature)KayoCurrentLayoutSignature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
+        KayoDirectScene direct;std::vector<KayoWorldInstance> world;
+        try {
+            if(KayoProvider(int(leveltype),int(currlevel),KayoCurrentLayoutSignature,palette,direct)&&BuildKayoDirectScene(direct,world)) {
+                for(auto& entry:world)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
+                KayoWholeWorld=true;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO direct batches="+std::to_string(world.size()));
+#endif
+            }
+        } catch(const std::exception& e){LogError("Kayo direct provider rejected: {}",e.what());}
+    }
+    // Authorized local Kayo scene packages are the fallback authored geometry.
     // They are atomically validated and render through the existing shared
     // scene, not through the locked procedural reconstruction.
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    if(!HelysLegacyWorldUnlocked&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+    if(!KayoWholeWorld&&!HelysLegacyWorldUnlocked&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
         const auto directory=CustomModelSourceDirectory();
         std::error_code ec;
         std::vector<fs::path> inputs;
@@ -2912,7 +2931,13 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
         const int light=RecipePreviewActive?0:LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
-            const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,light)};
+            int faceLight=light;
+            if(mesh.directWorld) {
+                const auto center=(face.vertices[0].position+face.vertices[1].position+face.vertices[2].position)*(1./3.);
+                faceLight=LightAt(Tile(center.x),Tile(center.y),std::hypot(center.x-Camera.x,center.y-Camera.y));
+            }
+            faceLight=std::clamp(faceLight+int(face.lightBias),0,int(NumLightingLevels)-1);
+            const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,faceLight)};
             SubmitSceneTriangle(out,depths,view,triangle);
         }
     };
@@ -8898,6 +8923,18 @@ void FirstPersonDiagnosticFrame(const Surface &out)
 		Enabled = true;
 	}
 	DiagnosticAdvance = true;
+}
+
+void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider)
+{
+    if(KayoProvider==provider)return;
+    KayoProvider=provider;
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;
+    LastScene.reset();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    InvalidateVulkanDirectScene();
+#endif
+    RedrawEverything();
 }
 
 void FirstPersonRequestSceneCapture(bool continuous)

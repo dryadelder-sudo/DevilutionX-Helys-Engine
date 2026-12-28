@@ -1,4 +1,4 @@
-#include "engine/render/first_person_kayo_world.hpp"
+#include "engine/render/first_person_kayo_direct.hpp"
 #include "engine/render/first_person_math.hpp"
 #include "engine/render/first_person_world_probe.hpp"
 #include <cassert>
@@ -105,6 +105,29 @@ int main(){
 
 
         b.pop_back();assert(!ParseKayoMesh(b,palette,model,error));assert(!SplitKayoMeshes(b,split));
+    }
+    {
+        // Original synthetic provider input, already in world-space.
+        struct SampleQuad { std::array<std::array<float,3>,4> p;std::array<std::array<float,2>,4> uv;float darkness;bool triangle; };
+        SampleQuad q{{{{10,20,1},{11,20,1},{11,21,1},{10,21,1}}},{{{0,0},{2,0},{2,4},{0,4}}},2,false};
+        std::array<std::vector<uint8_t>,2> light{{{5,6,7,8},{8,7,6,5}}};
+        struct Sampler { decltype(light)* lit;int maskU,maskV;float scaleU,scaleV; } sampler{&light,1,1,1,.5F};
+        KayoDirectMaterial material;
+        assert(AdaptKayoSampler(sampler,material)&&material.tilesAcross==2&&material.tilesDown==4);
+        KayoDirectScene direct;direct.materials.push_back(material);direct.quads.push_back(AdaptKayoQuad(q,0));
+        auto sky=direct.quads.front();sky.sky=true;sky.material=1;
+        direct.materials.push_back({}); // deliberately invalid sky-only texture must not be copied
+        direct.quads.push_back(sky);
+        std::vector<KayoWorldInstance> world;
+        assert(BuildKayoDirectScene(direct,world)&&world.size()==1&&world[0].mesh.faces.size()==2);
+        const auto& mesh=world.front().mesh;assert(mesh.directWorld&&mesh.meshTextures->size()==2);
+        const auto& face=mesh.faces.front();
+        assert(face.vertices[0].position.x==10&&face.vertices[0].position.y==20&&face.vertices[0].height==1);
+        assert(face.vertices[2].u==1&&face.vertices[2].v==1&&face.lightBias==2);
+        const auto m=mesh.MaterialForFace(face,1);
+        assert(m.light==0&&m.pixels[0]==8&&m.width==2&&m.height==2);
+        direct.quads.front().material=7;
+        assert(!BuildKayoDirectScene(direct,world)&&world.size()==1);
     }
     assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);
     assert(ClampLookPitch(100)==MaxLookPitch&&ClampLookPitch(-100)==-MaxLookPitch);

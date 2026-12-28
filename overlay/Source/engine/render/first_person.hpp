@@ -1,5 +1,6 @@
 #pragma once
 #include "two_fronts/firearm_trace.hpp"
+#include <array>
 
 #include <memory>
 #include <cstdint>
@@ -12,8 +13,14 @@
 
 namespace devilution {
 
-namespace first_person { struct SceneFrame; }
+namespace first_person {
+struct SceneFrame;
+struct KayoDirectScene;
+using KayoSceneProvider=bool (*)(int,int,uint64_t,const std::array<std::array<uint8_t,3>,256>&,KayoDirectScene&);
+}
 // Game-thread interface. Retained snapshots own all their image bytes.
+// Game-thread registration, before level load. No stock provider ships.
+void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider);
 void FirstPersonRequestSceneCapture(bool continuous=false);
 std::shared_ptr<const first_person::SceneFrame> FirstPersonLastScene();
 

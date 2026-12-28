@@ -1,5 +1,36 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — direct Kayo-compatible Vulkan interface (unbuilt)
+
+Maintainer clarified: use Kayo world geometry under Helys Vulkan, keep Helys
+sky, weapons, HUD and gameplay. Do not add a competing generator or require
+per-level hand placement. Source parent 26efb9dbddfb1351a6fa2fcb8b8058b069ce28a1.
+
+Reviewed upstream d626d1563d1d8b2e28f81511e1b701db52bab89b:
+`BuildCleanGeometry` in fp_dungeon.cpp emits world-space CleanQuad data;
+`PrepareCleanSampler` exposes the indexed light rows and world repeat.
+Tristram's `DrawBuildings` is a different software path; it is not a
+general quad provider. Implemented generic in-memory direct producer
+contract `FirstPersonSetKayoSceneProvider`, `AdaptKayoQuad`,
+`AdaptKayoSampler` and direct batch validation. Already-produced authorized
+geometry goes to the existing common Vulkan/CPU mesh stream without
+normalization, manual placements, pack conversion or new primitives.
+World UV repeats, extra darkness and producer-provided prelit rows survive.
+Sky-marked quads and sky-only material bytes are excluded. Prior local
+FPL routes and native fallback remain when no valid producer is registered.
+Native simulation, player overlay and HUD remain unchanged.
+
+Important: no actual upstream Kayo producer is linked in this checkpoint,
+and no existing game world mesh/level data or protected scene reconstruction
+has been bundled. Exact Kayo Tristram visual parity is not achieved; full
+clean-dungeon floor/wall/ceiling coverage, real scene inputs, per-pixel
+lighting/mip parity, native compile and on-device side-by-side comparison
+remain unverified. No new build requested/dispatched. Direct synthetic
+quad/material tests and scene tests passed. Next action: link an authorized
+local complete world geometry producer and validate actual scene output
+through the direct interface before pinning CI.
+
+
 ## 2026-12-28 — textured Kayo-compatible whole-world / tile-kit checkpoint (unbuilt)
 
 Source parent 13f74757da0cd2735dda95e55292e593f80826b0. Adapted generic Kayo
