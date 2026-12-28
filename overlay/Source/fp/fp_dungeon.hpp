@@ -121,6 +121,8 @@ enum class CleanSurface : uint8_t {
 [[nodiscard]] uint8_t CleanColor(CleanSurface surface, float u, float v, float worldPerPixel, float light, int x, int y);
 /** @brief The light level at a point of the floor plan, interpolated between the tile centres (0 lit, LightsMax dark). */
 [[nodiscard]] float CleanLightAt(float x, float y);
+// The shared scene samples current source lighting independently of the raycaster.
+void BeginHelysLightFrame();
 
 /** @brief A 4 x 4 Bayer matrix: thresholds 0..15 in a pattern without clumps. */
 constexpr std::array<std::array<uint8_t, 4>, 4> CleanBayer { { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } } };

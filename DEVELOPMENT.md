@@ -1,3 +1,7 @@
+## Source lighting and map invalidation (WIP)
+
+Source terrain draws the source interpolated light field at triangle centroids using the shared indexed light rows. Cache reset per capture; no pixel-level lighting parity claimed. `KayoSourceAttempted` tracks both selected and rejected source snapshots; changes in native pieces, specials or object indices invalidate batches before subsequent rendering. Native actors/doors and transitions retain responsibility. Syntax only verified, no runtime admission evidence.
+
 ## Source corner and material contract (WIP)
 
 The primary terrain adapter uses `ChamferAt` and source wall-height values for cave diagonals, exposes the corresponding triangular floor and retains the actual source crest outline. Generic `Base`, `Wall`, `Top` bands preserve the source texture set's vertical intervals. Synthetic terrain test includes corner and band checks; only syntax verified so far.

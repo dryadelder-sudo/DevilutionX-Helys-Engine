@@ -1,3 +1,7 @@
+## Runtime source snapshot and lighting (WIP)
+
+Source light interpolation now feeds indexed rows per triangle and source attempts regenerate on world edits. Remaining: full transitions, liquids/special surfaces, town and runtime/platform validation, upstream per-pixel lighting. No build/CI.
+
 ## Cave corner / wall material progress (WIP)
 
 Source cave diagonal corners, crest alignment and wall material bands now wired. Remaining: stairs, liquid/special surfaces, lighting parity, town terrain and runtime/device acceptance. No build/CI.

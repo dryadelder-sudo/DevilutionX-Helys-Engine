@@ -49,3 +49,8 @@ art fitting or stock placement data is activated by the bridge.
 Helys WIP: native-semantic automatic town footprint discovery using the
 Kayo source solid rectangle criterion; KBT1 no longer required. See Kayo
 code notice for generic geometry and asset boundaries.
+
+Helys source adapter WIP: source-classified primary terrain mesh, generic doorway
+apertures, cave corners and source wall bands; transactional shared-scene
+ownership, indexed source light sampling and map snapshot invalidation.
+Original Kayo source authorship and notices remain unchanged.

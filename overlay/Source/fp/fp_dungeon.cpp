@@ -683,13 +683,14 @@ LevelKey KindsFor { nullptr, -1, -1, false, -1 };
 uint32_t KindsMap = 0;
 uint32_t Version = 1;
 
-uint32_t HashMap()
+uint32_t HashMap(bool includeObjects = false)
 {
 	uint32_t hash = 2166136261U;
 	for (int x = 0; x < MAXDUNX; x++) {
 		for (int y = 0; y < MAXDUNY; y++) {
 			hash = (hash ^ dPiece[x][y]) * 16777619U;
 			hash = (hash ^ static_cast<uint8_t>(dSpecial[x][y])) * 16777619U;
+            if(includeObjects) hash=(hash^static_cast<uint8_t>(dObject[x][y]))*16777619U;
 		}
 	}
 	return hash;
@@ -1176,7 +1177,7 @@ void EnsureKinds(bool geometryOnly = false)
 {
 	const LevelKey key { pDungeonCels.get(), currlevel, static_cast<int>(leveltype), setlevel, static_cast<int>(setlvlnum) };
 	PrepareDoorways();
-	const uint32_t map = HashMap();
+	const uint32_t map = HashMap(geometryOnly);
 	if (key == KindsFor && map == KindsMap && !Kinds.empty() && KindsGeometryOnly == geometryOnly)
 		return;
 	KindsFor = key;
@@ -1433,6 +1434,11 @@ float CleanOpeningTop(const CleanOpening &opening, float along)
 	if (opening.flat)
 		return opening.spring;
 	return opening.spring + std::sqrt(opening.halfWidth * opening.halfWidth - a * a);
+}
+
+void BeginHelysLightFrame()
+{
+    LastLightCell.x=std::numeric_limits<int>::min();
 }
 
 float CleanLightAt(float x, float y)

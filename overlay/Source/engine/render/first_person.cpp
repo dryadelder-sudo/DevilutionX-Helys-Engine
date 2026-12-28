@@ -570,7 +570,10 @@ struct StaticProp {
     std::vector<size_t> nativeActive{}; // current visible subset
 };
 std::vector<StaticProp> TerrainProps;
-bool KayoWholeWorld=false, KayoSourceTerrain=false;
+bool KayoWholeWorld=false, KayoSourceTerrain=false, KayoSourceAttempted=false;
+std::array<std::byte,sizeof(dPiece)> KayoSourcePieces{};
+std::array<std::byte,sizeof(dSpecial)> KayoSourceSpecials{};
+std::array<std::byte,sizeof(dObject)> KayoSourceObjects{};
 std::array<uint8_t, size_t(MAXDUNX)*MAXDUNY> KayoStructureCoverage{};
 KayoSceneProvider KayoProvider=nullptr;
 KayoCleanGridProvider KayoGridProvider=nullptr;
@@ -2288,10 +2291,19 @@ void BuildTerrainProps()
             std::memcpy(TownPropSpecials.data(), dSpecial, sizeof(dSpecial));
         }
     }
+    // Source geometry is a snapshot, not an immutable level mesh. Door
+    // edits and quest/map changes must invalidate both successful and rejected
+    // source attempts before the next shared scene is captured.
+    if(leveltype!=DTYPE_TOWN&&TerrainPropsReady&&KayoSourceAttempted
+        &&(std::memcmp(KayoSourcePieces.data(),dPiece,sizeof(dPiece))!=0
+            ||std::memcmp(KayoSourceSpecials.data(),dSpecial,sizeof(dSpecial))!=0
+            ||std::memcmp(KayoSourceObjects.data(),dObject,sizeof(dObject))!=0)) {
+        TerrainProps.clear();TerrainPropsReady=false;
+    }
     if (TerrainPropsReady) return;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
-    KayoWholeWorld=false;KayoSourceTerrain=false;KayoStructureCoverage.fill(0);
+    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoStructureCoverage.fill(0);
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
     // Select generic props independently of the fixed native render groups.
@@ -2793,6 +2805,10 @@ void BuildTerrainProps()
     if(!town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
         && std::none_of(claimed.begin(),claimed.end(),[](auto n){return n!=0;})) {
         const auto start=SDL_GetTicks();
+        KayoSourceAttempted=true;
+        std::memcpy(KayoSourcePieces.data(),dPiece,sizeof(dPiece));
+        std::memcpy(KayoSourceSpecials.data(),dSpecial,sizeof(dSpecial));
+        std::memcpy(KayoSourceObjects.data(),dObject,sizeof(dObject));
         std::vector<KayoWorldInstance> generated;
         std::vector<Point> structures;
         try {
@@ -3100,6 +3116,8 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
 {
     if(NativeBenchActive())return;
     if(!RecipePreviewActive)BuildTerrainProps();
+    const bool sourceLighting=KayoSourceTerrain&&KayoTerrainOwnedActive();
+    if(sourceLighting)fp::BeginHelysLightFrame();
     const bool editing=!KayoWholeWorldActive()&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
         &&ArchitectureEditedMeshes.size()==ArchitectureEdits.size()&&!ActiveArchitectureCatalog.empty();
     const auto drawMesh=[&](const PropVolume &mesh) {
@@ -3111,7 +3129,11 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
             int faceLight=light;
             if(mesh.directWorld) {
                 const auto center=(face.vertices[0].position+face.vertices[1].position+face.vertices[2].position)*(1./3.);
-                faceLight=LightAt(Tile(center.x),Tile(center.y),std::hypot(center.x-Camera.x,center.y-Camera.y));
+                if(sourceLighting) {
+                    // Same interpolated source light field as the Kayo
+                    // raycaster, quantized to the existing indexed light rows.
+                    faceLight=int(std::lround(fp::CleanLightAt(float(center.x),float(center.y))));
+                } else faceLight=LightAt(Tile(center.x),Tile(center.y),std::hypot(center.x-Camera.x,center.y-Camera.y));
             }
             faceLight=std::clamp(faceLight+int(face.lightBias),0,int(NumLightingLevels)-1);
             const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,faceLight)};
@@ -4749,7 +4771,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    KayoWholeWorld=false;KayoSourceTerrain=false;KayoStructureCoverage.fill(0);KayoCurrentLayoutSignature=0;
+    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoStructureCoverage.fill(0);KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
@@ -9149,7 +9171,7 @@ void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider)
 {
     if(KayoProvider==provider)return;
     KayoProvider=provider;
-    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;
     LastScene.reset();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     InvalidateVulkanDirectScene();
@@ -9161,7 +9183,7 @@ void FirstPersonSetKayoCleanGridProvider(first_person::KayoCleanGridProvider pro
 {
     if(KayoGridProvider==provider)return;
     KayoGridProvider=provider;
-    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;
     LastScene.reset();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     InvalidateVulkanDirectScene();
@@ -9656,7 +9678,7 @@ bool DrawFirstPersonIsoWorld(const Surface &output)
     if(!FirstPersonIsoWorldEnabled())return false;
     const auto out=output.subregionY(0,std::min(output.h(),static_cast<int>(GetViewportHeight())));
     FindTerrainDefaults();
-    if(!TerrainPropsReady&&!ArchitectureBlankActive())BuildTerrainProps();
+    if((!TerrainPropsReady||KayoSourceAttempted)&&!ArchitectureBlankActive())BuildTerrainProps();
     if(MyPlayer!=nullptr)
         UpdatePresentedFootHeight(ActorLocation(MyPlayer->position.tile,MyPlayer->AnimInfo,MyPlayer->_pdir,MyPlayer->isWalking()));
     else ResetPresentedFootHeight();
@@ -9718,7 +9740,7 @@ void DrawFirstPerson(const Surface &output)
 			Yaw = DiagnosticEntryYaw;
 		}
 	}
-    if(!TerrainPropsReady&&!ArchitectureBlankActive())BuildTerrainProps();
+    if((!TerrainPropsReady||KayoSourceAttempted)&&!ArchitectureBlankActive())BuildTerrainProps();
     UpdatePresentedFootHeight(Camera);
 	const Surface out = output.subregionY(0, std::min(output.h(), static_cast<int>(GetViewportHeight())));
 	const int width = out.w();
