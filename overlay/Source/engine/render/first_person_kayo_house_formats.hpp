@@ -19,7 +19,7 @@ inline void KayoWriteReal(std::vector<uint8_t>& out,float f)
 // Convert local generic model records to the existing shared FPL geometry ABI.
 // Voxels are meshed only on exterior faces; merge coplanar rectangles of the
 // same class and shade, preserving color variation without interior geometry.
-inline bool ConvertKayoHousePack(const std::vector<uint8_t>& bytes,std::vector<uint8_t>& output,std::string& error)
+inline bool ConvertKayoHousePackAtShadeStep(const std::vector<uint8_t>& bytes,std::vector<uint8_t>& output,std::string& error,unsigned shadeStep)
 {
     try {
         if(!IsKayoHousePack(bytes)||bytes.size()>KayoPackLimit)throw std::runtime_error("FPH/FPM header");
@@ -83,7 +83,7 @@ inline bool ConvertKayoHousePack(const std::vector<uint8_t>& bytes,std::vector<u
                     std::array<int,3> q{};for(int a=0;a<3;++a){q[a]=int(r.Read(1));if(q[a]>=d[a])throw std::runtime_error("FPH voxel coordinate");}
                     const auto mat=r.Read(1),shade=r.Read(1);
                     if(mat>1||grid[index(q)])throw std::runtime_error("FPH voxel class/duplicate");
-                    grid[index(q)]=uint8_t(1+mat*16+shade/16);
+                    grid[index(q)]=uint8_t(1+mat*16+((shade/16)/shadeStep)*shadeStep+shadeStep/2);
                 }
                 for(int axis=0;axis<3;++axis)for(int sign:{-1,1}) {
                     const int a=(axis+1)%3,b=(axis+2)%3;
@@ -118,6 +118,16 @@ inline bool ConvertKayoHousePack(const std::vector<uint8_t>& bytes,std::vector<u
         output=std::move(v);error.clear();return true;
     } catch(const std::exception& e){error=e.what();return false;}
 }
+// Prefer 16 shades; only coarsen shade grouping if the real voxel surface
+// cannot fit the bounded indexed triangle ABI. Geometry occupancy is unchanged.
+inline bool ConvertKayoHousePack(const std::vector<uint8_t>& bytes,std::vector<uint8_t>& output,std::string& error)
+{
+    for(unsigned step:{1u,2u,4u,8u,16u}) {
+        if(ConvertKayoHousePackAtShadeStep(bytes,output,error,step))return true;
+        if(!IsKayoHousePack(bytes)||bytes[2]!='H'||error!="FPH/FPM triangle budget")return false;
+    }
+    return false;
+}
 inline bool ParseKayoModelPack(const std::vector<uint8_t>& bytes,const TownVolumePalette& palette,
     ArchitectureCatalog& out,std::string& error,bool dusk=true)
 {
@@ -132,8 +142,12 @@ inline bool MergeKayoHouseCatalogs(const std::vector<uint8_t>& voxels,const std:
 {
     ArchitectureCatalog parsed,mesh;
     if(voxels.empty()&&triangles.empty()){error="No house data";return false;}
-    if(!voxels.empty()&&(voxels.size()<8||std::memcmp(voxels.data(),"FPH1",4)||!ParseKayoModelPack(voxels,palette,parsed,error)))return false;
-    if(!triangles.empty()&&(triangles.size()<8||std::memcmp(triangles.data(),"FPM1",4)||!ParseKayoModelPack(triangles,palette,mesh,error)))return false;
+    std::string voxelError,meshError;
+    const bool voxelOk=voxels.size()>=8&&!std::memcmp(voxels.data(),"FPH1",4)&&ParseKayoModelPack(voxels,palette,parsed,voxelError);
+    const bool meshOk=triangles.size()>=8&&!std::memcmp(triangles.data(),"FPM1",4)&&ParseKayoModelPack(triangles,palette,mesh,meshError);
+    if(!voxelOk)parsed.clear();
+    if(!meshOk)mesh.clear();
+    if(!voxelOk&&!meshOk){error="No valid house catalog: "+voxelError+" "+meshError;return false;}
     for(auto& m:mesh) {
         auto it=std::find_if(parsed.begin(),parsed.end(),[&](const auto& a){return a.name==m.name;});
         if(it==parsed.end())parsed.push_back(std::move(m));else *it=std::move(m);

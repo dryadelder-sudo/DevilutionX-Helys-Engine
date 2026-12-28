@@ -77,6 +77,7 @@
 #include "engine/render/first_person_kayo_surfaces.hpp"
 #include "fp/fp_helys_bridge.hpp"
 #include "fp/fp_controls.hpp"
+#include "fp/fp_doors.hpp"
 #include "fp/fp_view.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
@@ -572,6 +573,11 @@ struct StaticProp {
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false, KayoSourceTerrain=false, KayoSourceAttempted=false, KayoTownTerrain=false;
 std::vector<KayoWorldInstance> KayoTownGroundBatches;
+ArchitectureCatalog KayoRuntimeKit;
+std::shared_ptr<const ArchitectureMaterials> KayoRuntimeKitMaterials;
+struct KayoObjectMeshCache { Point position{}; int type=-1; unsigned pose=0; std::vector<PropVolume> meshes; };
+std::map<unsigned,KayoObjectMeshCache> KayoObjectMeshes;
+std::map<size_t,PropVolume> KayoStairMeshes;
 std::array<std::byte,sizeof(dPiece)> KayoSourcePieces{};
 std::array<std::byte,sizeof(dSpecial)> KayoSourceSpecials{};
 std::array<std::byte,sizeof(dObject)> KayoSourceObjects{};
@@ -2356,6 +2362,7 @@ void BuildTerrainProps()
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
     KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
+    KayoRuntimeKit.clear();KayoRuntimeKitMaterials.reset();KayoObjectMeshes.clear();KayoStairMeshes.clear();
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
     // Select generic props independently of the fixed native render groups.
@@ -2900,11 +2907,12 @@ void BuildTerrainProps()
                     }
                     for(auto& entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
                     KayoSourceTerrain=true;
+                    if(kitReady){KayoRuntimeKit=std::move(dungeonKit);KayoRuntimeKitMaterials=MakeArchitectureMaterials(kitPalette);}
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain batches="+std::to_string(generated.size())
                         +" claimed="+std::to_string(structures.size())+" terrain="+std::to_string(report.terrain)
                         +" structures="+std::to_string(report.structures)+" runtime="+std::to_string(report.runtime)
-                        +" stairs="+std::to_string(report.stairs)+" kit="+std::to_string(kitReady?dungeonKit.size():0)+" ms="+std::to_string(SDL_GetTicks()-start));
+                        +" stairs="+std::to_string(report.stairs)+" kit="+std::to_string(KayoRuntimeKit.size())+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
                 }
             }
@@ -2982,29 +2990,21 @@ void BuildTerrainProps()
                 std::string landmarkError;
                 const bool landmarksReady=ReadKayoBundledAsset("kayo/landmarks.bin",landmarkData)
                     &&ParseKayoPack(landmarkData,palette,landmarks,landmarkError);
-                if(landmarksReady) {
-                    for(auto& landmark:landmarks) {
-                        if(landmark.name=="fountain"||landmark.name=="cauldron")continue;
-                        // FPL normalizes X and Y independently. When a matching
-                        // FPM exists keep its proportions, but use FPL UV geometry.
-                        auto match=std::find_if(houseModels.begin(),houseModels.end(),[&](const auto& m){return m.name==landmark.name;});
-                        if(match!=houseModels.end()) {
-                            const double sx=match->width/landmark.width,sy=match->depth/landmark.depth,sz=match->height/landmark.height;
-                            for(auto& p:landmark.vertices){p.x*=sx;p.y*=sy;p.z*=sz;}
-                            landmark.width=match->width;landmark.depth=match->depth;landmark.height=match->height;
-                            *match=std::move(landmark);
-                        } else houseModels.push_back(std::move(landmark));
-                    }
-                }
-                if(housesReady||landmarksReady)
-                    valid=BuildAutomaticKayoModelTown(grid,MAXDUNX,MAXDUNY,houseModels,palette,generated,cells);
-                if(!valid)valid=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,generated,cells);
+                // Actual upstream replacement landmarks first, only on the
+                // live native map; retain native occupancy and fallback cells.
+                bool placedLandmarks=landmarksReady&&BuildKayoTownLandmarks(grid,MAXDUNX,MAXDUNY,landmarks,palette,generated,cells);
+                if(placedLandmarks)for(auto p:cells)grid[cellIndex(p.x,p.y)].excluded=true;
+                std::vector<KayoWorldInstance> remainder;std::vector<Point> extraCells;
+                bool placedHouses=housesReady&&BuildAutomaticKayoModelTown(grid,MAXDUNX,MAXDUNY,houseModels,palette,remainder,extraCells);
+                if(!placedHouses)placedHouses=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,remainder,extraCells);
+                if(placedHouses){for(auto& entry:remainder)generated.push_back(std::move(entry));cells.insert(cells.end(),extraCells.begin(),extraCells.end());}
+                valid=placedLandmarks||placedHouses;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                 if(!voxels.empty()||!triangles.empty())
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO house catalog entries="+std::to_string(houseModels.size())+" landmarks="+std::to_string(landmarksReady?landmarks.size():0));
 #endif
                 if(valid)for(auto p:cells)
-                    if(!InDungeonBounds(p)||grid[cellIndex(p.x,p.y)].excluded||!IsTileSolid(p)
+                    if(!InDungeonBounds(p)||!IsTileSolid(p)
                         ||ArchitectureProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
             }
             if(valid) {
@@ -3226,6 +3226,56 @@ bool IsoCaptureNear(Vec2 point,double radius=0)
     return std::abs(d.x)<=FarPlane+radius&&std::abs(d.y)<=FarPlane+radius;
 }
 
+// Renderer-only replacements. Native object state, collision, selection and
+// loot remain authoritative; a failed/unsupported mesh leaves the sprite.
+const std::vector<PropVolume>* KayoObjectGeometry(const Object& object,unsigned id)
+{
+    if(!KayoSourceTerrain||!KayoRuntimeKitMaterials||KayoRuntimeKit.empty()||leveltype!=DTYPE_CATHEDRAL
+        ||ArchitectureBlankActive()||gbIsMultiplayer||QaSandboxSession||AutoQaSession)return nullptr;
+    const bool sarc=object._otype==OBJ_SARC;
+    const bool door=object._otype==OBJ_L1LDOOR||object._otype==OBJ_L1RDOOR;
+    if(!sarc&&!door)return nullptr;
+    const auto find=[&](std::string_view name){for(size_t i=0;i<KayoRuntimeKit.size();++i)if(KayoRuntimeKit[i].name==name)return i;return KayoRuntimeKit.size();};
+    const Vec2 root{object.position.x+.5,object.position.y+.5};
+    int swingSide=1; double swing=0;bool alongX=false;
+    if(door){const auto span=fp::DoorwaySpanAt(object.position);if(!span.door||span.offset!=0)return nullptr;alongX=span.door->alongX;swing=fp::DoorSwing(*span.door,swingSide);}
+    const unsigned pose=sarc?object._oAnimFrame:unsigned(std::clamp(std::lround(swing*64),0L,256L))*2u+unsigned(swingSide>0);
+    auto& cached=KayoObjectMeshes[id];
+    if(cached.type==int(object._otype)&&cached.position==object.position&&cached.pose==pose&&!cached.meshes.empty())return &cached.meshes;
+    std::vector<PropVolume> staged;
+    const auto add=[&](size_t index,Vec2 pos,double z,double yaw,double width,double depth,double h){
+        if(index>=KayoRuntimeKit.size())return false;
+        const auto& m=KayoRuntimeKit[index];if(m.width<=0||m.depth<=0||m.height<=0)return false;
+        auto mesh=InstantiateArchitectureTransform(KayoRuntimeKit,index,pos,z,yaw,{width/m.width,depth/m.depth,h/m.height},PropPrimitive::Authored,KayoRuntimeKitMaterials);
+        if(mesh.faces.empty())return false;mesh.architectureModel=-1;staged.push_back(std::move(mesh));return true;
+    };
+    if(sarc){
+        const auto body=find("sarcophagus_body"),lid=find("sarcophagus_lid"),whole=find("sarcophagus");
+        if(body>=KayoRuntimeKit.size()||lid>=KayoRuntimeKit.size()||whole>=KayoRuntimeKit.size())return nullptr;
+        const auto& reference=KayoRuntimeKit[whole];const auto ext=reference.sourceMax-reference.sourceMin;
+        if(ext.x<=0||ext.y<=0||ext.z<=0)return nullptr;
+        constexpr double w=.88,d=1.72,h=.91;
+        const Vec2 center{root.x,root.y-.5};
+        const double open=std::clamp((double(object._oAnimFrame)-1)/std::max(1.,double(object._oAnimLen)-1),0.,1.);
+        for(auto index:{body,lid}){
+            const auto& m=KayoRuntimeKit[index];const auto e=m.sourceMax-m.sourceMin;
+            const double x=((m.sourceMin.x+m.sourceMax.x-reference.sourceMin.x-reference.sourceMax.x)*.5)*w/ext.x;
+            const double y=((m.sourceMin.y+m.sourceMax.y-reference.sourceMin.y-reference.sourceMax.y)*.5)*d/ext.y;
+            const double z=(m.sourceMin.z-reference.sourceMin.z)*h/ext.z;
+            if(!add(index,{center.x+x+(index==lid?open*.72:0),center.y+y},z,0,w*e.x/ext.x,d*e.y/ext.y,h*e.z/ext.z))return nullptr;
+        }
+    } else {
+        const auto index=find("door");const auto opening=fp::CleanDoorOpening();
+        const double w=opening.halfWidth*2,h=fp::CleanOpeningTop(opening,.5f);
+        const double yaw=(alongX?0.:90.)+swing*180/Pi*swingSide*(alongX?1:-1);
+        const double a=yaw*Pi/180;
+        const Vec2 hinge=alongX?Vec2{root.x-w*.5,root.y}:Vec2{root.x,root.y-w*.5};
+        if(!add(index,hinge+Vec2{std::cos(a)*w*.5,std::sin(a)*w*.5},0,yaw,w,.09,h))return nullptr;
+    }
+    cached={object.position,int(object._otype),pose,std::move(staged)};
+    return &cached.meshes;
+}
+
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
 {
     if(NativeBenchActive())return;
@@ -3345,6 +3395,37 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
 			return { stairs.alongY ? Vec2 { side, along } : Vec2 { along, side }, z, side, along };
 		};
 		const int light = LightAt(Tile(center.x), Tile(center.y), std::max(0.0, depth));
+        // A straight admitted stair uses the imported replacement kit. The
+        // live transition and collision remain native; unsupported spiral and
+        // other theme geometries retain their existing render path.
+        if(KayoSourceTerrain&&KayoRuntimeKitMaterials&&!stairs.spiral
+            &&((leveltype==DTYPE_CATHEDRAL&&stairs.up)||(leveltype==DTYPE_HELL&&!stairs.up))) {
+            const size_t key=size_t(&stairs-Stairways.data());
+            auto it=KayoStairMeshes.find(key);
+            if(it==KayoStairMeshes.end()) {
+                const std::string_view name=stairs.up?"stairs_01":"hell_stairs";
+                auto model=std::find_if(KayoRuntimeKit.begin(),KayoRuntimeKit.end(),[&](const auto& m){return m.name==name&&m.available;});
+                PropVolume mesh;
+                if(model!=KayoRuntimeKit.end()&&model->width>0&&model->depth>0&&model->height>0&&high>low&&sideHigh>sideLow) {
+                    // Both source stairs run along their local X. The cathedral
+                    // high end is local -X; the descending kit uses the inverse.
+                    const bool positive=stairs.up?stairs.reverse:!stairs.reverse;
+                    const double yaw=(stairs.alongY?90.:0.)+(positive?0.:180.);
+                    const double rise=stairs.up?2.4:1.8;
+                    mesh=InstantiateArchitectureTransform(KayoRuntimeKit,size_t(model-KayoRuntimeKit.begin()),center,
+                        stairs.up?0.:-rise,yaw,{(high-low)/model->width,(sideHigh-sideLow)/model->depth,rise/model->height},
+                        PropPrimitive::Authored,KayoRuntimeKitMaterials);
+                    mesh.architectureModel=-1;
+                }
+                it=KayoStairMeshes.emplace(key,std::move(mesh)).first;
+            }
+            if(!it->second.faces.empty()) {
+                const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
+                for(const auto& face:it->second.faces)
+                    SubmitSceneTriangle(out,depths,view,{face.vertices,it->second.MaterialForFace(face,light)});
+                continue;
+            }
+        }
 		constexpr int Steps = 12;
 		if (stairs.spiral) {
 			const double entrance = stairs.alongY ? (stairs.reverse ? Pi / 2 : -Pi / 2) : (stairs.reverse ? 0 : Pi);
@@ -4886,7 +4967,8 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);KayoCurrentLayoutSignature=0;
+    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
+    KayoRuntimeKit.clear();KayoRuntimeKitMaterials.reset();KayoObjectMeshes.clear();KayoStairMeshes.clear();KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
@@ -9326,8 +9408,8 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     const auto staticStart = LiveProfileClock::now();
 #endif
-	if(!ArchitectureBlankActive()&&!KayoWholeWorldActive())DrawStairways(out, pixelDepths, horizon, focal, height);
 	DrawTerrainProps(out, pixelDepths, horizon, focal, height);
+	if(!ArchitectureBlankActive()&&!KayoWholeWorldActive())DrawStairways(out, pixelDepths, horizon, focal, height);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     const double staticMs = LiveElapsed(staticStart);
     if (PassiveFrameActive && LiveGpuCapture && staticMs >= 15) {
@@ -9378,6 +9460,16 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 		for (int i = 0; !NativeBenchActive()&&i < ActiveObjectCount; ++i) {
 			const Object &object = Objects[ActiveObjects[i]];
 			if (!object._oAnimData || object._oDelFlag) continue;
+            if(const auto* meshes=KayoObjectGeometry(object,unsigned(ActiveObjects[i]))) {
+                const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
+                for(const auto& mesh:*meshes) {
+                    const auto projection=Project(Camera,Yaw,mesh.center,width);
+                    if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):CollectOnly?std::hypot(mesh.center.x-Camera.x,mesh.center.y-Camera.y)>FarPlane+mesh.radius:!mesh.Visible(projection,PlaneScale,FarPlane))continue;
+                    const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.,projection.depth));
+                    for(const auto& face:mesh.faces)SubmitSceneTriangle(out,pixelDepths,view,{face.vertices,mesh.MaterialForFace(face,light)});
+                }
+                continue;
+            }
             AddSprite(sprites, object.position, object.currentSprite(), object._oDoorFlag ? 2.5 : 1.7, 0, nullptr,
                 object._oDoorFlag || object.IsChest() || object.IsBarrel() || object._otype == OBJ_SARC || object._otype == OBJ_L5SARC,
                 { SceneEntityKind::Object, unsigned(ActiveObjects[i]), uint64_t(object._otype) });

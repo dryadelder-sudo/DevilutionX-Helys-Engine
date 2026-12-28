@@ -22,6 +22,7 @@ struct ArchitectureModel {
     bool custom=false,available=true;
     std::string name{};
     std::shared_ptr<const PropTextureTable> meshTextures{};
+    TownVolumePoint sourceMin{},sourceMax{}; // original FPL bounds for multipart placement
 };
 using ArchitectureCatalog=std::vector<ArchitectureModel>;
 using ArchitectureMaterials=PropSharedMaterials;

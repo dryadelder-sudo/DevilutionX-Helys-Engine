@@ -207,6 +207,7 @@ inline bool ParseKayoPack(const std::vector<uint8_t>& bytes,const TownVolumePale
                 model.faces.push_back({{base,uint16_t(base+1),uint16_t(base+2)},uint8_t(std::min(material,4u)),uint16_t(texture)});
             }
             if(r.pos!=entry.end||model.faces.empty())throw std::runtime_error("FPL empty/trailing bytes");
+            model.sourceMin=lo;model.sourceMax=hi;
             const auto extent=hi-lo;
             const double maxHorizontal=std::max(extent.x,extent.y);
             if(maxHorizontal<1e-6)throw std::runtime_error("FPL degenerate extent");
