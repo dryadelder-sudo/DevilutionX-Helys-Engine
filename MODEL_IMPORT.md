@@ -1,3 +1,29 @@
+# Kayo-compatible local world — unbuilt checkpoint
+
+The default authored 3D scene route accepts a local KWP1 package. This is
+a Helys container around Kayo's FPL mesh format, not a drop-in port of Kayo's
+full renderer. Supply only authorized local geometry and placement records.
+No stock scene package ships. Native fallback remains when the package is
+missing, invalid, or for another level. The current FPL decoder preserves UV
+coordinates but uses Helys palette materials; original FPL2 embedded texture
+tables are not yet displayed. World pack contains at most 128 mesh definitions,
+512 instances, 65,000 placed triangles, 16 MiB total.
+
+Create KWPLAC1 text: first line `KWPLAC1 count`; each following line is
+`meshIndex x y z yaw scaleX scaleY scaleZ cellCount [cellIndices...]`.
+Mesh indices are zero-based in the input FPL, cell indices are zero-based in
+the engine grid. Claimed cells suppress native upper art, only after full
+scene validation; protected gameplay cells reject a claim. This is a generic
+format for authored scenes, not an automatic conversion of game layouts.
+
+Use `python3 tools/architecture/pack_kayo_world.py authorized.fpl placements.txt world.bin --type N --level N`
+in the prepared source tree. Import the .bin via the existing Android model
+picker or place it in the Windows Models folder. Reload the level to load
+the world. The pack remains local, is not added to the APK, and requires no
+individual in-game model placement. World pack geometry is not added to
+the editable catalog. The retired built-in 14 catalog slots remain reserved
+and unavailable; existing user custom IDs are unchanged.
+
 # World Editor — custom GLB models
 
 The local importer introduced in 0.5 remains available in 0.8 WIP. It uses the same scene, material, transform

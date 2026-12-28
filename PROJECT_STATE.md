@@ -1,5 +1,32 @@
 # Current project state — DevX – Helys Engine
 
+## 2026-12-28 — Kayo world route checkpoint (unbuilt)
+
+Maintainer requested Kayo as main world in FPS/ISO3D, no Helys mathematical
+reconstruction, retain but lock the Helys mesh generator, remove Clay. This
+checkpoint locks all legacy prop/recipe generators and UI toggles, retires
+the Clay APK catalog while reserving its previous IDs, and loads a validated
+local KWP1 scene (FPL1/FPL2 mesh pack + explicit author-supplied transforms)
+ahead of native fallback through the common CPU/Vulkan scene stream. No
+Kayo level data or unavailable third-party world asset is bundled. Kayo's
+complete renderer, real textured world packs, world-specific placement and
+full dungeon parity are NOT implemented; no input means native fallback.
+The local FPL decoder still uses the original Helys palette materials, not
+FPL2 embedded textures. Existing custom editor/cache and save formats remain.
+
+Horizon FPS no longer requires mouse-look capture or a dungeon; the rest
+anchor is moved above the viewport bottom. Existing firearm overlays retained.
+The previous 0.9.23 source was not dispatched; neither is this checkpoint.
+ISO offset requires a new device screenshot, not a guessed displacement.
+Strict standalone Kayo pack, scene, Horizon C++ tests passed. CI materializer
+locally verified 1,879 files and confirmed the Clay directory is absent; the
+main CI manifest was not updated (the older standalone prepare.py expects a
+different upstream archive). Native Android
+compile, actual Kayo visual parity and device play remain unverified. Next:
+load a permitted textured scene pack, validate texture/scene parity and
+Horizon anchors, then pin and dispatch a new signed build. No CI requested
+for this incomplete checkpoint. Base source f4cacb5d1d7bf1ff0d6190d4d664f7b09b3e5e6c.
+
 ## 0.9.23 candidate — original Horizon guard / live recipes / perspective camera
 
 Maintainer explicitly accepted an original Helys arm animation instead of

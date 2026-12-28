@@ -1,3 +1,14 @@
+## Active world direction — 2026-12-28
+
+- Main 3D route: local Kayo-compatible world scene, shared CPU/Vulkan FPS and
+  ISO3D; native fallback until authorized meshes, placements and textures
+  are available. Full Kayo renderer/visual parity remains a gate.
+- Helys recipe/math generator and old automatic mesh generation locked;
+  retain source for later research, no player switch. Clay removed from
+  active package, previous slots reserved; original editor data preserved.
+- Finish Horizon FPS presence and verify eight-direction/tier hand anchors
+  on device, prior to new signed CI build.
+
 # Roadmap
  
 ## Next candidate — required before CI

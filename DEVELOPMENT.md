@@ -1,3 +1,13 @@
+## Current 3D routing
+
+`HelysLegacyWorldUnlocked=false` gates all legacy automatic prop volumes,
+Clay loading and recipe controls. The KWP1 local package is validated by
+`first_person_kayo_world.hpp` and submitted via the existing
+`BuildTerrainProps`/shared render path. No new native scene data is embedded.
+The package format and current material limitation are in MODEL_IMPORT.md.
+Do not label the checkpoint a complete Kayo renderer or trigger CI until
+the remaining integration and handset verification are ready.
+
 # Development and release workflow
  
 ### Runtime generator and camera WIP

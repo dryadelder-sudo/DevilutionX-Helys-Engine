@@ -1,4 +1,4 @@
-#include "engine/render/first_person_kayo_mesh.hpp"
+#include "engine/render/first_person_kayo_world.hpp"
 #include "engine/render/first_person_math.hpp"
 #include <cassert>
 using namespace devilution::first_person;
@@ -19,6 +19,21 @@ int main(){
         assert(SplitKayoMeshes(b,split)&&split.size()==1);
         assert(ParseKayoMesh(split[0],palette,model,error));
         if(textured)assert(split[0].size()==b.size()-7);
+        auto worldPack=[&](const std::string& placements){
+            std::vector<uint8_t> result{'K','W','P','1'};
+            u(result,0);u(result,0);u(result,uint32_t(b.size()));u(result,uint32_t(placements.size()));
+            result.insert(result.end(),b.begin(),b.end());
+            result.insert(result.end(),placements.begin(),placements.end());return result;
+        };
+        std::vector<KayoWorldInstance> world;
+        const auto pack=worldPack("KWPLAC1 1\n0 4 5 0 90 2 2 2 1 43\n");
+        assert(ParseKayoWorld(pack,0,0,10,10,palette,world));
+        assert(world.size()==1&&world[0].mesh.faces.size()==1&&world[0].cells[0]==43);
+        assert(world[0].mesh.center.x==4&&world[0].mesh.center.y==5);
+        assert(!ParseKayoWorld(pack,0,1,10,10,palette,world));
+        assert(!ParseKayoWorld(worldPack("KWPLAC1 1\n0 4 5 0 90 2 2 2 2 43 43\n"),0,0,10,10,palette,world));
+        assert(!ParseKayoWorld(worldPack("KWPLAC1 1\n1 4 5 0 90 2 2 2 0\n"),0,0,10,10,palette,world));
+        assert(world.size()==1); // transactional failure
         b.pop_back();assert(!ParseKayoMesh(b,palette,model,error));assert(!SplitKayoMeshes(b,split));
     }
     assert(ClampLookPitch(2)==2&&ClampLookPitch(-2)==-2);

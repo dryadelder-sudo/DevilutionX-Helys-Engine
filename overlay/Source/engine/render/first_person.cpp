@@ -71,6 +71,7 @@
 #include "engine/render/first_person_architecture_catalog.hpp"
 #include "engine/render/first_person_glb.hpp"
 #include "engine/render/first_person_kayo_mesh.hpp"
+#include "engine/render/first_person_kayo_world.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
 #include "utils/sdl_wrap.h"
@@ -606,6 +607,8 @@ unsigned ArchitectureScaleAxis=0;
 unsigned ArchitecturePrecision=0;
 bool ArchitectureBlankMode=false,ArchitectureBlankCameraReady=false;
 bool RecipePreviewActive=false;
+// Legacy source retained for developer builds only; no runtime unlock.
+constexpr bool HelysLegacyWorldUnlocked=false;
 bool RuntimeRecipeGenerator=false;
 RecipePrimitive RecipePreviewPrimitive=RecipePrimitive::Ring;
 PropVolume RecipePreviewMesh;
@@ -1696,9 +1699,10 @@ bool DrawFirearmModel(const Surface &out,two_fronts::StarterItem id,double bob,b
     return true;
 }
 
-void DrawViewWeapon(const Surface &output, int viewHeight)
+void DrawViewWeapon(const Surface &output, int viewHeight, bool horizonOnly)
 {
-	if (Modal() || MyPlayer->hasNoLife() || leveltype == DTYPE_TOWN) return;
+	if (Modal() || MyPlayer == nullptr || MyPlayer->hasNoLife()) return;
+	horizonOnly = horizonOnly || leveltype == DTYPE_TOWN;
 	const Surface out = output.subregionY(0, std::min(viewHeight, output.h()));
 	const Item *weapon = &MyPlayer->InvBody[INVLOC_HAND_LEFT];
 	if (weapon->isEmpty() || weapon->_itype == ItemType::Shield) weapon = &MyPlayer->InvBody[INVLOC_HAND_RIGHT];
@@ -1725,16 +1729,17 @@ void DrawViewWeapon(const Surface &output, int viewHeight)
 	shieldLastTick = shieldNow;
 	const double goal = shield != nullptr && MyPlayer->_pmode == PM_BLOCK ? 1.0 : 0.0;
 	shieldRaise += std::clamp(goal - shieldRaise, -dt * 9.0, dt * 13.0);
-	if (shield != nullptr) {
+	if (shield != nullptr && (!horizonOnly || two_fronts::IsHorizonItem(shield->IDidx))) {
 		const bool horizon = two_fronts::IsHorizonItem(shield->IDidx);
         const double pose = horizon ? two_fronts::HorizonGuardPhase(two_fronts::HorizonBlockPose(MyPlayer->_pmode==PM_BLOCK,progress)) : shieldRaise * shieldRaise * (3.0 - 2.0 * shieldRaise);
 		DrawViewItem(out, *shield, out.w() * (0.18 + 0.27 * pose),
-		    out.h() * (1.02 - 0.14 * pose) + bob * (1.0 - pose),
+		    out.h() * (horizon ? 0.94 - 0.09 * pose : 1.02 - 0.14 * pose) + bob * (1.0 - pose),
 		    out.w() * (horizon ? 0.33 : 0.27 + 0.11 * pose), out.h() * (horizon ? 0.60 : 0.48 + 0.17 * pose),
 		    0.14 - 0.14 * pose, std::min(1, weaponLight), true);
 	} else {
 		shieldRaise = 0.0;
 	}
+	if(horizonOnly)return;
 	if(MyPlayer->HelysDualFirearms()) {
         for (auto hand : {INVLOC_HAND_LEFT,INVLOC_HAND_RIGHT}) {
             const auto id=MyPlayer->EquippedSonoHand(hand);
@@ -2001,6 +2006,7 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
             for(const auto &input:inputs){
                 std::vector<uint8_t> data;
                 if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
+                if(data.size()>=4&&std::memcmp(data.data(),"KWP1",4)==0)continue; // world package, not an editor model
                 std::vector<std::vector<uint8_t>> models;
                 if(IsKayoMesh(data)) {
                     if(!SplitKayoMeshes(data,models)){++rejected;lastError="Invalid FPL pack";continue;}
@@ -2294,7 +2300,7 @@ void BuildTerrainProps()
     [[maybe_unused]] unsigned archState=0,archBuildings=0,archHalls=0,archWalls=0,archRejected=0,archWallFallback=0,archCandidates=0;
     [[maybe_unused]] size_t archTriangles=0;
     constexpr size_t ArchitectureTriangleBudget=65000;
-    if(town) {
+    if(town && HelysLegacyWorldUnlocked) {
         std::vector<uint8_t> data;
         const bool read=ReadBuiltinArchitecture(data);
         archState=read?2:0;
@@ -2317,6 +2323,16 @@ void BuildTerrainProps()
             static_cast<unsigned long long>(BuiltinArchitectureFingerprint),archState);
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,catalogEvent);
 #endif
+    }
+    // Keep old IDs reserved but unavailable. Local imports must not depend
+    // on the retired built-in catalog for their material palette.
+    if(town && architectureCatalog.empty()) {
+        ArchitectureModel retired{ArchitectureKind::Prop,1,1,1,{},{}};
+        retired.available=false;retired.name="Retired built-in model";
+        architectureCatalog.resize(BuiltinArchitectureModels,retired);
+        TownVolumePalette palette{};
+        for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+        architectureMaterials=MakeArchitectureMaterials(palette);
     }
     // Shared original fallback palette; actual owned runtime material is
     // rectified by GeneratePropMaterial below when a usable patch exists.
@@ -2358,7 +2374,7 @@ void BuildTerrainProps()
     // per level cache generation; no stock game-specific layout is bundled.
     [[maybe_unused]] unsigned layoutState=0,layoutMatches=0,layoutBuilt=0;
     std::vector<LayoutRecipe> catalog;
-    {
+    if(HelysLegacyWorldUnlocked) {
         std::ifstream input(paths::PrefPath()+"prop-layouts-v1.txt",std::ios::binary);
         if(input) {
             std::string bytes(65537,'\0');
@@ -2395,7 +2411,7 @@ void BuildTerrainProps()
     }
     [[maybe_unused]] unsigned treesTagged=0,treesAnchors=0,treesBuilt=0,treesClaimed=0;
     [[maybe_unused]] unsigned treesSpecials=0,treesAmbiguous=0,treesUnowned=0,treesGround=0,treesMesh=0,treesOrphan=0,treesAttached=0,treesFragments=0,treesProtected=0;
-    if(town) {
+    if(town && HelysLegacyWorldUnlocked) {
         std::vector<VegetationCell> cells(ownership.size());
         for(int x=0;x<MAXDUNX;++x)for(int y=0;y<MAXDUNY;++y) {
             const auto idx=cellIndex(x,y);
@@ -2442,7 +2458,7 @@ void BuildTerrainProps()
     [[maybe_unused]] unsigned identityGroups=0,identityBuilt=0,identityCells=0,identityInstances=0,identitySplit=0,identityPartial=0;
     [[maybe_unused]] std::array<unsigned,static_cast<size_t>(IdentityReason::Count)> identityReasons {};
     [[maybe_unused]] std::array<unsigned,static_cast<size_t>(PropPrimitive::Count)> identityFamilies {};
-    if(town) {
+    if(town && HelysLegacyWorldUnlocked) {
         const auto known=FindPropOwnership(ownership,MAXDUNX,MAXDUNY,true);
         identityGroups=static_cast<unsigned>(known.size());
         for(const auto &component:known) {
@@ -2508,6 +2524,7 @@ void BuildTerrainProps()
     [[maybe_unused]] std::array<unsigned,static_cast<size_t>(PropPrimitive::Count)> autoFamilies {};
     const auto components=FindPropOwnership(ownership,MAXDUNX,MAXDUNY);
     for(const auto &component:components) {
+        if(!HelysLegacyWorldUnlocked)break;
         // The entire unclaimed native art group must support a bounded
         // structural footprint. Never stamp a source scene or claim a door,
         // known prop or unrelated foliage. Only suppress after a complete fit.
@@ -2630,6 +2647,39 @@ void BuildTerrainProps()
         const auto owner=volume.architectureModel>=0?ArchitectureOwner(component.cells):0;
         TerrainProps.push_back({root,std::move(crop),elevation,std::move(volume),owner,component.cells});
     }
+    // Authorized local Kayo scene packages are the primary authored geometry.
+    // They are atomically validated and render through the existing shared
+    // scene, not through the locked procedural reconstruction.
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    if(!HelysLegacyWorldUnlocked&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+        const auto directory=CustomModelSourceDirectory();
+        std::error_code ec;
+        std::vector<fs::path> inputs;
+        if(!directory.empty()&&fs::is_directory(directory,ec))
+            for(fs::directory_iterator it(directory,ec),end;!ec&&it!=end&&inputs.size()<128;it.increment(ec))
+                if(it->path().extension()==".bin")inputs.push_back(it->path());
+        std::sort(inputs.begin(),inputs.end());
+        TownVolumePalette palette{};
+        for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+        size_t loaded=0;
+        for(const auto& file:inputs) {
+            std::vector<uint8_t> bytes;std::vector<KayoWorldInstance> world;
+            if(!ReadGlbFile(file,bytes)||!ParseKayoWorld(bytes,int(leveltype),int(currlevel),MAXDUNX,MAXDUNY,palette,world))continue;
+            // Do not suppress native actors, doors, stairs or transitions.
+            bool valid=true;
+            for(const auto& entry:world)for(auto cell:entry.cells)
+                if(ArchitectureProtectedCell({int(cell/MAXDUNY),int(cell%MAXDUNY)})||claimed[cell])valid=false;
+            if(!valid)continue;
+            for(auto& entry:world) {
+                for(auto cell:entry.cells)claimed[cell]=1;
+                TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,std::move(entry.cells)});
+                ++loaded;
+            }
+            break; // deterministic single package for this level
+        }
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO local instances="+std::to_string(loaded)+(loaded?" active":" native fallback"));
+    }
+#endif
     const int grouping=town?2:1;
     for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
         StaticProp prop{};prop.nativeGroup=grouping;prop.nativeX=tx;prop.nativeY=ty;
@@ -2652,7 +2702,7 @@ void BuildTerrainProps()
     }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     char generatorEvent[200];
-    std::snprintf(generatorEvent,sizeof(generatorEvent),"RUNTIME RECIPE enabled=%u generated=%u",unsigned(RuntimeRecipeGenerator),runtimeRecipes);
+    std::snprintf(generatorEvent,sizeof(generatorEvent),"WORLD LEGACY LOCKED recipe=%u generated=%u",unsigned(RuntimeRecipeGenerator),runtimeRecipes);
     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,generatorEvent);
     if(deleteOrigins) {
         std::snprintf(generatorEvent,sizeof(generatorEvent),"ARCH DELETE origins=%zu excludedSourceCells=%zu",
@@ -6771,13 +6821,13 @@ Rectangle HelysItemPickerRect(int width,int slot)
 }
 bool RecipePreviewAvailable()
 {
-    return FirstPersonEnabled()&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!gbVanilla
+    return HelysLegacyWorldUnlocked&&FirstPersonEnabled()&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!gbVanilla
         &&!QaSandboxSession&&!AutoQaSession&&!ArchitectureEditorOpen&&!ArchitectureBlankActive()
         &&!NativeBenchPending&&!GeometryLabRunning&&!GeometryLabPending;
 }
 bool RuntimeRecipeAvailable()
 {
-    return (FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN
+    return HelysLegacyWorldUnlocked&&(FirstPersonEnabled()||FirstPersonIsoWorldEnabled())&&MyPlayer!=nullptr&&leveltype==DTYPE_TOWN
         &&!gbIsMultiplayer&&!gbVanilla&&!QaSandboxSession&&!AutoQaSession&&!ArchitectureEditorOpen
         &&!ArchitectureBlankActive()&&!NativeBenchPending&&!GeometryLabRunning&&!GeometryLabPending;
 }
@@ -9529,9 +9579,9 @@ void DrawFirstPerson(const Surface &output)
         && (ControlDevice != ControlTypes::VirtualGamepad || Modal()))
 #endif
         DrawSceneCaptureStatus(out);
+	DrawViewWeapon(out, viewHeight, !FirstPersonMouseLook());
 	if (!FirstPersonMouseLook())
 		return;
-	DrawViewWeapon(out, viewHeight);
 	const uint32_t now = SDL_GetTicks();
 	const Point center { width / 2, viewHeight / 2 };
 	const bool attackable = leveltype != DTYPE_TOWN && pcursmonst >= 0

@@ -1,3 +1,12 @@
+## Retired Clay asset policy
+
+For the Kayo routing checkpoint, no `static-assets/architecture/` files
+from the baseline or overlay are shipped. `prepare.py` explicitly skips
+the retired baseline directory. When regenerating the CI manifest, do not
+include any entries from that directory in the base map; verify the APK
+inventory and preserve the historical licensed archive only in prior source
+snapshots. No build/pin change for this incomplete checkpoint.
+
 # DevX - Helys Engine 0.8 (Build #8 public WIP pre-release)
 
 This repository publishes source modifications and the [signed Android ARM64 0.8 WIP pre-release](https://github.com/dryadelder-sudo/DevilutionX-Helys-Engine/releases/tag/v0.8). The exact compiled source, independent LGPL relink kit and checksum files are attached.

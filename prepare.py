@@ -27,6 +27,8 @@ try:
             rel = PurePosixPath(*parts[1:])
             if rel.parts[0] == ".github" or rel.suffix.lower() in {".pfx", ".jks", ".keystore", ".mpq"}:
                 continue
+            if rel.as_posix().startswith("android-project/app/src/main/static-assets/architecture/"):
+                continue  # Retired Clay catalog; never copy it from the pinned baseline.
             if stat.S_ISLNK(info.external_attr >> 16):
                 raise ValueError(f"Unexpected symlink: {info.filename}")
             dst = out.joinpath(*rel.parts)

@@ -222,34 +222,10 @@ int main()
         assert(!FindArchitectureFootprint(comps[0],grid,10,10,&alreadyClaimed).valid);
         grid[3*10+4].special=true;
         assert(!FindArchitectureFootprint(FindPropOwnership(grid,10,10)[0],grid,10,10).valid);
-        // Where the supplied catalog is present, exercise every real asset
-        // without using the original game map or any of its positions.
+        // Clay is deliberately not distributed. Synthetic catalog exercises
+        // above retain coverage without depending on retired bundled assets.
         std::ifstream pack("android-project/app/src/main/static-assets/architecture/local-models.arc",std::ios::binary);
-        if(!pack) { pack.clear();pack.open("diablo-first-person/android-project/app/src/main/static-assets/architecture/local-models.arc",std::ios::binary); }
-        assert(pack && "Bundled architecture catalog missing");
-        if(pack) {
-            std::vector<uint8_t> raw((std::istreambuf_iterator<char>(pack)),{});
-            assert(IsBuiltinArchitectureCatalog(raw));
-            auto altered=raw;altered.back()^=1;assert(!IsBuiltinArchitectureCatalog(altered));
-            altered=raw;altered.resize(altered.size()-1);assert(!IsBuiltinArchitectureCatalog(altered));
-            assert(ParseArchitectureCatalog(raw,catalog));
-            unsigned buildings=0,halls=0,walls=0;size_t triangles=0;
-            for(size_t i=0;i<catalog.size();++i) {
-                const auto &m=catalog[i];
-                auto instance=InstantiateArchitecture(catalog,{i,false,0,true},{15,15},m.width,m.depth,m.height,PropPrimitive::Authored,materials);
-                assert(instance.faces.size()==m.faces.size()&&instance.sharedMaterials==materials);
-                for(const auto &face:instance.faces) {
-                    const auto mat=instance.MaterialForFace(face,0);assert(mat.pixels&&mat.width==128&&mat.height==128);
-                }
-                triangles+=m.faces.size();buildings+=m.kind==ArchitectureKind::Building;halls+=m.kind==ArchitectureKind::Hall;walls+=m.kind==ArchitectureKind::Wall;
-            }
-            assert(buildings==10&&halls==1&&walls==2&&catalog.size()==14&&triangles==31020);
-            assert(catalog.back().kind==ArchitectureKind::Prop&&catalog.back().faces.size()==720);
-            PropVolume line;line.kind=PropPrimitive::Linear;line.center={5,5};PropLinear(line.faces,line.center,true,.9);
-            auto replaced=ReplaceLinearArchitecture(catalog,line,materials);
-            if(walls) assert(replaced.kind==PropPrimitive::Linear&&replaced.faces.size()>=12&&replaced.sharedMaterials==materials);
-            std::printf("Standalone architecture catalog: %u buildings, %u hall, %u wall modules, %zu triangles.\n",buildings,halls,walls,triangles);
-        }
+        assert(!pack && "Retired architecture must not ship");
         std::puts("ARC1 bounds and validation, shared indexed material, same-scene ownership and protected-cell fallback.");
     }
     const auto materialSource=TestMaterialInput();
