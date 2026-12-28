@@ -1,3 +1,15 @@
+## Kayo generic semantic grid source
+
+For an original authored scene, register FirstPersonSetKayoCleanGridProvider
+with a callback supplying KayoCleanGrid (row-major Empty, Open, Wall, Pillar,
+ArchX, ArchY, dimensions, roof/ceiling, and five indexed materials in
+floor/wall/ceiling/stone/arch order). Arch runs must terminate at supports.
+Geometry is generated into the existing direct stream, not loaded as a
+pre-baked mesh. This is a generic source port, not the complete upstream
+software renderer or its game-specific town/dungeon scene generation.
+The registered grid must correspond to the caller's own native simulation
+and collision; no default grid or reconstructed maps are shipped.
+
 ## Compile a local geometry producer into Helys
 
 Set `HELYS_LOCAL_WORLD_PROVIDER_SOURCES` to absolute paths of the reviewed

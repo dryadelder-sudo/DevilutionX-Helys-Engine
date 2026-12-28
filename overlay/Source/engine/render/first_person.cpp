@@ -73,6 +73,7 @@
 #include "engine/render/first_person_kayo_mesh.hpp"
 #include "engine/render/first_person_kayo_world.hpp"
 #include "engine/render/first_person_kayo_direct.hpp"
+#include "engine/render/first_person_kayo_clean_geometry.hpp"
 #include "engine/render/first_person_kayo_surfaces.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
@@ -568,6 +569,7 @@ struct StaticProp {
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false;
 KayoSceneProvider KayoProvider=nullptr;
+KayoCleanGridProvider KayoGridProvider=nullptr;
 uint64_t KayoCurrentLayoutSignature=0;
 ArchitectureCatalog ActiveArchitectureCatalog;
 std::shared_ptr<const ArchitectureMaterials> ActiveArchitectureMaterials;
@@ -2689,17 +2691,30 @@ void BuildTerrainProps()
     }
     // A linked local Kayo-compatible producer takes priority. The provider
     // returns already produced, authorized quads, not a reconstruction recipe.
-    if(const auto provider=ResolveKayoSceneProvider(KayoProvider);provider&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+    if(const auto provider=ResolveKayoSceneProvider(KayoProvider);(provider||KayoGridProvider)&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
         TownVolumePalette palette{};
         for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
         if(!KayoCurrentLayoutSignature)KayoCurrentLayoutSignature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
         KayoDirectScene direct;std::vector<KayoWorldInstance> world;
         try {
-            if(provider(int(leveltype),int(currlevel),KayoCurrentLayoutSignature,palette,direct)&&BuildKayoDirectScene(direct,world)) {
+            const auto type=int(leveltype),level=int(currlevel);
+            bool ready=provider&&provider(type,level,KayoCurrentLayoutSignature,palette,direct)&&BuildKayoDirectScene(direct,world);
+            bool clean=false;
+            if(!ready&&KayoGridProvider) {
+                KayoCleanGrid grid;
+                direct={};
+                ready=KayoGridProvider(type,level,KayoCurrentLayoutSignature,palette,grid)
+                    &&BuildKayoCleanGrid(grid,direct)&&BuildKayoDirectScene(direct,world);
+                clean=ready;
+            }
+            if(ready) {
+                TerrainProps.clear(); // complete scenes replace, never overlay, legacy props
                 for(auto& entry:world)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
                 KayoWholeWorld=true;
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("WORLD KAYO ")+(KayoProvider?"registered":"linked")+" direct batches="+std::to_string(world.size()));
+                PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,std::string("WORLD KAYO ")+(clean?"clean-grid":KayoProvider?"registered":"linked")+" direct batches="+std::to_string(world.size()));
+#else
+                (void)clean;
 #endif
             }
         } catch(const std::exception& e){LogError("Kayo direct provider rejected: {}",e.what());}
@@ -8987,6 +9002,18 @@ void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider)
 {
     if(KayoProvider==provider)return;
     KayoProvider=provider;
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;
+    LastScene.reset();
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+    InvalidateVulkanDirectScene();
+#endif
+    RedrawEverything();
+}
+
+void FirstPersonSetKayoCleanGridProvider(first_person::KayoCleanGridProvider provider)
+{
+    if(KayoGridProvider==provider)return;
+    KayoGridProvider=provider;
     TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;
     LastScene.reset();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)

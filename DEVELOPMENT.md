@@ -1,3 +1,17 @@
+## Generic Kayo geometry producer (WIP)
+
+BuildKayoCleanGrid generates direct quads using the adapted generic
+BuildCleanGeometry primitives. Register a callback returning an original
+semantic grid and five indexed source materials with
+FirstPersonSetKayoCleanGridProvider, only for matching authored scenes;
+return false otherwise. Existing direct producer priority is unchanged.
+The renderer validates generated geometry using BuildKayoDirectScene.
+Native navigation is still authoritative; the input must agree with it.
+Portable regression: g++ -std=c++17 -Wall -Wextra -Werror -ISource
+test/first_person_kayo_clean_geometry_test.cpp -o /tmp/kayo-clean-test
+then /tmp/kayo-clean-test. Run from prepared source. No stock source grid or
+game-specific reconstruction is present; native integration remains unbuilt.
+
 ## Direct local source linking
 
 `HELYS_LOCAL_WORLD_PROVIDER_SOURCES` (absolute file list) optionally links

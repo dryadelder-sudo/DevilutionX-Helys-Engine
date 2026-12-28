@@ -1,3 +1,12 @@
+## Kayo generic geometry source port (WIP)
+
+- Generic source geometry port: walls, floors, ceilings, pillars, flares,
+  segmented arches; existing direct material/mesh converter and register
+  callback wired. Portable regression passed.
+- Not yet complete: authorized concrete scene source, specialized
+  structures, town mesh composition and Android/Vulkan device evidence.
+  Do not call this full Kayo world parity or increment the release pin.
+
 ## Linked world producer hook
 
 - Automatic compile-time provider selection implemented and fixture-tested.

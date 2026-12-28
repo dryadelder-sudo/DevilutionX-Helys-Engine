@@ -1,3 +1,26 @@
+# Current WIP — generic Kayo geometry source port (unbuilt)
+
+Parent 045e9591da2b1d7d095eb51246df225d7160efa2. Ported generic wall, flat, box, flare and segmented
+arch geometry equations from Kayo-b/DevilutionX1p, fp_dungeon.cpp,
+d626d1563d1d8b2e28f81511e1b701db52bab89b (SUL 1.0); integrated semantic
+grid-to-quad generation into the existing direct scene path via game-thread
+FirstPersonSetKayoCleanGridProvider. Direct registered / linked providers
+retain priority. Only a fully validated scene replaces existing static
+props; no legacy geometry overlay. No stock grid or reconstructed art
+bundled. This is actual generic geometry generation, not merely a quad
+fixture, but not a full port of Kayo's game-specific world producer.
+Upstream DrawCleanFloorAndCeiling and DrawCleanWalls are separate
+software passes; BuildCleanGeometry alone is not the complete world.
+Town models, specific dungeon structures, stair holes, dynamic doors,
+upstream lighting and visual parity are not delivered by this generic
+grid port. Existing native collision and FPS/HUD/sky stay unchanged.
+Strict C++17 portable generator/direct-batch test PASS on an original
+synthetic authored grid (pillars, arch, floor/wall/ceiling, open roof,
+invalid support and invalid height rejection). Full native compile,
+shader testing, real input and device validation pending. WIP branch only;
+main, release pin, version and prior successful build #21 unchanged.
+No CI dispatch, no verified Drive milestone backup or release promotion.
+
 # Current project state — DevX – Helys Engine
 
 ## 2026-12-28 — linked local world producer entrypoint (unbuilt)
