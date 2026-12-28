@@ -108,7 +108,8 @@ static bool AppendSourceQuads(const std::vector<fp::CleanQuad>& input,size_t cou
 }
 
 bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
-    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report)
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report,
+    const ArchitectureCatalog* kit,const TownVolumePalette* palette)
 {
     report={};
     if(!fp::IsCleanDungeon()){report.reason="unsupported theme";return false;}
@@ -117,6 +118,11 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     std::vector<Point> stands;
     std::vector<std::array<float,4>> holes;
     fp::HelysArchitectureSlice slice;
+    size_t pillar=kit?kit->size():0;
+    if(kit&&palette&&leveltype==DTYPE_CATHEDRAL) {
+        for(size_t i=0;i<kit->size();++i)if((*kit)[i].name=="column"&&(*kit)[i].available){pillar=i;break;}
+        slice.replacePillars=pillar<kit->size();
+    }
     if(!fp::BuildHelysRuntimeTerrain(transitions,terrain)){report.reason="terrain geometry rejected";return false;}
     report.terrain=terrain.size();
     fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
@@ -137,6 +143,19 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     }
     if(batches.empty()){report.reason="empty terrain";return false;}
     if(slice.quadCount&&!AppendSourceQuads(quads,slice.quadCount,batches)){report.reason="structure material or batch rejected";return false;}
+    if(slice.replacePillars) {
+        const auto& m=(*kit)[pillar];
+        const auto materials=MakeArchitectureMaterials(*palette);
+        for(auto p:slice.pillarCells) {
+            if(fp::CleanKindAt(p)!=fp::CleanKind::Pillar)continue;
+            const double h=fp::CleanCeiling();
+            auto mesh=InstantiateArchitectureTransform(*kit,pillar,{p.x+.5,p.y+.5},0,0,
+                {.8/m.width,.8/m.depth,h/m.height},PropPrimitive::Authored,materials);
+            if(mesh.faces.empty()){report.reason="kit pillar rejected";return false;}
+            mesh.architectureModel=-1;
+            batches.push_back({std::move(mesh),{}});
+        }
+    }
     output=std::move(batches);
     structures=std::move(slice.pillarCells);
     report.reason="accepted";

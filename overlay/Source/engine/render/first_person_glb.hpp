@@ -11,7 +11,7 @@
 #include <functional>
 
 namespace devilution::first_person {
-inline constexpr size_t CustomModelSlots=32, GlbMaxBytes=16U*1024U*1024U;
+inline constexpr size_t CustomModelSlots=64, GlbMaxBytes=16U*1024U*1024U;
 namespace glb {
 struct Json {
     enum Type { Null, Number, String, Array, Object, Bool } type=Null;

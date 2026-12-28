@@ -1,3 +1,7 @@
+## Community model packs — WIP 2026-12-28
+
+Base source c7737e1c282653817d790f38e844f071635133e7. Four upstream model files are now included under overlay/assets/kayo/ as exact Git blobs; independent SHA-256 and source revision in MODEL_PACKS.md. All four binary formats inspected to EOF. Required CMake package entries on supported platforms, original CREDITS retained. FPL2 material-only record handled separately, runtime town uses house catalog and textured landmark candidates, cathedral pillar path uses dungeon kit; no claim of authentic per-landmark selection, door/stair/sarcophagus animation, fountain/cauldron placement or complete dungeon parity. Editor slot capacity expanded without renumbering existing slots. Vulkan direct, native gameplay authority, existing weapons, Horizon/HUD and town sky maintained; legacy generators remain locked. No native compile, shader compile, runtime/device test, build or CI dispatch. Windows Vulkan build is next requested; Android paused. Do not promote or archive this WIP as a release; independent backup remains pending.
+
 ## Optional per-type world assets and dynamic mip shader (WIP)
 
 Optional authored `assets/kayo/world-0.bin` through `world-6.bin` enter the normal CMake asset list when present; no world payload supplied. The existing glslangValidator build dependency compiles updated `fp_material.frag` when a future game build is authorized. Host C++ contracts passed, shader compilation pending; no build/CI/signing started.

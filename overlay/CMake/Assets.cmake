@@ -439,12 +439,14 @@ set(devilutionx_assets
   ui_art/dvl_lrpopup.clx
   ui_art/mainmenuw.clx)
 
-# Independently authored optional model data, absent from the default source.
-foreach(model houses.bin housemesh.bin landmarks.bin dungeonkit.bin)
-  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/kayo/${model}")
-    list(APPEND devilutionx_assets "kayo/${model}")
-  endif()
-endforeach()
+# Maintainer-approved community replacement models. Required for Helys prepared builds.
+list(APPEND devilutionx_assets
+  kayo/houses.bin
+  kayo/housemesh.bin
+  kayo/landmarks.bin
+  kayo/dungeonkit.bin
+  kayo/CREDITS.md
+  kayo/MODEL_PACKS.md)
 
 # Independently authored optional per-theme world packages (validated on load).
 foreach(theme RANGE 0 6)

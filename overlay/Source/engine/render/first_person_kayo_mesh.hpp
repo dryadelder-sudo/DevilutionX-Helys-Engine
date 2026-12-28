@@ -3,7 +3,7 @@
 // Generic FPL1/FPL2 wire format and indexed texture quantization adapted from
 // Kayo-b/DevilutionX1p, Source/fp/fp_buildings.cpp LoadMeshFile /
 // QuantizeMeshTextures / MeshTexel (Sustainable Use License 1.0).
-// Only local, authorized packs are read; no stock scene data or art is shipped.
+// Reads authorized replacements, whether bundled or locally imported.
 #include "first_person_architecture_catalog.hpp"
 #include <cstring>
 #include <stdexcept>
@@ -33,7 +33,7 @@ struct KayoReader {
     }
 };
 struct KayoTextureRecord { size_t begin=0,pixels=0,end=0; int width=0,height=0; bool artColors=false; };
-struct KayoMeshRecord { size_t begin=0,triangles=0,end=0; unsigned count=0; };
+struct KayoMeshRecord { size_t begin=0,triangles=0,end=0; unsigned count=0; bool metadata=false; };
 struct KayoPackLayout {
     bool textured=false;
     std::vector<KayoTextureRecord> textures;
@@ -58,12 +58,21 @@ inline KayoPackLayout InspectKayoPack(const std::vector<uint8_t>& bytes)
     for(unsigned m=0;m<count;++m) {
         KayoMeshRecord mesh;mesh.begin=r.pos;
         const auto name=r.Read(1);if(!name||name>64)throw std::runtime_error("FPL name");
-        r.Skip(name);if(r.Real()<=0)throw std::runtime_error("FPL height");
+        const size_t nameAt=r.pos;r.Skip(name);
+        const std::string meshName(reinterpret_cast<const char*>(bytes.data()+nameAt),name);
+        const auto height=r.Real();
+        // Upstream FPL2 dungeon kit has a zero-height material-only record.
+        mesh.metadata=layout.textured&&meshName=="surfaces"&&height==0;
+        if(height<=0&&!mesh.metadata)throw std::runtime_error("FPL height");
         mesh.count=r.Read(4);mesh.triangles=r.pos;
         if(!mesh.count||mesh.count>20000||mesh.count>130000-total)throw std::runtime_error("FPL triangle count");
         total+=mesh.count;
         for(unsigned t=0;t<mesh.count;++t) {
-            r.Skip(layout.textured?60:36);const auto flags=r.Read(1);
+            if(mesh.metadata) {
+                for(unsigned j=0;j<9;++j)if(r.Real()!=0)throw std::runtime_error("FPL material record geometry");
+                r.Skip(24);
+            } else r.Skip(layout.textured?60:36);
+            const auto flags=r.Read(1);
             if(layout.textured) {
                 const auto ref=r.Read(2);
                 // The original wire uses signed int16, negative = missing.
@@ -90,6 +99,7 @@ inline bool SplitKayoMeshes(const std::vector<uint8_t>& bytes,std::vector<std::v
         const auto layout=InspectKayoPack(bytes);
         std::vector<std::vector<uint8_t>> parsed;size_t budget=0;
         for(const auto& mesh:layout.meshes) {
+            if(mesh.metadata)continue;
             std::vector<uint8_t> v{'F','P','L',bytes[3]};
             std::vector<int> remap(layout.textures.size(),-1);
             std::vector<size_t> used;
@@ -169,6 +179,7 @@ inline bool ParseKayoPack(const std::vector<uint8_t>& bytes,const TownVolumePale
         const auto fallback=MakeArchitectureMaterials(palette);
         ArchitectureCatalog catalog;catalog.reserve(layout.meshes.size());
         for(const auto& entry:layout.meshes) {
+            if(entry.metadata)continue;
             KayoReader r{bytes,entry.begin};
             const auto nameLen=r.Read(1);
             ArchitectureModel model{ArchitectureKind::Prop,1,1,1,{},{}};
@@ -206,6 +217,7 @@ inline bool ParseKayoPack(const std::vector<uint8_t>& bytes,const TownVolumePale
             model.custom=true;model.customMaterials=fallback;model.meshTextures=textures;
             catalog.push_back(std::move(model));
         }
+        if(catalog.empty())throw std::runtime_error("FPL no mesh geometry");
         out=std::move(catalog);error.clear();return true;
     } catch(const std::exception& e){error=e.what();return false;}
 }

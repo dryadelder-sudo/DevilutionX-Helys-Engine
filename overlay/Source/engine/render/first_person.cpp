@@ -1323,9 +1323,9 @@ Texture &GetTexture(int piece)
 
 bool ReadKayoBundledAsset(const std::string& path,std::vector<uint8_t>& bytes)
 {
-    size_t size=0;auto file=OpenAsset(path,size);
+    bytes.clear();size_t size=0;auto file=OpenAsset(path,size);
     if(!file.ok()||size<8||size>KayoPackLimit)return false;
-    bytes.resize(size);return file.read(bytes.data(),bytes.size());
+    bytes.resize(size);if(file.read(bytes.data(),bytes.size()))return true;bytes.clear();return false;
 }
 void PrepareKayoBundledSurfaces()
 {
@@ -2103,7 +2103,7 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
                 // deletes the binary later. Do not overwrite any old slot.
                 auto temp=dest;temp+=".tmp";
                 {std::ofstream out(temp,std::ios::binary|std::ios::trunc);out.write(reinterpret_cast<const char*>(data.data()),std::streamsize(data.size()));out.close();if(!out){++rejected;continue;}}
-                model.name=ModelDisplayName(input);if(models.size()>1)model.name=model.name.substr(0,32)+" #"+std::to_string(meshIndex);
+                if(!packaged||model.name.empty()){model.name=ModelDisplayName(input);if(models.size()>1)model.name=model.name.substr(0,32)+" #"+std::to_string(meshIndex);}
                 if(model.name.empty())model.name="Custom "+std::to_string(slot+1);
                 {std::ofstream name(namePath(dest),std::ios::trunc);name<<model.name<<'\n';name.close();if(!name){++rejected;continue;}}
                 fs::rename(temp,dest,ec);if(ec){++rejected;continue;}
@@ -2881,7 +2881,15 @@ void BuildTerrainProps()
                 flags=StairTiles[x][y]<0?2:StairTiles[x][y]!=0?1:0;
                 if(ArchitectureGameplayProtectedCell({x,y}))flags|=4;
             }
-            if(BuildUpstreamKayoTerrain(transitions,ResolveKayoRuntimeMaterial,generated,structures,report)) {
+            std::vector<uint8_t> kitData;
+            ArchitectureCatalog dungeonKit;
+            TownVolumePalette kitPalette{};
+            for(size_t i=0;i<kitPalette.size();++i)kitPalette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+            std::string kitError;
+            const bool kitReady=ReadKayoBundledAsset("kayo/dungeonkit.bin",kitData)&&ParseKayoPack(kitData,kitPalette,dungeonKit,kitError,false);
+            if(!kitReady&&!kitError.empty())LogError("Kayo dungeon kit: {}",kitError);
+            if(BuildUpstreamKayoTerrain(transitions,ResolveKayoRuntimeMaterial,generated,structures,report,
+                    kitReady?&dungeonKit:nullptr,kitReady?&kitPalette:nullptr)) {
                 bool valid=true;
                 for(const auto& p:structures)
                     if(!InDungeonBounds(p)||ArchitectureGameplayProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;report.reason="source ownership conflict";break;}
@@ -2896,7 +2904,7 @@ void BuildTerrainProps()
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain batches="+std::to_string(generated.size())
                         +" claimed="+std::to_string(structures.size())+" terrain="+std::to_string(report.terrain)
                         +" structures="+std::to_string(report.structures)+" runtime="+std::to_string(report.runtime)
-                        +" stairs="+std::to_string(report.stairs)+" ms="+std::to_string(SDL_GetTicks()-start));
+                        +" stairs="+std::to_string(report.stairs)+" kit="+std::to_string(kitReady?dungeonKit.size():0)+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
                 }
             }
@@ -2968,12 +2976,32 @@ void BuildTerrainProps()
                 TownVolumePalette palette{};
                 for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
                 ArchitectureCatalog houseModels;std::string modelError;
-                if(MergeKayoHouseCatalogs(voxels,triangles,palette,houseModels,modelError))
+                const bool housesReady=MergeKayoHouseCatalogs(voxels,triangles,palette,houseModels,modelError);
+                std::vector<uint8_t> landmarkData;
+                ArchitectureCatalog landmarks;
+                std::string landmarkError;
+                const bool landmarksReady=ReadKayoBundledAsset("kayo/landmarks.bin",landmarkData)
+                    &&ParseKayoPack(landmarkData,palette,landmarks,landmarkError);
+                if(landmarksReady) {
+                    for(auto& landmark:landmarks) {
+                        if(landmark.name=="fountain"||landmark.name=="cauldron")continue;
+                        // FPL normalizes X and Y independently. When a matching
+                        // FPM exists keep its proportions, but use FPL UV geometry.
+                        auto match=std::find_if(houseModels.begin(),houseModels.end(),[&](const auto& m){return m.name==landmark.name;});
+                        if(match!=houseModels.end()) {
+                            const double sx=match->width/landmark.width,sy=match->depth/landmark.depth,sz=match->height/landmark.height;
+                            for(auto& p:landmark.vertices){p.x*=sx;p.y*=sy;p.z*=sz;}
+                            landmark.width=match->width;landmark.depth=match->depth;landmark.height=match->height;
+                            *match=std::move(landmark);
+                        } else houseModels.push_back(std::move(landmark));
+                    }
+                }
+                if(housesReady||landmarksReady)
                     valid=BuildAutomaticKayoModelTown(grid,MAXDUNX,MAXDUNY,houseModels,palette,generated,cells);
                 if(!valid)valid=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,generated,cells);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                 if(!voxels.empty()||!triangles.empty())
-                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO house catalog entries="+std::to_string(houseModels.size()));
+                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO house catalog entries="+std::to_string(houseModels.size())+" landmarks="+std::to_string(landmarksReady?landmarks.size():0));
 #endif
                 if(valid)for(auto p:cells)
                     if(!InDungeonBounds(p)||grid[cellIndex(p.x,p.y)].excluded||!IsTileSolid(p)

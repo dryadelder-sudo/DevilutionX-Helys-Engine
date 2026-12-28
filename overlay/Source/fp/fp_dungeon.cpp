@@ -2625,7 +2625,7 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
 
 void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stands, std::vector<std::array<float, 4>> &holes, HelysArchitectureSlice *helys, bool includeGateFrames, const std::vector<uint8_t>* nativeTransitions)
 {
-    if (helys) { *helys = {}; helys->includeGateFrames=includeGateFrames; helys->nativeOwnership=nativeTransitions; }
+    if (helys) { const bool replace=helys->replacePillars; *helys = {}; helys->replacePillars=replace; helys->includeGateFrames=includeGateFrames; helys->nativeOwnership=nativeTransitions; }
 	EnsureKindsForLevel();
 	quads.clear();
 	stands.clear();
@@ -2893,6 +2893,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
         for (int x = 0; x < MAXDUNX; x++)
             if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] == CleanKind::Pillar && leveltype != DTYPE_CAVES && (!IsCatacombs() || helys)
                 && !HelysProtectedStructure(helys,{x,y})) {
+                if(helys&&helys->replacePillars) {helys->pillarCells.push_back({x,y});continue;}
                 const auto before = quads.size();
                 addPillar(static_cast<float>(x) + 0.5F, static_cast<float>(y) + 0.5F, carrying[static_cast<size_t>(y) * MAXDUNX + x]);
                 if (helys && quads.size() > before) helys->pillarCells.push_back({x,y});

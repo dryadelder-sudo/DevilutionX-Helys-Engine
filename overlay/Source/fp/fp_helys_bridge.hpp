@@ -140,16 +140,17 @@ inline bool BuildAutomaticKayoModelTown(const std::vector<fp::BuildingFootprintC
         for(size_t i=0;i<catalog.size();++i)for(bool r:{false,true}) {
             const auto& m=catalog[i];if(!m.available||m.width<=0||m.depth<=0||m.height<=0)continue;
             const double mw=r?m.depth:m.width,md=r?m.width:m.depth;
-            const double ratio=std::abs(std::log((w/d)/(mw/md)));
+            const double vertical=std::abs(std::log((spec.eave+spec.rise)/std::max(.01,m.height*std::min(w/mw,d/md))));
+            const double ratio=std::abs(std::log((w/d)/(mw/md)))+.25*vertical;
             if(ratio<score){score=ratio;best=i;rotate=r;}
         }
-        if(best==catalog.size()||score>std::log(2.0))return false;
+        if(best==catalog.size()||score>2.0)continue;
         const auto& m=catalog[best];
         const double sx=(rotate?d:w)/m.width,sy=(rotate?w:d)/m.depth;
-        const double sz=std::min(sx,sy);
+        const double sz=std::min({sx,sy,26.0/m.height});
         auto mesh=InstantiateArchitectureTransform(catalog,best,{spec.x0+w*.5,spec.y0+d*.5},0,rotate?90.:0.,
             {sx,sy,sz},PropPrimitive::Authored,materials);
-        if(mesh.faces.empty()||mesh.faces.size()>65000-total)return false;
+        if(mesh.faces.empty()||mesh.faces.size()>65000-total)continue;
         total+=mesh.faces.size();mesh.architectureModel=-1;
         staged.push_back({std::move(mesh),{}});
         for(int x=spec.x0;x<spec.x1;++x)for(int y=spec.y0;y<spec.y1;++y)cells.push_back({x,y});
@@ -169,7 +170,8 @@ struct KayoSourceAdmission {
     size_t terrain=0, structures=0, runtime=0, stairs=0;
 };
 bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRuntimeMaterialProvider material,
-    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report);
+    std::vector<KayoWorldInstance>& output, std::vector<Point>& structures, KayoSourceAdmission& report,
+    const ArchitectureCatalog* kit=nullptr,const TownVolumePalette* palette=nullptr);
 
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells);
