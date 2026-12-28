@@ -59,3 +59,7 @@ Additional Helys adapter modifications: renderer-neutral open-air ground and
 recessed bank geometry, source stairwell enclosure/ownership, existing-runtime
 material handle adapter and bounded transactional batches. No upstream notices
 or licensing terms modified.
+
+Helys native binary packaging: original FPT1 surface records now shipped
+as one unchanged file; complete procedural sky index field in palette-free
+KSC1. Bounded runtime readers and legacy pack fallback; attribution unchanged.

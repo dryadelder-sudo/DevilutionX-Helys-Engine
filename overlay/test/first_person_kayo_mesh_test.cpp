@@ -138,8 +138,12 @@ int main(){
             std::ifstream in(path,std::ios::binary);assert(in);
             return std::vector<uint8_t>(std::istreambuf_iterator<char>(in),{});
         };
-        for(const auto& part:std::array<std::pair<const char*,int>,4>{{{"cathedral",3},{"crypt",2},{"caves",4},{"hell",1}}})
-            for(int i=0;i<part.second;++i)assert(ParseKayoFpt(read(std::string("assets/kayo/")+part.first+"-"+std::to_string(i)+".fpt"),palette,materials));
+        const auto pack=read("assets/kayo/dungeontex.bin");
+        assert(ParseKayoFpt(pack,palette,materials));
+        KayoFptMaterials filtered;
+        assert(ParseKayoFpt(pack,palette,filtered,"crypt")&&filtered.size()==7);
+        auto bad=pack;bad.pop_back();
+        assert(!ParseKayoFpt(bad,palette,filtered,"caves")&&filtered.size()==7);
         assert(materials.size()==33);
         assert(materials.at("caves/floor").indexed.width==512&&materials.at("caves/floor").across==2);
         for(const auto* theme:{"cathedral","crypt","caves"}) {
@@ -160,7 +164,11 @@ int main(){
         assert(KayoMipLevel(.99)==0&&KayoMipLevel(1.499)==0&&KayoMipLevel(1.5)==1&&KayoMipLevel(3.)==2&&KayoMipLevel(48.)==6);
         assert(KayoMipOffset(6)==504);
         PropMaterialAtlas sky;
-        assert(ParseKayoSky(read("assets/kayo/hellsky.khs"),sky)&&sky.width==1024&&sky.height==256);
+        const auto cube=read("assets/kayo/hellsky.bin");
+        assert(ParseKayoSky(cube,sky)&&sky.width==1024&&sky.height==256);
+        auto broken=cube;broken.pop_back();
+        assert(!ParseKayoSky(broken,sky)&&sky.Valid());
+        assert(std::find(sky.pixels.begin(),sky.pixels.end(),0)==sky.pixels.end());
         SceneFrame scene;scene.view.camera={0,0};scene.view.yaw=0;scene.view.width=160;scene.view.height=120;
         scene.view.focal=100;scene.view.horizon=60;scene.view.eyeHeight=1;scene.view.roomHeight=3;scene.view.farPlane=24;
         scene.view.perspectivePitch=true;

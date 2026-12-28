@@ -1332,7 +1332,8 @@ void PrepareKayoBundledSurfaces()
     KayoSurfaceMaterials={};KayoHellSky={};
     if(leveltype==DTYPE_HELL) {
         std::vector<uint8_t> sky;
-        if(ReadKayoBundledAsset("kayo/hellsky.khs",sky))ParseKayoSky(sky,KayoHellSky);
+        if(!ReadKayoBundledAsset("kayo/hellsky.bin",sky)||!ParseKayoSky(sky,KayoHellSky))
+            if(ReadKayoBundledAsset("kayo/hellsky.khs",sky))ParseKayoSky(sky,KayoHellSky);
     }
     const char* theme=(leveltype==DTYPE_CATHEDRAL||leveltype==DTYPE_CATACOMBS)?"cathedral":leveltype==DTYPE_CRYPT?"crypt":leveltype==DTYPE_CAVES?"caves":leveltype==DTYPE_HELL?"hell":nullptr;
     if(!theme)return;
@@ -1340,7 +1341,9 @@ void PrepareKayoBundledSurfaces()
     TownVolumePalette palette{};
     for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
     KayoFptMaterials materials;
-    for(int part=0;part<parts;++part) {
+    std::vector<uint8_t> pack;
+    const bool nativeBin=ReadKayoBundledAsset("kayo/dungeontex.bin",pack)&&ParseKayoFpt(pack,palette,materials,theme);
+    if(!nativeBin)for(int part=0;part<parts;++part) {
         std::vector<uint8_t> bytes;
         if(!ReadKayoBundledAsset(std::string("kayo/")+theme+"-"+std::to_string(part)+".fpt",bytes)
             ||!ParseKayoFpt(bytes,palette,materials))return;
@@ -1358,7 +1361,7 @@ void PrepareKayoBundledSurfaces()
     KayoSurfaceMaterials=BakeKayoSurfaceTiles(materials,theme,RoomHeight);
     FilterKayoSurfaceTiles(KayoSurfaceMaterials,palette);
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO bundled materials="+std::to_string(materials.size())+(KayoSurfaceMaterials.valid?" active":" fallback"));
+    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO bundled materials="+std::to_string(materials.size())+(nativeBin?" FPT1 BIN":" legacy FPT")+(KayoSurfaceMaterials.valid?" active":" fallback"));
 #endif
 }
 void FindTerrainDefaults()

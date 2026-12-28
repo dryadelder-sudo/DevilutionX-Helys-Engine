@@ -227,25 +227,21 @@ using SourceTexture = CleanSourceTexture;
 std::unordered_map<std::string, SourceTexture> SourceTextures;
 bool SourcesLoaded = false;
 
-// Helys packages the credited generic source textures in bounded FPT1
-// files. Read through the engine asset layer (including Android archives).
+// Original FPT1 pack first, legacy split packs only for old installations.
+// Read through the engine asset layer (including Android archives).
 void LoadSourceTextures()
 {
     if (SourcesLoaded)
         return;
     SourcesLoaded = true;
-    const char *paths[] = { "kayo/cathedral-0.fpt", "kayo/cathedral-1.fpt",
-        "kayo/cathedral-2.fpt", "kayo/caves-0.fpt", "kayo/caves-1.fpt",
-        "kayo/caves-2.fpt", "kayo/caves-3.fpt", "kayo/crypt-0.fpt",
-        "kayo/crypt-1.fpt", "kayo/hell-0.fpt" };
-    for (const char *path : paths) {
+    const auto load = [&](const char *path) -> bool {
         size_t length = 0;
         auto file = OpenAsset(path, length);
         if (!file.ok() || length < 8 || length > 32U * 1024U * 1024U)
-            continue;
+            return false;
         std::vector<uint8_t> bytes(length);
         if (!file.read(bytes.data(), bytes.size()) || std::memcmp(bytes.data(), "FPT1", 4) != 0)
-            continue;
+            return false;
         size_t cursor = 4;
         auto integer = [&](unsigned n, uint32_t &value) {
             if (n > bytes.size() - cursor) return false;
@@ -254,7 +250,7 @@ void LoadSourceTextures()
             return true;
         };
         uint32_t count = 0;
-        if (!integer(4, count) || count > 128) continue;
+        if (!integer(4, count) || !count || count > 128) return false;
         std::unordered_map<std::string, SourceTexture> staged;
         bool valid = true;
         for (uint32_t i = 0; i < count; ++i) {
@@ -262,7 +258,8 @@ void LoadSourceTextures()
             if (!integer(1,n) || !n || n > 96 || n > bytes.size()-cursor) { valid=false; break; }
             std::string name(reinterpret_cast<const char*>(bytes.data()+cursor),n);
             cursor+=n;
-            if (!integer(2,w) || !integer(2,h) || !integer(4,abits) || !integer(4,dbits)
+            if (name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789/_-") != std::string::npos
+                || !integer(2,w) || !integer(2,h) || !integer(4,abits) || !integer(4,dbits)
                 || !w || !h || w>2048 || h>2048 || (w&(w-1)) || (h&(h-1))
                 || size_t(w)*h*3 > bytes.size()-cursor) { valid=false; break; }
             SourceTexture tex;
@@ -276,8 +273,27 @@ void LoadSourceTextures()
             cursor+=countBytes;
             staged.emplace(std::move(name),std::move(tex));
         }
-        if (valid && cursor==bytes.size()) SourceTextures.merge(staged);
-        else LogInfo("fp: malformed bundled source texture pack {}",path);
+        if (!valid || cursor!=bytes.size()) {
+            LogInfo("fp: malformed bundled source texture pack {}",path);
+            return false;
+        }
+        SourceTextures.merge(staged);
+        return true;
+    };
+    if (load("kayo/dungeontex.bin")) {
+        LogInfo("fp: loaded {} source textures from dungeontex.bin", SourceTextures.size());
+        return;
+    }
+    const char *paths[] = { "kayo/cathedral-0.fpt", "kayo/cathedral-1.fpt",
+        "kayo/cathedral-2.fpt", "kayo/caves-0.fpt", "kayo/caves-1.fpt",
+        "kayo/caves-2.fpt", "kayo/caves-3.fpt", "kayo/crypt-0.fpt",
+        "kayo/crypt-1.fpt", "kayo/hell-0.fpt" };
+    for (const char *path : paths) {
+        if (!load(path)) {
+            SourceTextures.clear();
+            LogInfo("fp: incomplete legacy source texture set; discarded");
+            break;
+        }
     }
     LogInfo("fp: loaded {} bundled source textures", SourceTextures.size());
 }

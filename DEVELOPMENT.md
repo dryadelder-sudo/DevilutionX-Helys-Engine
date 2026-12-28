@@ -1,3 +1,7 @@
+## Native Kayo BIN input
+
+Use `tools/architecture/import_kayo_native_bins.py` with locally available pinned upstream generic texture and procedural sky files. It checks both Git blob hashes and writes the byte-identical FPT1 pack and palette-free full cubemap KSC1. Both material consumers prefer the monolithic FPT1; surface adapter filters theme only after validating framing. Run the isolated `test/first_person_kayo_mesh_test.cpp` from the prepared source root to check real assets, malformed pack rejection and shared sky/render contracts. Do not launch game CI unless requested.
+
 ## Source admission diagnostics and protected interactions (WIP)
 
 Ownership flags independently encode native up/down transition (1/2) and protected interaction (4); source props skip protected cells and native staircase padding while source walls/ground remain authoritative. Source architecture batches partition oversized input under per-batch limits. Runtime admission reports exact stage and counts. Primary source route includes original generic procedural Hell spine bodies, catacomb scaffold frames, cave shoring and selected timber stair frames, without art extraction or traced silhouettes. Isolated host contracts include 32,001 quads split without loss. Real renderer/game verification remains pending; no build/CI.

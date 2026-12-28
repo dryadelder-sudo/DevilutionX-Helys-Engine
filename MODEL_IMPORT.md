@@ -1,3 +1,7 @@
+## Native binary material inputs (WIP)
+
+`assets/kayo/dungeontex.bin` is the original generic FPT1 pack (not models); `assets/kayo/hellsky.bin` is the full procedural sky index field in palette-free KSC1 form. Source and renderer load through the engine asset layer. Authorized user-authored FPL1/FPL2 `.bin` mesh imports retain magic validation and shared scene placement. Neither stock mesh/level data nor original game palette is bundled.
+
 ## Source ground and special runtime surfaces (WIP)
 
 Source-generated open-air ground and recessed banks share existing runtime material providers without saving extracted assets. Town terrain admission is gated on accepted building geometry; sky, editor and collision remain Helys-owned. Source flat tiles and Hell floor classification provide opaque runtime material handles, resolved by the existing renderer and bounded independently. Generic source stairwells use source steps/pits when native transitions do not overlap; model-based or overlapping native stairs are not claimed. Synthetic host geometry and bridge tests passed; device verification pending.

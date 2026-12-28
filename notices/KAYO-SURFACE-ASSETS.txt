@@ -5,8 +5,8 @@ https://github.com/Kayo-b/DevilutionX1p/blob/d626d1563d1d8b2e28f81511e1b701db52b
 
 FPT1 surface records: dungeontex.bin, Git blob
 740bb39cb1df17005f8603c0e03ce916b30908b3.
-Included as unchanged generic RGB material records, split by theme into
-bounded .fpt files. Noncommercial, free distribution only. Source authors
+Included byte-for-byte as the original generic FPT1 dungeontex.bin.
+Legacy split .fpt packs are not in the active package list. Noncommercial, free distribution only. Source authors
 credited by Kayo: Ed The Russian (Nexus Mods Skyrim mod 67266);
 Dmitriy Chugai / texturelib, Lugher Texture, SeamlessTextures,
 10ravens, Spiral Graphics, mb3d, texturez, borysses, Obsidian Dawn.
@@ -18,9 +18,8 @@ upstream credits. Kayo's grade and resize are part of the credited records.
 
 Procedural hell sky: Kayo's hellsky.bin, Git blob
 bc149616fe61d916cfb8268a91078cfb28a02686. Upstream states noise and
-gradients only, code under SUL 1.0. Helys changes: project the procedural
-index field to an equirectangular panorama, omit the embedded original
-game palette, sample through existing renderer using the user's loaded
-palette. No BTSX sky.bin, BTSX asset, Daggerfall data, recreated game
+gradients only, code under SUL 1.0. Helys changes: retain the complete decompressed procedural index field in
+KSC1 (hellsky.bin), omit the embedded original game palette, project at
+runtime to the existing panorama using the user's loaded palette. No BTSX sky.bin, BTSX asset, Daggerfall data, recreated game
 models, or stock level geometry included. Import reproduction script:
-tools/architecture/import_kayo_surface_pack.py.
+tools/architecture/import_kayo_native_bins.py.

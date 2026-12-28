@@ -1,3 +1,7 @@
+## Kayo native binary packaging (WIP)
+
+CMake asset list includes `kayo/dungeontex.bin` and `kayo/hellsky.bin` for both archive and copied-asset modes. Split FPT1 and KHS1 are legacy readers only; the new package includes only the two active inputs. No build or signing was started.
+
 ## Bundled Kayo surface/sky inventory
 
 The public source now includes 11 Kayo generic asset files under

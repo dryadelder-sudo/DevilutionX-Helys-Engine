@@ -6,6 +6,8 @@
 #include "first_person_kayo_mesh.hpp"
 #include "first_person_kayo_filter.hpp"
 #include <map>
+#include <string_view>
+#include <set>
 
 namespace devilution::first_person {
 struct KayoFptMaterial {
@@ -14,26 +16,29 @@ struct KayoFptMaterial {
 };
 using KayoFptMaterials=std::map<std::string,KayoFptMaterial>;
 
-inline bool ParseKayoFpt(const std::vector<uint8_t>& bytes,const TownVolumePalette& palette,KayoFptMaterials& output)
+inline bool ParseKayoFpt(const std::vector<uint8_t>& bytes,const TownVolumePalette& palette,KayoFptMaterials& output,std::string_view theme={})
 {
     try {
         if(bytes.size()<8||bytes.size()>KayoPackLimit||std::memcmp(bytes.data(),"FPT1",4)!=0)return false;
         KayoReader r{bytes,4};const auto count=r.Read(4);
         if(!count||count>128)return false;
-        KayoPackLayout layout;std::vector<std::string> names;std::vector<std::array<double,2>> repeat;
+        KayoPackLayout layout;std::set<std::string> seen;std::vector<std::string> names;std::vector<std::array<double,2>> repeat;
         for(unsigned i=0;i<count;++i) {
             const auto len=r.Read(1);if(!len||len>96)return false;
             const size_t p=r.pos;r.Skip(len);
             std::string name(reinterpret_cast<const char*>(bytes.data()+p),len);
             if(name.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789/_-")!=std::string::npos
-                ||std::find(names.begin(),names.end(),name)!=names.end()||output.count(name))return false;
+                ||!seen.insert(name).second)return false;
             const int w=int(r.Read(2)),h=int(r.Read(2));const double a=r.Real(),d=r.Real();
-            if(w<=0||h<=0||w>2048||h>2048||a<.05||d<.05||a>16||d>16)return false;
+            if(w<=0||h<=0||w>2048||h>2048||(w&(w-1))||(h&(h-1))||a<.05||d<.05||a>16||d>16)return false;
             KayoTextureRecord t;t.width=w;t.height=h;t.pixels=r.pos;t.artColors=true;
-            r.Skip(size_t(w)*h*3);t.end=r.pos;layout.textures.push_back(t);
+            r.Skip(size_t(w)*h*3);t.end=r.pos;
+            if(!theme.empty() && (name.size()<=theme.size() || name.compare(0,theme.size(),theme)!=0 || name[theme.size()]!='/'))continue;
+            if(output.count(name))return false;
+            layout.textures.push_back(t);
             names.push_back(std::move(name));repeat.push_back({a,d});
         }
-        if(r.pos!=bytes.size())return false;
+        if(r.pos!=bytes.size()||names.empty())return false;
         // RGB was already graded by Kayo's exporter; do not darken it twice.
         const auto indexed=QuantizeKayoTextures(bytes,layout,palette,false);
         KayoFptMaterials staged;
@@ -125,6 +130,32 @@ inline size_t KayoTilePhase(int x,int y){return size_t((x%2+2)%2)*2+(y%2+2)%2;}
 // own loaded palette supplies the colors at runtime.
 inline bool ParseKayoSky(const std::vector<uint8_t>& bytes,PropMaterialAtlas& out)
 {
+    // KSC1: palette-free, uncompressed original indexed cubemap faces.
+    // The Kayo FPS1 zlib stream is expanded at packaging time; no game
+    // palette bytes or platform-specific compression dependency are shipped.
+    if(bytes.size()>=8 && std::memcmp(bytes.data(),"KSC1",4)==0) {
+        const unsigned n=unsigned(bytes[4])|(unsigned(bytes[5])<<8);
+        const unsigned rows=unsigned(bytes[6])|(unsigned(bytes[7])<<8);
+        if(!n||n>1024||!rows||rows>n||bytes.size()!=8+size_t(n)*(4*rows+n))return false;
+        if(std::find(bytes.begin()+8,bytes.end(),0)!=bytes.end())return false;
+        constexpr int W=1024,H=256;
+        constexpr double pi=3.14159265358979323846;
+        PropMaterialAtlas sky{W,H,std::vector<uint8_t>(W*H)};
+        for(int y=0;y<H;++y)for(int x=0;x<W;++x) {
+            const double yaw=2*pi*(x+.5)/W;
+            const double elev=pi/2-(pi/2+pi/16)*(y+.5)/H;
+            const double dx=std::cos(elev)*std::cos(yaw),dy=std::cos(elev)*std::sin(yaw),dz=std::sin(elev);
+            const double ax=std::abs(dx),ay=std::abs(dy);
+            unsigned face;double u,v;
+            if(dz>=ax&&dz>=ay){face=4;u=dx/dz;v=dy/dz;}
+            else if(ax>=ay){face=dx>0?0:2;u=dy/dx;v=-dz/ax;}
+            else {face=dy>0?1:3;u=-dx/dy;v=-dz/ay;}
+            const int col=std::clamp(int((u+1)*n*.5),0,int(n)-1);
+            const int row=std::clamp(int((v+1)*n*.5),0,int(face==4?n:rows)-1);
+            sky.pixels[size_t(y)*W+x]=bytes[8+size_t(face)*n*rows+size_t(row)*n+col];
+        }
+        out=std::move(sky);return true;
+    }
     if(bytes.size()<8||std::memcmp(bytes.data(),"KHS1",4)!=0)return false;
     const unsigned w=unsigned(bytes[4])|(unsigned(bytes[5])<<8),h=unsigned(bytes[6])|(unsigned(bytes[7])<<8);
     if(!w||!h||w>2048||h>1024||bytes.size()!=8+size_t(w)*h)return false;

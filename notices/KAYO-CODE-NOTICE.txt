@@ -31,3 +31,6 @@ Helys WIP automatic town integration: factored original MakeCandidate solid
 rectangle selection, generic semantic footprint detection and shared wall/
 roof body emission with bounded generic FPT materials; no stock placement
 or art fitting activated. Existing KBT1 override remains optional.
+
+Native BIN adapter: original FPT1 framing and source textures; KSC1 cubemap
+projection adapted from Source/fp/fp_sky.cpp Lookup, with palette omitted.

@@ -1,3 +1,7 @@
+## Native binary input (WIP)
+
+Original 33-material FPT1 dungeontex.bin active; palette-free full-index Hell sky KSC1 bin active; legacy split-pack reading retained. Local authorized FPL imports supported. Remaining source specialized stairs/overlapping transitions, runtime/device acceptance and verified backup; no game build/CI.
+
 ## Source admission hardening (WIP)
 
 Added source procedural Hell spine columns, catacomb scaffolds, cave shoring and selected stair frames; protected native interactions filtered before claim, bounded batch splitting and detailed source admission diagnostics. Host synthetic contracts pass. Remaining: source specialized catacomb stairs/model-based transitions, exact special-surface/light fidelity, runtime/device tests and verified backup. No game build/CI.
