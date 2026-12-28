@@ -1,3 +1,13 @@
+## Active upstream producer bridge (WIP)
+
+The vendor source remains a pinned reference; active source is now in
+Source/fp of the prepared overlay. fp_helys_bridge calls the original generic
+masonry source and adapts CleanQuad and CleanSampler into KayoDirectScene.
+No external model extract, sprite reconstruction or exact placement data is
+needed for this slice. Cathedral/crypt only; the native surface, collision,
+stairs and actor components remain authoritative. Other level themes and town
+are not complete active providers. Preserve Helys sky, weapons and HUD.
+
 ## Upstream source staging
 
 The actual producer source is in vendor/kayo-world/Source/fp. Its license,

@@ -1,3 +1,38 @@
+# Active upstream architecture integration — WIP, no build
+
+Parent 58ae82da5d79772369ca4515859fb621b9892c5d; upstream d626d1563d1d8b2e28f81511e1b701db52bab89b.
+
+Actual upstream Kayo source is now compiled by the WIP overlay (19 original
+source/header files, 2 bridge files). The native Helys camera/stride ABI and
+bounded FPT1 runtime asset loader replace the corresponding upstream
+dependencies. On cathedral/crypt levels, the runtime calls the original
+PrepareCleanDungeon and BuildCleanGeometry, submits the emitted arch/pillar
+quads and sampler light rows via BuildKayoDirectScene into TerrainProps, and
+masks native pillar visuals only after validating their cells. Base walls,
+floors, ceilings, stairs, doors, collision, actors and gameplay remain native;
+no raw software framebuffer is transferred. Whole-world providers retain
+priority. Helys Vulkan, sky, HUD, weapons and Horizon stay in place; the
+legacy Helys geometry generator remains locked. BTSX/Daggerfall excluded.
+Town, cave, catacomb and hell source modules are compiled dependencies but
+their specialized geometry is not yet a complete active scene provider.
+No new art or map-placement data added. No complete-world parity claim.
+
+Local host only: all 9 fp .cpp translation units and the first_person.cpp
+object compiled with g++ C++23 against the verified 0.9.23 source kit and the
+WIP source overlay. ld -r of those objects has no unresolved devilution::fp::
+or BuildUpstreamKayo symbols (not a complete executable link).
+PASS: upstream bridge synthetic fixture, WIP clean-grid test, linked provider
+test. Current WIP mesh/scene tests could not complete against the old source
+kit's assets: new FPT1 fixtures absent, retired local-models.arc still present
+in that old kit; neither represents the WIP asset tree. No Android/Windows
+package, CI dispatch, full native link, or device/Vulkan test.
+No main/pin change; no verified owner-only Drive checkpoint.
+
+Next: complete the reusable surface/structure scene contracts, validate the
+current WIP asset tree and then (only on explicit authorization) perform
+full native/device verification and verified owner-only backup. Historical
+source-stage evidence follows.
+
 # Kayo actual producer source import — WIP
 
 Pinned upstream d626d1563d1d8b2e28f81511e1b701db52bab89b. Actual source

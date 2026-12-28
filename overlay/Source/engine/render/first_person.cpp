@@ -75,6 +75,9 @@
 #include "engine/render/first_person_kayo_direct.hpp"
 #include "engine/render/first_person_kayo_clean_geometry.hpp"
 #include "engine/render/first_person_kayo_surfaces.hpp"
+#include "fp/fp_helys_bridge.hpp"
+#include "fp/fp_controls.hpp"
+#include "fp/fp_view.hpp"
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 #include "utils/png.h"
 #include "utils/sdl_wrap.h"
@@ -408,9 +411,9 @@ void ClearLiveProfile()
 {
     LiveProfileCurrent={};LiveProfileLast={};LiveProfileLastEnd={};LiveProfileLogTick=0;
 }
+#endif
 constexpr std::array<int, 6> TouchFovPresets { 60, 81, 95, 110, 125, 140 };
 size_t TouchFovIndex = 3;
-#endif
 #ifndef __ANDROID__
 bool Enabled = true;
 #endif
@@ -568,6 +571,7 @@ struct StaticProp {
 };
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false;
+std::array<uint8_t, size_t(MAXDUNX)*MAXDUNY> KayoPillarCoverage{};
 KayoSceneProvider KayoProvider=nullptr;
 KayoCleanGridProvider KayoGridProvider=nullptr;
 uint64_t KayoCurrentLayoutSignature=0;
@@ -651,16 +655,16 @@ std::string ActorWorkshopTextureSeed;
 std::vector<WorkshopCatalogEntry> ActorWorkshopCatalog;
 #endif
 Vec2 ArchitectureBlankCamera{};
+// Experimental, opt-in; regular sprites and native simulation remain unchanged.
+ActorReliefMode ReliefMode=ActorReliefMode::Off;
+bool ActorWarpEnabled=false;
+ActorReliefEvidence ReliefEvidence {};
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
 bool CompactDevOpen=false;
 bool HelysItemPickerOpen=false;
 size_t HelysItemPage=0;
 std::string HelysItemPickerStatus;
 constexpr size_t HelysItemsPerPage=6;
-// Experimental, opt-in; regular sprites and native simulation remain unchanged.
-ActorReliefMode ReliefMode=ActorReliefMode::Off;
-bool ActorWarpEnabled=false;
-ActorReliefEvidence ReliefEvidence {};
 #ifdef __ANDROID__
 bool CompactMenuOpen=false,CompactHud=false;
 #endif
@@ -965,8 +969,14 @@ bool WallAt(int x, int y)
 	return IsTileSolid(tile);
 }
 
+bool KayoPillarCovered(int x,int y)
+{
+    return InDungeonBounds({x,y}) && KayoPillarCoverage[size_t(x)*MAXDUNY+y]!=0
+        && !ArchitectureBlankActive() && !gbIsMultiplayer && !QaSandboxSession && !AutoQaSession;
+}
 bool VisualWallAt(int x, int y)
 {
+    if(KayoPillarCovered(x,y))return false;
 	if (leveltype == DTYPE_TOWN)
 		return false;
 	if (InDungeonBounds({ x, y }) && StairTiles[x][y] != 0)
@@ -2270,7 +2280,7 @@ void BuildTerrainProps()
     if (TerrainPropsReady) return;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
-    KayoWholeWorld=false;
+    KayoWholeWorld=false;KayoPillarCoverage.fill(0);
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
     // Select generic props independently of the fixed native render groups.
@@ -2766,6 +2776,32 @@ void BuildTerrainProps()
         PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO local instances="+std::to_string(loaded)+(loaded?(KayoWholeWorld?" full":" partial"):" native fallback"));
     }
 #endif
+    // A validated whole-world provider takes precedence. Otherwise add
+    // actual upstream masonry to the native base surfaces, not a second
+    // geometric approximation. Keep stairs, doors, gameplay and actor data.
+    if(!town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+        const auto start=SDL_GetTicks();
+        std::vector<KayoWorldInstance> generated;
+        std::vector<Point> pillars;
+        try {
+            if(BuildUpstreamKayoArchitecture(float(RoomHeight),generated,pillars)) {
+                bool valid=true;
+                for(const auto& p:pillars)
+                    if(!InDungeonBounds(p)||ArchitectureGameplayProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
+                if(valid) {
+                    for(const auto& p:pillars) {
+                        auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoPillarCoverage[idx]=1;
+                    }
+                    for(auto& entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO upstream masonry batches="+std::to_string(generated.size())
+                        +" pillars="+std::to_string(pillars.size())+" ms="+std::to_string(SDL_GetTicks()-start));
+#endif
+                }
+            }
+        } catch(const std::exception& e){LogError("Kayo upstream masonry rejected: {}",e.what());}
+        (void)start;
+    }
     const int grouping=town?2:1;
     if(!KayoWholeWorld)for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
         StaticProp prop{};prop.nativeGroup=grouping;prop.nativeX=tx;prop.nativeY=ty;
@@ -3394,7 +3430,7 @@ uint64_t TerrainCaptureStamp(int x, int y)
         | (uint64_t(uint8_t(dSpecial[x][y])) << 16)
         | (uint64_t(uint8_t(StairTiles[x][y])) << 24)
         | (uint64_t(object != nullptr && object->_oDoorFlag) << 33)
-        | (uint64_t(TownSurfaceAt(x,y)) << 34);
+        | (uint64_t(TownSurfaceAt(x,y)) << 34) | (uint64_t(KayoPillarCovered(x,y)) << 40);
 }
 
 void FinishSceneCapture()
@@ -3508,6 +3544,7 @@ void FinishSceneCapture()
             }
             scene.cells.push_back(c);
             bool missing=false;
+            if(KayoPillarCovered(x,y))continue;
             if(const auto *arch=EnsureCaptureArchitecture({x,y},missing)) {
                 for(int face=0;face<2;++face) {
                     const auto &bounds=arch->panelBounds[face];
@@ -4620,7 +4657,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    KayoWholeWorld=false;KayoCurrentLayoutSignature=0;
+    KayoWholeWorld=false;KayoPillarCoverage.fill(0);KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__
@@ -8996,6 +9033,24 @@ void FirstPersonDiagnosticFrame(const Surface &out)
 		Enabled = true;
 	}
 	DiagnosticAdvance = true;
+}
+
+namespace {
+fp::ViewState HelysKayoViewState()
+{
+    return {float(Camera.x),float(Camera.y),float(Yaw),float(std::tan(Pitch))};
+}
+fp::Camera HelysKayoCamera()
+{
+    return {{float(Camera.x),float(Camera.y)},float(ViewEyeHeight()),0};
+}
+}
+namespace fp {
+const ViewState &GetViewState() { static ViewState state{};state=HelysKayoViewState();return state; }
+const Camera &GetCamera() { static Camera camera{};camera=HelysKayoCamera();return camera; }
+const Stride &GetStride() { static const Stride stride{};return stride; }
+bool IsFirstPersonActive() { return FirstPersonEnabled(); }
+bool IsThirdPerson() { return false; } // Helys supports FPS and iso, not upstream third person.
 }
 
 void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider)

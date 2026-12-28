@@ -1051,6 +1051,12 @@ endif()
 
 add_devilutionx_object_library(libdevilutionx ${libdevilutionx_SRCS})
 target_sources(libdevilutionx PRIVATE engine/render/first_person_vulkan_probe.cpp)
+# The original Kayo source modules use Helys' camera and asset layer; only the
+# validated architecture slice is submitted to the common scene.
+target_sources(libdevilutionx PRIVATE
+  fp/fp_buildings.cpp fp/fp_catacombs.cpp fp/fp_doors.cpp fp/fp_dungeon.cpp
+  fp/fp_hell.cpp fp/fp_raycast.cpp fp/fp_textures.cpp fp/fp_world.cpp
+  fp/fp_helys_bridge.cpp)
 # Explicit opt-in local source module, compiled into the engine with its normal
 # ABI and renderer; no runtime loading of arbitrary executable files.
 set(HELYS_LOCAL_WORLD_PROVIDER_SOURCES "" CACHE STRING "Semicolon-separated absolute paths to reviewed local geometry producer C++ sources")

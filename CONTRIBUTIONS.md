@@ -36,3 +36,7 @@ contributions, including source and binary distributions, alongside the
 applicable licenses and modification notices. Do not remove the credits of
 any upstream or third-party contributor. This file does not change any
 license terms or claim rights over an independent upstream build.
+
+- WIP: native source ABI and renderer-neutral bridge to Kayo-b's original
+  generic masonry geometry and light-row material output; not authorship of
+  the underlying upstream generator.

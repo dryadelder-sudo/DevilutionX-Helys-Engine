@@ -1,3 +1,41 @@
+## Active upstream architecture integration (WIP)
+
+Actual upstream Kayo source is now compiled by the WIP overlay (19 original
+source/header files, 2 bridge files). The native Helys camera/stride ABI and
+bounded FPT1 runtime asset loader replace the corresponding upstream
+dependencies. On cathedral/crypt levels, the runtime calls the original
+PrepareCleanDungeon and BuildCleanGeometry, submits the emitted arch/pillar
+quads and sampler light rows via BuildKayoDirectScene into TerrainProps, and
+masks native pillar visuals only after validating their cells. Base walls,
+floors, ceilings, stairs, doors, collision, actors and gameplay remain native;
+no raw software framebuffer is transferred. Whole-world providers retain
+priority. Helys Vulkan, sky, HUD, weapons and Horizon stay in place; the
+legacy Helys geometry generator remains locked. BTSX/Daggerfall excluded.
+Town, cave, catacomb and hell source modules are compiled dependencies but
+their specialized geometry is not yet a complete active scene provider.
+No new art or map-placement data added. No complete-world parity claim.
+
+The active files are overlay/Source/fp; vendor/kayo-world remains the immutable
+source reference. CMake target libdevilutionx includes the eight upstream
+translation units and the Helys bridge. first_person.cpp supplies camera ABI,
+validates pillar claims and routes generated meshes through common scene.
+The host fixture at test/first_person_kayo_upstream_bridge_test.cpp can be
+compiled from prepared source using g++ -std=c++23 -ISource and installed
+SDL2/fmt/unordered_dense/magic_enum/tl dependency include paths. No asset
+fixtures are used by that test. Keep desktop shared state available outside
+Android/Win32-only UI conditionals (Relief/FOV declarations moved accordingly).
+
+Local host only: all 9 fp .cpp translation units and the first_person.cpp
+object compiled with g++ C++23 against the verified 0.9.23 source kit and the
+WIP source overlay. ld -r of those objects has no unresolved devilution::fp::
+or BuildUpstreamKayo symbols (not a complete executable link).
+PASS: upstream bridge synthetic fixture, WIP clean-grid test, linked provider
+test. Current WIP mesh/scene tests could not complete against the old source
+kit's assets: new FPT1 fixtures absent, retired local-models.arc still present
+in that old kit; neither represents the WIP asset tree. No Android/Windows
+package, CI dispatch, full native link, or device/Vulkan test.
+No main/pin change; no verified owner-only Drive checkpoint.
+
 ## Actual upstream world source staging (WIP)
 
 See vendor/kayo-world/README.md and MODIFICATION-NOTICE.txt. The actual

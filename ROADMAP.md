@@ -1,3 +1,11 @@
+## Active upstream source integration (WIP)
+
+- Actual Kayo source modules integrated in CMake; original cathedral/crypt
+  arch/pillar producer feeds Helys shared CPU/Vulkan scene with baked light rows.
+- Remaining: full generic surface and geometry contracts for other themes and
+  town, current asset tree verification, full platform compile and device test.
+- No extra external game material, no release build or pin change; legacy locked.
+
 ## Actual upstream world modules staged (WIP)
 
 - Original permitted world source transferred to vendor/kayo-world.

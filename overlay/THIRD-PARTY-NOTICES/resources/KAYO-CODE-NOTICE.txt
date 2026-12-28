@@ -14,3 +14,10 @@ revision into a shared CPU/Vulkan indexed atlas. Helys changes: fixed-size
 phase tiles, palette-space mip generation, GPU derivative footprint and
 viewport-space CPU footprint, native lighting and separate opaque flags.
 Kayo's complete separate software renderer is not ported.
+
+Active WIP integration: the originally staged Source/fp code is compiled in
+libdevilutionx with the Helys bridge. Helys changed the native camera ABI,
+FPT1 asset loader and optional architecture-slice output (pillars/arches),
+removed the documented specific placement recipes/external palette ramp,
+and adapted quads and sampler light rows for the shared renderer. The
+separate original software renderer is not made the default world renderer.
