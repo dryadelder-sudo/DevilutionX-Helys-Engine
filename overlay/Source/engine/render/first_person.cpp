@@ -572,7 +572,7 @@ struct StaticProp {
     std::vector<size_t> nativeActive{}; // current visible subset
 };
 std::vector<StaticProp> TerrainProps;
-bool KayoWholeWorld=false, KayoSourceTerrain=false, KayoSourceAttempted=false, KayoTownTerrain=false;
+bool KayoWholeWorld=false, KayoSourceTerrain=false, KayoSourceStructures=false, KayoSourceAttempted=false, KayoTownTerrain=false;
 std::vector<KayoWorldInstance> KayoTownGroundBatches;
 ArchitectureCatalog KayoRuntimeKit;
 std::shared_ptr<const ArchitectureMaterials> KayoRuntimeKitMaterials;
@@ -2368,7 +2368,7 @@ void BuildTerrainProps()
     TerrainPropsReady = true;
     std::memcpy(KayoTerrainStairs.data(),StairTiles.data(),sizeof(StairTiles));
     KayoCurrentLayoutSignature=0; // previous map's provider signature must not survive invalidation
-    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
+    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceStructures=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
     KayoRuntimeKit.clear();KayoRuntimeKitMaterials.reset();KayoObjectMeshes.clear();KayoStairMeshes.clear();
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
@@ -2914,11 +2914,14 @@ void BuildTerrainProps()
                     }
                     for(auto& entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
                     KayoSourceTerrain=true;
+                    KayoSourceStructures=report.structuresAccepted;
+                    if(!KayoSourceStructures)LogError("Kayo source structures rejected ({}); primary terrain retained",report.structureReason);
                     if(kitReady){KayoRuntimeKit=std::move(dungeonKit);KayoRuntimeKitMaterials=MakeArchitectureMaterials(kitPalette);}
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
                     PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO source terrain batches="+std::to_string(generated.size())
                         +" claimed="+std::to_string(structures.size())+" terrain="+std::to_string(report.terrain)
-                        +" structures="+std::to_string(report.structures)+" runtime="+std::to_string(report.runtime)
+                        +" structures="+std::to_string(report.structures)+" structure_status="+report.structureReason
+                        +" primary_batches="+std::to_string(report.terrainBatches)+" runtime="+std::to_string(report.runtime)
                         +" stairs="+std::to_string(report.stairs)+" kit="+std::to_string(KayoRuntimeKit.size())+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
                 }
@@ -3045,6 +3048,7 @@ void BuildTerrainProps()
         (void)start;
     }
     const int grouping=town?2:1;
+    const auto* sourceKinds=KayoSourceTerrain?fp::CleanKindMap():nullptr;
     if(!KayoWholeWorld)for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
         StaticProp prop{};prop.nativeGroup=grouping;prop.nativeX=tx;prop.nativeY=ty;
         for(int dx=0;dx<grouping&&tx+dx<MAXDUNX;++dx)for(int dy=0;dy<grouping&&ty+dy<MAXDUNY;++dy) {
@@ -3053,7 +3057,11 @@ void BuildTerrainProps()
             const auto idx=cellIndex(tile.x,tile.y);
             const auto &texture=GetTexture(piece);
             const bool lowObstacle=TileHasAny(tile,TileProperties::Solid)&&!TileHasAny(tile,TileProperties::BlockLight|TileProperties::BlockMissile)&&StairTiles[tile.x][tile.y]==0;
-            const bool upper=!claimed[idx]&&(town||(lowObstacle&&(!KayoSourceTerrain||ArchitectureGameplayProtectedCell(tile)||fp::CleanKindAt(tile)==fp::CleanKind::Stand||fp::CleanKindAt(tile)==fp::CleanKind::Prop)))
+            const auto sourceKind=sourceKinds?sourceKinds[size_t(tile.y)*MAXDUNX+tile.x]:fp::CleanKind::Open;
+            const bool uncoveredStructure=KayoSourceTerrain&&!KayoSourceStructures
+                &&(sourceKind==fp::CleanKind::Pillar||sourceKind==fp::CleanKind::Fence
+                    ||sourceKind==fp::CleanKind::Stand||sourceKind==fp::CleanKind::Prop);
+            const bool upper=!claimed[idx]&&(town||uncoveredStructure||(lowObstacle&&(!KayoSourceTerrain||ArchitectureGameplayProtectedCell(tile)||sourceKind==fp::CleanKind::Stand||sourceKind==fp::CleanKind::Prop)))
                 &&std::any_of(texture.iso.begin(),texture.iso.begin()+224*64,[](uint8_t c){return c!=0;});
             const bool foliage=std::any_of(texture.foliage.begin(),texture.foliage.begin()+16*64,[](uint8_t c){return c!=0;});
             if(!upper&&!foliage)continue;
@@ -5019,7 +5027,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
+    KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceStructures=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
     KayoRuntimeKit.clear();KayoRuntimeKitMaterials.reset();KayoObjectMeshes.clear();KayoStairMeshes.clear();KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
@@ -9430,7 +9438,7 @@ void FirstPersonSetKayoSceneProvider(first_person::KayoSceneProvider provider)
 {
     if(KayoProvider==provider)return;
     KayoProvider=provider;
-    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceStructures=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();
     LastScene.reset();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     InvalidateVulkanDirectScene();
@@ -9442,7 +9450,7 @@ void FirstPersonSetKayoCleanGridProvider(first_person::KayoCleanGridProvider pro
 {
     if(KayoGridProvider==provider)return;
     KayoGridProvider=provider;
-    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();
+    TerrainProps.clear();TerrainPropsReady=false;KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceStructures=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();
     LastScene.reset();
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
     InvalidateVulkanDirectScene();

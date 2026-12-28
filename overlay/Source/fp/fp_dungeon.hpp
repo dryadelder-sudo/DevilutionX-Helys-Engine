@@ -219,6 +219,14 @@ struct HelysTerrainCell {
     int runtimeFloorMaterial = -1, runtimeTopMaterial = -1;
     int8_t cutX = 0, cutY = 0; // source rock corner direction
 };
+// Only committed source stair geometry may open a non-native aperture.
+// A rejected source structure transaction restores its wall backing;
+// already-owned native up/down transitions remain unchanged.
+inline void ApplyHelysStairTerrain(HelysTerrainCell& cell,uint8_t nativeFlags,bool sourceOwned,bool sourceDown)
+{
+    if(sourceOwned)cell.floorHole=sourceDown;
+    else if(!(nativeFlags&3)){cell.kind=CleanKind::Wall;cell.transition=false;cell.floorHole=false;}
+}
 bool BuildHelysTerrainGeometry(int width, int height,
     const std::vector<HelysTerrainCell>& cells, float ceiling, bool hasCeiling,
     CleanOpening opening, bool gates, std::vector<CleanQuad>& output,
@@ -230,7 +238,7 @@ struct HelysGroundQuad { CleanQuad quad; Point owner; };
 bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
     std::vector<HelysGroundQuad>& output);
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
-    std::vector<CleanQuad>& output);
+    std::vector<CleanQuad>& output, bool sourceStairs=true);
 // The optional bounded architecture slice identifies only arches/pillars
 // emitted by the original algorithm, plus generic cave/fence and trim geometry.
 // The native Helys base and stairs remain

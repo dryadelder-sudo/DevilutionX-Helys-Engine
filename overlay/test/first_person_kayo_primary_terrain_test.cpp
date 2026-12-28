@@ -87,6 +87,15 @@ int main()
     for(auto& c:large)c.present=true;
     CHECK(!BuildHelysTerrainGeometry(256,256,large,2,true,door,false,q));
     CHECK(q.size()==102400); // over-budget geometry remains atomic
+    HelysTerrainCell stair;
+    stair.present=true;stair.kind=CleanKind::Stairs;stair.transition=true;
+    ApplyHelysStairTerrain(stair,0,true,true);
+    CHECK(stair.floorHole&&stair.transition);
+    ApplyHelysStairTerrain(stair,0,false,true);
+    CHECK(stair.kind==CleanKind::Wall&&!stair.floorHole&&!stair.transition);
+    stair.kind=CleanKind::Stairs;stair.transition=true;stair.floorHole=true;
+    ApplyHelysStairTerrain(stair,2,false,true);
+    CHECK(stair.kind==CleanKind::Stairs&&stair.floorHole&&stair.transition);
     auto count=q.size();
     CHECK(!BuildHelysTerrainGeometry(2,2,grid,2,false,door,false,q));
     CHECK(q.size()==count); // failed generation must not publish

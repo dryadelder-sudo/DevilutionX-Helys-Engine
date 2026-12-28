@@ -1,3 +1,7 @@
+## Dungeon primary terrain decoupling — WIP 2026-12-28
+
+Primary terrain now admits independently of rejected secondary source structure batches; native transition ownership and non-native stair backing protected. Native acceptance on actual levels remains open; remaining geometry placement, stairs, materials and lighting are independent tasks. No build dispatched.
+
 ## Current WIP terrain checkpoint — 2026-12-28
 
 Primary terrain: independent town-ground admission, protected transition holes, corrected chamfer-edge culling and material propagation, expanded bounded whole-level batching with active synthetic contract tests. Source dungeon/architecture admission and native Windows/Android runtime acceptance remain open. Next test level/theme coverage; subsequent prop placement, specialized transitions, lighting and liquid fidelity are separate work. No new build requested.

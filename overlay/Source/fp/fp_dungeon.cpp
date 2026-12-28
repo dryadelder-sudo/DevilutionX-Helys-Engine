@@ -2600,7 +2600,7 @@ static bool HelysSourceStair(const CleanStairs& stair,const std::vector<uint8_t>
 }
 
 bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
-    std::vector<CleanQuad>& output)
+    std::vector<CleanQuad>& output, bool sourceStairs)
 {
     if(transitions.size()!=size_t(MAXDUNX)*MAXDUNY||!IsCleanDungeon())return false;
     const bool hell=IsHell();
@@ -2628,8 +2628,7 @@ bool BuildHelysRuntimeTerrain(const std::vector<uint8_t>& transitions,
         c.floorHole=(transitions[i]&3)==2;
         if(c.kind==CleanKind::Stairs&&i<StairsIndex.size()&&StairsIndex[i]>=0) {
             const auto& stair=Stairs[size_t(StairsIndex[i])];
-            if(HelysSourceStair(stair,transitions)) c.floorHole=stair.down;
-            else if(!(transitions[i]&3)) { c.kind=CleanKind::Wall;c.transition=false; }
+            ApplyHelysStairTerrain(c,transitions[i],sourceStairs&&HelysSourceStair(stair,transitions),stair.down);
         }
     }
     return BuildHelysTerrainGeometry(MAXDUNX,MAXDUNY,cells,top,

@@ -114,19 +114,73 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
     report={};
     if(!fp::IsCleanDungeon()){report.reason="unsupported theme";return false;}
     fp::PrepareHelysCleanDungeon();
-    std::vector<fp::CleanQuad> terrain,quads;
-    std::vector<Point> stands;
-    std::vector<std::array<float,4>> holes;
-    fp::HelysArchitectureSlice slice;
-    size_t pillar=kit?kit->size():0;
-    if(kit&&palette&&leveltype==DTYPE_CATHEDRAL) {
-        for(size_t i=0;i<kit->size();++i)if((*kit)[i].name=="column"&&(*kit)[i].available){pillar=i;break;}
-        slice.replacePillars=pillar<kit->size();
+    if(transitions.size()!=size_t(MAXDUNX)*MAXDUNY){report.reason="invalid transition grid";return false;}
+    // Optional source structures do not own admission of the primary terrain.
+    // Stage them separately; protected/conflicting geometry is discarded as
+    // a unit, preserving native visual fallbacks and transition ownership.
+    std::vector<KayoWorldInstance> structureBatches;
+    std::vector<Point> stagedClaims;
+    const auto buildStructures=[&]() {
+        std::vector<fp::CleanQuad> quads;
+        std::vector<Point> stands;
+        std::vector<std::array<float,4>> holes;
+        fp::HelysArchitectureSlice slice;
+        size_t pillar=kit?kit->size():0;
+        if(kit&&palette&&leveltype==DTYPE_CATHEDRAL) {
+            for(size_t i=0;i<kit->size();++i)if((*kit)[i].name=="column"&&(*kit)[i].available){pillar=i;break;}
+            slice.replacePillars=pillar<kit->size();
+        }
+        fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
+        report.structures=slice.quadCount;report.stairs=slice.stairCount;
+        if(slice.quadCount&&!AppendSourceQuads(quads,slice.quadCount,structureBatches)){report.structureReason="structure material or batch rejected";return false;}
+        if(slice.replacePillars) {
+            const auto& m=(*kit)[pillar];
+            const auto materials=MakeArchitectureMaterials(*palette);
+            for(auto p:slice.pillarCells) {
+                if(fp::CleanKindAt(p)!=fp::CleanKind::Pillar)continue;
+                const double h=fp::CleanCeiling();
+                auto mesh=InstantiateArchitectureTransform(*kit,pillar,{p.x+.5,p.y+.5},0,0,
+                    {.8/m.width,.8/m.depth,h/m.height},PropPrimitive::Authored,materials);
+                if(mesh.faces.empty()){report.structureReason="kit pillar rejected";return false;}
+                mesh.architectureModel=-1;
+                structureBatches.push_back({std::move(mesh),{}});
+            }
+        }
+        if(kit&&palette) {
+            const auto stand=std::find_if(kit->begin(),kit->end(),[](const auto& m){return m.name=="torch_stand"&&m.available;});
+            const auto materials=MakeArchitectureMaterials(*palette);
+            if(stand!=kit->end()&&stand->width>0&&stand->depth>0&&stand->height>0)for(auto p:stands) {
+                if(!InDungeonBounds(p)||transitions[size_t(p.y)*MAXDUNX+p.x]&7
+                    ||std::find(slice.pillarCells.begin(),slice.pillarCells.end(),p)!=slice.pillarCells.end())continue;
+                auto mesh=InstantiateArchitectureTransform(*kit,size_t(stand-kit->begin()),{p.x+.5,p.y+.5},0,0,
+                    {.65/stand->width,.65/stand->depth,1.3/stand->height},PropPrimitive::Authored,materials);
+                if(mesh.faces.empty())continue;
+                mesh.architectureModel=-1;
+                slice.pillarCells.push_back(p);
+                structureBatches.push_back({std::move(mesh),{}});
+            }
+        }
+        for(const auto& p:slice.pillarCells) {
+            if(!InDungeonBounds(p)||transitions[size_t(p.y)*MAXDUNX+p.x]&7) {
+                report.structureReason="structure ownership conflict";return false;
+            }
+        }
+        stagedClaims=std::move(slice.pillarCells);
+        report.structureReason="accepted";
+        return true;
+    };
+    try {report.structuresAccepted=buildStructures();}
+    catch(const std::exception&) {report.structureReason="structure exception";}
+    if(!report.structuresAccepted) {
+        structureBatches.clear();stagedClaims.clear();
+        // Non-native stairs need their source geometry before opening a floor.
+        // On failed structural admission, generate solid backing instead.
     }
-    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain)){report.reason="terrain geometry rejected";return false;}
+    std::vector<fp::CleanQuad> terrain;
+    if(!fp::BuildHelysRuntimeTerrain(transitions,terrain,report.structuresAccepted)){
+        report.reason="terrain geometry rejected";return false;
+    }
     report.terrain=terrain.size();
-    fp::BuildCleanGeometry(quads,stands,holes,&slice,true,&transitions);
-    report.structures=slice.quadCount;report.stairs=slice.stairCount;
     std::vector<KayoWorldInstance> batches,special;
     std::map<int,std::vector<fp::CleanQuad>> runtime;
     std::vector<fp::CleanQuad> generic;
@@ -142,36 +196,11 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
         for(auto& batch:special)batches.push_back(std::move(batch));
     }
     if(batches.empty()){report.reason="empty terrain";return false;}
-    if(slice.quadCount&&!AppendSourceQuads(quads,slice.quadCount,batches)){report.reason="structure material or batch rejected";return false;}
-    if(slice.replacePillars) {
-        const auto& m=(*kit)[pillar];
-        const auto materials=MakeArchitectureMaterials(*palette);
-        for(auto p:slice.pillarCells) {
-            if(fp::CleanKindAt(p)!=fp::CleanKind::Pillar)continue;
-            const double h=fp::CleanCeiling();
-            auto mesh=InstantiateArchitectureTransform(*kit,pillar,{p.x+.5,p.y+.5},0,0,
-                {.8/m.width,.8/m.depth,h/m.height},PropPrimitive::Authored,materials);
-            if(mesh.faces.empty()){report.reason="kit pillar rejected";return false;}
-            mesh.architectureModel=-1;
-            batches.push_back({std::move(mesh),{}});
-        }
-    }
-    if(kit&&palette) {
-        const auto stand=std::find_if(kit->begin(),kit->end(),[](const auto& m){return m.name=="torch_stand"&&m.available;});
-        const auto materials=MakeArchitectureMaterials(*palette);
-        if(stand!=kit->end()&&stand->width>0&&stand->depth>0&&stand->height>0)for(auto p:stands) {
-            if(!InDungeonBounds(p)||transitions[size_t(p.y)*MAXDUNX+p.x]&7
-                ||std::find(slice.pillarCells.begin(),slice.pillarCells.end(),p)!=slice.pillarCells.end())continue;
-            auto mesh=InstantiateArchitectureTransform(*kit,size_t(stand-kit->begin()),{p.x+.5,p.y+.5},0,0,
-                {.65/stand->width,.65/stand->depth,1.3/stand->height},PropPrimitive::Authored,materials);
-            if(mesh.faces.empty())continue;
-            mesh.architectureModel=-1;
-            slice.pillarCells.push_back(p);
-            batches.push_back({std::move(mesh),{}});
-        }
-    }
+    report.terrainBatches=batches.size();
+    batches.reserve(batches.size()+structureBatches.size());
+    for(auto& batch:structureBatches)batches.push_back(std::move(batch));
     output=std::move(batches);
-    structures=std::move(slice.pillarCells);
+    structures=std::move(stagedClaims);
     report.reason="accepted";
     return true;
 }
