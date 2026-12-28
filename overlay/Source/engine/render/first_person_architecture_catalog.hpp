@@ -4,6 +4,7 @@
 // no source-scene origin, game piece identifiers, placements or simulation.
 #include "first_person_model.hpp"
 #include "first_person_procedural_props.hpp"
+#include "first_person_kayo_filter.hpp"
 #include <limits>
 #include <memory>
 #include <string>
@@ -23,6 +24,7 @@ struct ArchitectureModel {
     std::string name{};
     std::shared_ptr<const PropTextureTable> meshTextures{};
     TownVolumePoint sourceMin{},sourceMax{}; // original FPL bounds for multipart placement
+    bool kayoMipTextures=false;
 };
 using ArchitectureCatalog=std::vector<ArchitectureModel>;
 using ArchitectureMaterials=PropSharedMaterials;
@@ -152,6 +154,10 @@ inline PropVolume InstantiateArchitectureTransform(const ArchitectureCatalog &ca
         const auto n=VolumeCross(b-a,c-a);
         if(VolumeDot(n,n)<1e-16)return {};
         TownVolumeFace face;face.shade=f.material;face.foliage=false;face.texture=f.texture;
+        if(model.kayoMipTextures&&model.meshTextures&&f.texture<model.meshTextures->size()) {
+            const auto& tex=(*model.meshTextures)[f.texture];
+            face.kayoFiltered=IsKayoMipAtlas(tex.width,tex.height);
+        }
         const bool horizontal=std::abs(n.z)>std::max(std::abs(n.x),std::abs(n.y));
         const bool useX=std::abs(n.y)>=std::abs(n.x);
         for(unsigned k=0;k<3;++k) {

@@ -5,6 +5,7 @@
 // QuantizeMeshTextures / MeshTexel (Sustainable Use License 1.0).
 // Reads authorized replacements, whether bundled or locally imported.
 #include "first_person_architecture_catalog.hpp"
+#include "first_person_kayo_filter.hpp"
 #include <cstring>
 #include <stdexcept>
 
@@ -137,19 +138,16 @@ inline bool SplitKayoMeshes(const std::vector<uint8_t>& bytes,std::vector<std::v
 // palette selection. The LUT is shared across the pack; the reserved dungeon
 // near-black band can turn red under shade ramps and is deliberately skipped.
 inline std::shared_ptr<const PropTextureTable> QuantizeKayoTextures(const std::vector<uint8_t>& bytes,
-    const KayoPackLayout& layout,const TownVolumePalette& palette,bool dusk)
+    const KayoPackLayout& layout,const TownVolumePalette& palette,bool dusk,bool buildModelMips=false)
 {
     auto result=std::make_shared<PropTextureTable>();result->reserve(layout.textures.size());
     std::vector<int16_t> lut(32768,-1);
     for(const auto& t:layout.textures) {
-        PropMaterialAtlas tex;tex.width=t.width;tex.height=t.height;
-        tex.pixels.resize(size_t(t.width)*t.height);
-        for(size_t i=0;i<tex.pixels.size();++i) {
-            const auto* rgb=bytes.data()+t.pixels+i*3;
+        const float sat=t.artColors?1.0F:(dusk?.75F:.85F);
+        const float dim=t.artColors?1.0F:(dusk?.42F:.45F);
+        const std::array<float,3> cast=t.artColors||!dusk?std::array<float,3>{1,1,1}:std::array<float,3>{.92F,.95F,1.08F};
+        const auto quantize=[&](const std::array<float,3>& rgb) {
             const float grey=(rgb[0]+rgb[1]+rgb[2])/3.0F;
-            const float sat=t.artColors?1.0F:(dusk?.75F:.85F);
-            const float dim=t.artColors?1.0F:(dusk?.42F:.45F);
-            const std::array<float,3> cast=t.artColors||!dusk?std::array<float,3>{1,1,1}:std::array<float,3>{.92F,.95F,1.08F};
             std::array<int,3> color{};
             for(unsigned c=0;c<3;++c)color[c]=std::clamp(int((rgb[c]*sat+grey*(1-sat))*dim*cast[c]),0,255);
             const int key=(color[0]>>3)*1024+(color[1]>>3)*32+(color[2]>>3);
@@ -164,7 +162,30 @@ inline std::shared_ptr<const PropTextureTable> QuantizeKayoTextures(const std::v
                     if(distance<best){best=distance;lut[key]=int16_t(j);}
                 }
             }
-            tex.pixels[i]=uint8_t(lut[key]);
+            return uint8_t(lut[key]);
+        };
+        // Build every level from RGB averages, not already-quantized indices.
+        // Match the existing shared CPU/Vulkan normalized-repeat mip ABI.
+        const int longest=std::max(t.width,t.height);
+        int base=4;while(base<longest&&base<KayoMipBase)base*=2;
+        const bool mip=buildModelMips&&longest>=8;
+        PropMaterialAtlas tex{mip?base:t.width,mip?2*base-4:t.height,{}};
+        tex.pixels.resize(size_t(tex.width)*tex.height);
+        for(int level=0,n=base;;++level,n/=2) {
+            const int w=mip?n:t.width,h=mip?n:t.height;
+            const int off=mip?KayoMipOffset(level,base):0;
+            for(int y=0;y<h;++y)for(int x=0;x<w;++x) {
+                const int x0=x*t.width/w,x1=std::min(t.width,std::max(x0+1,(x+1)*t.width/w));
+                const int y0=y*t.height/h,y1=std::min(t.height,std::max(y0+1,(y+1)*t.height/h));
+                std::array<float,3> rgb{};
+                const float weight=1.f/((x1-x0)*(y1-y0));
+                for(int sy=y0;sy<y1;++sy)for(int sx=x0;sx<x1;++sx) {
+                    const auto* p=bytes.data()+t.pixels+(size_t(sy)*t.width+sx)*3;
+                    for(unsigned c=0;c<3;++c)rgb[c]+=p[c]*weight;
+                }
+                tex.pixels[size_t(off+y)*tex.width+x]=quantize(rgb);
+            }
+            if(!mip||n==4)break;
         }
         result->push_back(std::move(tex));
     }
@@ -175,7 +196,7 @@ inline bool ParseKayoPack(const std::vector<uint8_t>& bytes,const TownVolumePale
 {
     try {
         const auto layout=InspectKayoPack(bytes);
-        const auto textures=QuantizeKayoTextures(bytes,layout,palette,dusk);
+        const auto textures=QuantizeKayoTextures(bytes,layout,palette,dusk,true);
         const auto fallback=MakeArchitectureMaterials(palette);
         ArchitectureCatalog catalog;catalog.reserve(layout.meshes.size());
         for(const auto& entry:layout.meshes) {
@@ -215,7 +236,7 @@ inline bool ParseKayoPack(const std::vector<uint8_t>& bytes,const TownVolumePale
             model.width=std::max(.01,extent.x*scale);model.depth=std::max(.01,extent.y*scale);model.height=std::max(.01,extent.z*scale);
             if(model.height>32)throw std::runtime_error("FPL extreme aspect ratio");
             for(auto& p:model.vertices)p={(p.x-(lo.x+hi.x)*.5)*scale,(p.y-(lo.y+hi.y)*.5)*scale,(p.z-lo.z)*scale};
-            model.custom=true;model.customMaterials=fallback;model.meshTextures=textures;
+            model.custom=true;model.customMaterials=fallback;model.meshTextures=textures;model.kayoMipTextures=true;
             catalog.push_back(std::move(model));
         }
         if(catalog.empty())throw std::runtime_error("FPL no mesh geometry");

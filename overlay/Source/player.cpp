@@ -29,6 +29,7 @@
 #include "engine/random.hpp"
 #include "engine/render/clx_render.hpp"
 #include "engine/render/first_person.hpp"
+#include "engine/render/first_person_movement_policy.hpp"
 #include "engine/trn.hpp"
 #include "engine/world_tile.hpp"
 #include "engine/sound.h"
@@ -3124,11 +3125,13 @@ void FixPlayerLocation(Player &player, Direction bDir)
 	ChangeVisionXY(player.getId(), player.position.tile);
 }
 
-// Only the local standing single-player actor can commit a fractional-motion
+// The local standing or FPS ranged-attacking single-player actor can commit a fractional-motion
 // tile transition. Keep native occupancy, vision, transparency and pickup.
 bool FirstPersonCommitFreeTile(Player &player, Point destination)
 {
-    if (gbIsMultiplayer || &player != MyPlayer || player._pmode != PM_STAND
+    const bool rangedAttack = first_person::FpsRangedMovementAllowed(FirstPersonMouseLook(),gbIsMultiplayer,leveltype==DTYPE_TOWN,player._pmode==PM_RATTACK,
+        player.UsesRangedWeapon() || two_fronts::FindFirearm(player.EquippedSonoWeapon()) != nullptr);
+    if (gbIsMultiplayer || &player != MyPlayer || (player._pmode != PM_STAND && !rangedAttack)
         || player.hasNoLife() || player._pLvlChanging)
         return false;
     const Point old = player.position.tile;
@@ -3146,7 +3149,8 @@ bool FirstPersonCommitFreeTile(Player &player, Point destination)
     player.position.tile = destination;
     player.position.last = destination;
     player.occupyTile(destination, false);
-    FixPlayerLocation(player, GetDirection(old, destination));
+    // Ranged movement must keep the attack facing and projectile target.
+    FixPlayerLocation(player, rangedAttack ? player._pdir : GetDirection(old, destination));
     SetPlayerOld(player);
     PlrDoTrans(destination);
     if (leveltype != DTYPE_TOWN)

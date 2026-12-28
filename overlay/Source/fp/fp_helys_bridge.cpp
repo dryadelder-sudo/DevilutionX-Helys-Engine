@@ -156,6 +156,20 @@ bool BuildUpstreamKayoTerrain(const std::vector<uint8_t>& transitions, KayoRunti
             batches.push_back({std::move(mesh),{}});
         }
     }
+    if(kit&&palette) {
+        const auto stand=std::find_if(kit->begin(),kit->end(),[](const auto& m){return m.name=="torch_stand"&&m.available;});
+        const auto materials=MakeArchitectureMaterials(*palette);
+        if(stand!=kit->end()&&stand->width>0&&stand->depth>0&&stand->height>0)for(auto p:stands) {
+            if(!InDungeonBounds(p)||transitions[size_t(p.y)*MAXDUNX+p.x]&7
+                ||std::find(slice.pillarCells.begin(),slice.pillarCells.end(),p)!=slice.pillarCells.end())continue;
+            auto mesh=InstantiateArchitectureTransform(*kit,size_t(stand-kit->begin()),{p.x+.5,p.y+.5},0,0,
+                {.65/stand->width,.65/stand->depth,1.3/stand->height},PropPrimitive::Authored,materials);
+            if(mesh.faces.empty())continue;
+            mesh.architectureModel=-1;
+            slice.pillarCells.push_back(p);
+            batches.push_back({std::move(mesh),{}});
+        }
+    }
     output=std::move(batches);
     structures=std::move(slice.pillarCells);
     report.reason="accepted";

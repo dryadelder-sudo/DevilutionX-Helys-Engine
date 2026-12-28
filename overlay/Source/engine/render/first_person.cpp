@@ -1,4 +1,5 @@
 #include "engine/render/first_person.hpp"
+#include "engine/render/first_person_movement_policy.hpp"
 #include "two_fronts/motion_watch.hpp"
 #include "engine/render/first_person_weapon_model.hpp"
 
@@ -3230,10 +3231,10 @@ bool IsoCaptureNear(Vec2 point,double radius=0)
 // loot remain authoritative; a failed/unsupported mesh leaves the sprite.
 const std::vector<PropVolume>* KayoObjectGeometry(const Object& object,unsigned id)
 {
-    if(!KayoSourceTerrain||!KayoRuntimeKitMaterials||KayoRuntimeKit.empty()||leveltype!=DTYPE_CATHEDRAL
+    if(!KayoSourceTerrain||!KayoRuntimeKitMaterials||KayoRuntimeKit.empty()
         ||ArchitectureBlankActive()||gbIsMultiplayer||QaSandboxSession||AutoQaSession)return nullptr;
-    const bool sarc=object._otype==OBJ_SARC;
-    const bool door=object._otype==OBJ_L1LDOOR||object._otype==OBJ_L1RDOOR;
+    const bool sarc=object._otype==OBJ_SARC||object._otype==OBJ_L5SARC;
+    const bool door=object.isDoor();
     if(!sarc&&!door)return nullptr;
     const auto find=[&](std::string_view name){for(size_t i=0;i<KayoRuntimeKit.size();++i)if(KayoRuntimeKit[i].name==name)return i;return KayoRuntimeKit.size();};
     const Vec2 root{object.position.x+.5,object.position.y+.5};
@@ -3270,7 +3271,28 @@ const std::vector<PropVolume>* KayoObjectGeometry(const Object& object,unsigned 
         const double yaw=(alongX?0.:90.)+swing*180/Pi*swingSide*(alongX?1:-1);
         const double a=yaw*Pi/180;
         const Vec2 hinge=alongX?Vec2{root.x-w*.5,root.y}:Vec2{root.x,root.y-w*.5};
-        if(!add(index,hinge+Vec2{std::cos(a)*w*.5,std::sin(a)*w*.5},0,yaw,w,.09,h))return nullptr;
+        if(fp::CleanDoorwaysAreGates()) {
+            // Original generic wood lattice: preserve visibility through the
+            // native cave gate and rotate the whole leaf around its hinge.
+            PropVolume gate;gate.center=root;gate.kind=PropPrimitive::Authored;
+            gate.sharedMaterials=KayoRuntimeKitMaterials;gate.radius=w+1;
+            const auto box=[&](double u0,double u1,double z0,double z1) {
+                const auto point=[&](double u,double v,double z) {
+                    return MeshVertex{hinge+Vec2{std::cos(a)*u-std::sin(a)*v,std::sin(a)*u+std::cos(a)*v},z,u,z};
+                };
+                const auto quad=[&](MeshVertex p,MeshVertex q,MeshVertex r,MeshVertex t) {
+                    gate.faces.push_back({{p,q,r},2,false});
+                    gate.faces.push_back({{p,r,t},2,false});
+                };
+                const double t=.045;
+                auto p=point(u0,-t,z0),q=point(u1,-t,z0),r=point(u1,t,z0),v=point(u0,t,z0);
+                auto P=point(u0,-t,z1),Q=point(u1,-t,z1),R=point(u1,t,z1),V=point(u0,t,z1);
+                quad(p,q,Q,P);quad(r,v,V,R);quad(v,p,P,V);quad(q,r,R,Q);quad(P,Q,R,V);quad(v,r,q,p);
+            };
+            for(int i=0;i<5;++i){const double u=w*i/4.;box(std::max(0.,u-.035),std::min(w,u+.035),0,h);}
+            for(double z:{.05,h*.5,h-.05})box(0,w,std::max(0.,z-.045),std::min(h,z+.045));
+            staged.push_back(std::move(gate));
+        } else if(!add(index,hinge+Vec2{std::cos(a)*w*.5,std::sin(a)*w*.5},0,yaw,w,.09,h))return nullptr;
     }
     cached={object.position,int(object._otype),pose,std::move(staged)};
     return &cached.meshes;
@@ -3399,11 +3421,11 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
         // live transition and collision remain native; unsupported spiral and
         // other theme geometries retain their existing render path.
         if(KayoSourceTerrain&&KayoRuntimeKitMaterials&&!stairs.spiral
-            &&((leveltype==DTYPE_CATHEDRAL&&stairs.up)||(leveltype==DTYPE_HELL&&!stairs.up))) {
+            &&((leveltype==DTYPE_CATHEDRAL&&stairs.up)||leveltype==DTYPE_HELL)) {
             const size_t key=size_t(&stairs-Stairways.data());
             auto it=KayoStairMeshes.find(key);
             if(it==KayoStairMeshes.end()) {
-                const std::string_view name=stairs.up?"stairs_01":"hell_stairs";
+                const std::string_view name=leveltype==DTYPE_HELL?(stairs.up?"hell_ribs":"hell_stairs"):"stairs_01";
                 auto model=std::find_if(KayoRuntimeKit.begin(),KayoRuntimeKit.end(),[&](const auto& m){return m.name==name&&m.available;});
                 PropVolume mesh;
                 if(model!=KayoRuntimeKit.end()&&model->width>0&&model->depth>0&&model->height>0&&high>low&&sideHigh>sideLow) {
@@ -3411,9 +3433,20 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
                     // high end is local -X; the descending kit uses the inverse.
                     const bool positive=stairs.up?stairs.reverse:!stairs.reverse;
                     const double yaw=(stairs.alongY?90.:0.)+(positive?0.:180.);
-                    const double rise=stairs.up?2.4:1.8;
+                    const double rawSpan=model->sourceMax.z-model->sourceMin.z;
+                    const double targetHeight=stairs.up?2.4:1.8;
+                    double zScale=targetHeight/std::max(.01,rawSpan),base=0.;
+                    if(leveltype==DTYPE_HELL&&!stairs.up) {
+                        // The imported ribs' base is the shared source floor
+                        // datum. Keep the cage above and flight below it.
+                        const auto ribs=std::find_if(KayoRuntimeKit.begin(),KayoRuntimeKit.end(),[](const auto& m){return m.name=="hell_ribs";});
+                        if(ribs!=KayoRuntimeKit.end()&&ribs->sourceMin.z>model->sourceMin.z) {
+                            zScale=targetHeight/(ribs->sourceMin.z-model->sourceMin.z);
+                            base=-targetHeight;
+                        }
+                    }
                     mesh=InstantiateArchitectureTransform(KayoRuntimeKit,size_t(model-KayoRuntimeKit.begin()),center,
-                        stairs.up?0.:-rise,yaw,{(high-low)/model->width,(sideHigh-sideLow)/model->depth,rise/model->height},
+                        base,yaw,{(high-low)/model->width,(sideHigh-sideLow)/model->depth,rawSpan*zScale/model->height},
                         PropPrimitive::Authored,KayoRuntimeKitMaterials);
                     mesh.architectureModel=-1;
                 }
@@ -8904,7 +8937,10 @@ void FirstPersonGameTick()
 	FirstPersonUpdateTarget();
 	if (MyPlayer->hasNoLife() || MyPlayer->_pLvlChanging)
 		return;
-	if (!ArchitectureBlankActive()&&!MyPlayer->CanChangeAction())
+	const bool ranged=MyPlayer->UsesRangedWeapon()||two_fronts::FindFirearm(MyPlayer->EquippedSonoWeapon())!=nullptr;
+    const bool movingRangedAttack=FpsRangedMovementAllowed(FirstPersonMouseLook(),gbIsMultiplayer,leveltype==DTYPE_TOWN,MyPlayer->_pmode==PM_RATTACK,ranged);
+    const bool actionReady=MyPlayer->CanChangeAction();
+    if (!ArchitectureBlankActive()&&!actionReady&&!movingRangedAttack)
 		return;
 	double forward = static_cast<int>(Keys[0] || PendingSteps[0]) - static_cast<int>(Keys[1] || PendingSteps[1]);
 	double sideways = static_cast<int>(Keys[3] || PendingSteps[3]) - static_cast<int>(Keys[2] || PendingSteps[2]);
@@ -8951,7 +8987,7 @@ void FirstPersonGameTick()
 
     // Native attack/path/interaction animations retain authority. Free movement
     // starts from the actual tile after such actions, not a stale camera offset.
-    if (!gbIsMultiplayer && MyPlayer->_pmode == PM_STAND) {
+    if (!gbIsMultiplayer && (MyPlayer->_pmode == PM_STAND || movingRangedAttack)) {
         if (!FreeMatchesPlayer()) {
             FreePosition = { MyPlayer->position.tile.x + 0.5, MyPlayer->position.tile.y + 0.5 };
             FreePrevious = FreePosition;
@@ -8963,7 +8999,8 @@ void FirstPersonGameTick()
         FreePrevious = FreePosition;
         FreeTickTime = SDL_GetTicks();
         if (length >= 0.01) {
-            MyPlayer->Stop();
+            // Never clear a queued ranged attack or restart the native attack animation.
+            if(!movingRangedAttack)MyPlayer->Stop();
             PendingSteps.fill(false);
             // Approximate the native walk duration from the class's animation
             // frames; tune run-in-town and class balance with measured tests.
@@ -9002,6 +9039,9 @@ void FirstPersonGameTick()
                 else
                     break;
             }
+            // Fire from the newly committed position, respecting the native
+            // animation/fire clock and equipment. Melee movement stays unchanged.
+            if(attack&&ranged&&leveltype!=DTYPE_TOWN&&actionReady){UpdateCamera();Attack();}
             RedrawViewport();
             return;
         }
@@ -9011,8 +9051,10 @@ void FirstPersonGameTick()
 	if (length < 0.01) {
 		PendingSteps.fill(false);
 		MovementError = PreviousMovement = { 0, 0 };
-		if (attack) Attack();
-		else if (spell) CastSpell();
+		if (actionReady) {
+            if (attack) Attack();
+            else if (spell) CastSpell();
+        }
 		return;
 	}
 	const Vec2 direction = movement * (1 / length);
