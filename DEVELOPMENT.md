@@ -1,3 +1,60 @@
+## Expanded upstream world integration (WIP)
+
+All five dungeon themes now enter the original source architecture path:
+cathedral/crypt masonry, catacomb arches and generic round pillar bodies,
+cave crest/stalagmite/fence geometry, and plain Hell boundary tubes/supports.
+The Helys-specific source slices skip native stairs, doors and transition
+frames and do not generate or use art-derived textures, crowns, art-traced
+spikes or stock placement data. Generic FPT1 texture preparation bypasses
+art-derived surfaces and palette tinting; catacombs use the already credited
+cathedral stone set and Hell uses existing generic stone/pillar materials
+as neutral base fallback. Existing Helys base geometry/lighting, actors,
+collision, camera, sky, HUD, weapons and Horizon stay authoritative.
+Validated local whole-world or partial providers have precedence; the
+upstream supplemental generator is not layered over claimed local geometry.
+All accepted pillar/fence or authored town footprint claims mask native
+visuals only, never native collision. A rejected or over-budget source
+keeps the native fallback.
+
+Town now also has a source-based generic provider: fp_buildings exposes
+MakeWalls and MakeRoof as tessellated half-space bodies, using only
+author-supplied rectangular footprints, dimensions and palette indices.
+The runtime reads optional config-path kayo-town-geometry-v1.txt, capped
+at 64 KiB, only for matching world signature; claims must be nonoverlapping,
+inside the map and native solid/unprotected. The original game-specific
+building placements/art fitting are not activated. No town placement file
+is bundled, so town defaults to native Helys visuals unless the maintainer
+provides a matching authored recipe or existing local world package.
+
+Town recipe file format (classic locale, whitespace-delimited):
+```
+KBT1 <decimal-layout-signature> <building-count>
+<x0> <y0> <x1-exclusive> <y1-exclusive> <eave> <rise> <overhang> <ridgeAlongX-0-or-1> <wall-palette-index> <roof-palette-index>
+```
+The automatic diagnostic `WORLD KAYO town layout=<signature>` identifies
+the current layout. Count 1..128; footprint dimensions 1..32, eave .25..12,
+rise .1..8, overhang 0..0.5, colors 1..255; only native solid/unprotected
+cells are accepted. Palette materials are intentionally plain, not textures
+projected from stock art. An existing authorized direct/pack provider may
+instead supply fully textured custom geometry.
+
+Host fixture test/first_person_kayo_authored_town_test.cpp links the
+fp_buildings.o and fp_helys_bridge.o compiled with -ffunction-sections
+-fdata-sections, using -Wl,--gc-sections to discard unrelated native engine
+functions. Use the same dependency include paths and C++23 as the previous
+source bridge test. Test uses synthetic coordinates only.
+
+Host evidence, not a game/package build: changed fp_dungeon, fp_hell,
+fp_buildings, fp_helys_bridge and first_person.cpp translation units compiled
+against the verified 0.9.23 source kit with C++23; ld -r across the fp objects
+and first_person.o has no unresolved internal Kayo/bridge symbols.
+PASS actual source authored-town fixture (both ridge directions, bounds,
+overlap, signature and transactional output). Previous source bridge,
+clean-grid and linked-provider fixtures also passed; no new tests of shipped
+FPT bytes or of an actual level/device. The previous old-kit asset test
+blockers remain. No current whole-platform build, APK, CI dispatch, release
+pin, main update or verified restricted Drive backup.
+
 ## Active upstream architecture integration (WIP)
 
 Actual upstream Kayo source is now compiled by the WIP overlay (19 original

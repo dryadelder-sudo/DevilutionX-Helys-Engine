@@ -1,3 +1,13 @@
+## Expanded upstream source paths (WIP)
+
+- Five dungeon themes have active generic source structure paths; common
+  renderer and native gameplay preserved. Optional local authored town recipe
+  has a direct Kayo wall/roof generator with a tested parser.
+- Remaining: real prepared asset inventory/full-renderer/device evidence,
+  complete surface/transition fidelity and an authored town layout if needed.
+  No exact stock scene or original asset reconstruction; legacy locked.
+- No Android/Windows package or CI until maintainer explicitly authorizes.
+
 ## Active upstream source integration (WIP)
 
 - Actual Kayo source modules integrated in CMake; original cathedral/crypt

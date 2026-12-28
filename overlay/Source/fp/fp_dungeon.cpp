@@ -306,6 +306,7 @@ struct TextureSet {
 
 TextureSet Textures;
 dungeon_type TexturesFor = DTYPE_NONE;
+bool TexturesGenericOnly = false;
 uint32_t TexturesPalette = 0;
 uint32_t StablePaletteHash = 0;
 
@@ -563,22 +564,24 @@ void BuildTexture(CleanTexture &out, const SourceTexture &source, Quantizer &qua
 }
 
 /** Makes sure the level's texture set is built for the current palette. */
-void EnsureTextures()
+void EnsureTextures(bool genericOnly = false)
 {
 	NotePaletteChange();
 	StablePaletteHash = HashStablePalette();
-	if (TexturesFor == leveltype && TexturesPalette == StablePaletteHash)
+	if (TexturesFor == leveltype && TexturesPalette == StablePaletteHash && TexturesGenericOnly == genericOnly)
 		return;
 	TexturesFor = leveltype;
+	TexturesGenericOnly = genericOnly;
 	TexturesPalette = StablePaletteHash;
 	LoadSourceTextures();
 	Quantizer quantize;
 	quantize.Prepare();
 	const std::array<float, NumLightingLevels> factors = LightFactors();
 	LogInfo("fp: light factors {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f} {:.2f}", factors[0], factors[1], factors[2], factors[3], factors[4], factors[5], factors[6], factors[7], factors[8], factors[9], factors[10], factors[11], factors[12], factors[13], factors[14]);
-	const std::string set = SetName(leveltype);
+	// The Helys material path uses only bundled generic FPT materials.
+	const std::string set = genericOnly && IsCatacombs() ? "cathedral" : SetName(leveltype);
 	// The caves take their rock's and floor's hue from the level's art (its palette is one of four).
-	const bool caves = leveltype == DTYPE_CAVES;
+	const bool caves = leveltype == DTYPE_CAVES && !genericOnly;
 	const std::array<float, 3> rockHue = caves ? ArtHue(GetFallbackFace()) : std::array<float, 3> {};
 	const std::array<float, 3> floorHue = caves ? ArtHue(GetGroundFloor()) : std::array<float, 3> {};
 	if (caves)
@@ -592,7 +595,7 @@ void EnsureTextures()
 		// Hell's flesh (fp_hell.cpp) and the catacombs' surfaces (fp_catacombs.cpp) are cut out of their own art when
 		// the level loads.
 		SourceTexture art;
-		const SourceTexture *source = HellArtTexture(surface, art) || CatacombsArtTexture(surface, art) ? &art : find(SlotNames[slot]);
+		const SourceTexture *source = !genericOnly && (HellArtTexture(surface, art) || CatacombsArtTexture(surface, art)) ? &art : find(SlotNames[slot]);
 		if (surface == CleanSurface::Base)
 			Textures.baseBand = source != nullptr ? source->tilesDown : 0.0F;
 		if (surface == CleanSurface::Top)
@@ -614,7 +617,7 @@ void EnsureTextures()
 		if (source == nullptr && surface != CleanSurface::Base && surface != CleanSurface::Top)
 			source = find("wall");
 		const SourceTexture plain = PlainTexture(surface);
-		if (IsHell() && source != nullptr && source != &art) {
+		if (!genericOnly && IsHell() && source != nullptr && source != &art) {
 			art = *source; // the bone, in the level's own palette's bone colours
 			HellTintTexture(surface, art);
 			source = &art;
@@ -1094,7 +1097,7 @@ void FindCleanPools()
 	LogInfo("fp: caves: none of the pools' {} pieces is clean lava or water: they keep their own art", counts.size());
 }
 
-void ClassifyTiles()
+void ClassifyTiles(bool geometryOnly = false)
 {
 	Kinds.assign(static_cast<size_t>(MAXDUNX) * MAXDUNY, CleanKind::Open);
 	WallHeights.assign(Kinds.size(), CleanCeiling());
@@ -1115,7 +1118,7 @@ void ClassifyTiles()
 		StairsIndex.assign(Kinds.size(), -1);
 		FindBlindArches();
 		FindChamfers();
-		FindCleanPools();
+		if (!geometryOnly) FindCleanPools();
 		return;
 	}
 	const float ceiling = CleanCeiling();
@@ -1164,21 +1167,23 @@ void ClassifyTiles()
 	FindStairs();
 	FindBlindArches();
 	FindChamfers();
-	FindCleanPools();
+	if (!geometryOnly) FindCleanPools();
 	LogInfo("fp: clean dungeon tiles: {} walls, {} pillars, {} torch stands, {} doorways, {} stairs, {} lava or water, {} fences, {} blind arches", counts[1], counts[2], counts[3], counts[4], Stairs.size(), counts[6], counts[7], BlindArches.size());
 }
 
-void EnsureKinds()
+bool KindsGeometryOnly = false;
+void EnsureKinds(bool geometryOnly = false)
 {
 	const LevelKey key { pDungeonCels.get(), currlevel, static_cast<int>(leveltype), setlevel, static_cast<int>(setlvlnum) };
 	PrepareDoorways();
 	const uint32_t map = HashMap();
-	if (key == KindsFor && map == KindsMap && !Kinds.empty())
+	if (key == KindsFor && map == KindsMap && !Kinds.empty() && KindsGeometryOnly == geometryOnly)
 		return;
 	KindsFor = key;
 	KindsMap = map;
 	Version++;
-	ClassifyTiles();
+	KindsGeometryOnly = geometryOnly;
+	ClassifyTiles(geometryOnly);
 }
 
 /** Brings the kinds up to date with the level (not its map: PrepareCleanDungeon does that once a frame). */
@@ -1357,6 +1362,12 @@ float CleanCeiling()
 	if (leveltype == DTYPE_CAVES)
 		return CaveWallHeight;
 	return WallHeight() * VerticalScale();
+}
+
+void PrepareHelysCleanDungeon()
+{
+	EnsureKinds(true);
+	EnsureTextures(true);
 }
 
 void PrepareCleanDungeon()
@@ -1946,14 +1957,14 @@ namespace {
  * of their lone rock tiles, and their wooden fences and the gates in them. `addTri` adds a triangle (BuildCleanGeometry).
  */
 template <typename AddTri>
-void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
+void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri, HelysArchitectureSlice *helys = nullptr)
 {
 	using P3 = std::array<float, 3>;
 	using UV = std::array<float, 2>;
 	const float ceiling = CleanCeiling();
-	auto rock = [](Point t) {
+	auto rock = [helys](Point t) {
 		const CleanKind kind = KindAt(t);
-		return kind == CleanKind::Wall || kind == CleanKind::Stairs;
+		return kind == CleanKind::Wall || (!helys && kind == CleanKind::Stairs);
 	};
 	// A quad as two triangles, each facing `outward`.
 	auto addQuad = [&](const P3 &a, const P3 &b, const P3 &c, const P3 &d, UV ua, UV ub, UV uc, UV ud, const P3 &outward, CleanSurface surface, float darkness) {
@@ -1991,8 +2002,8 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
 			const Point tile { x, y };
 			if (!rock(tile))
 				continue;
-			const float top = std::min(WallHeights[static_cast<size_t>(y) * MAXDUNX + x], ceiling);
-			const Displacement cut = ChamferAt(tile);
+			const float top = helys ? ceiling : std::min(WallHeights[static_cast<size_t>(y) * MAXDUNX + x], ceiling);
+			const Displacement cut = helys ? Displacement {0,0} : ChamferAt(tile);
 			if (cut != Displacement { 0, 0 }) {
 				// The corner towards `cut` is cut off: the diagonal between the two corners beside it.
 				const float qx = static_cast<float>(x + (cut.deltaX > 0 ? 1 : 0));
@@ -2185,6 +2196,7 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
 		for (int x = 0; x < MAXDUNX; x++) {
 			if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] != CleanKind::Pillar)
 				continue;
+			const auto before = quads.size();
 			stalagmites++;
 			const uint32_t salt = static_cast<uint32_t>(y * MAXDUNX + x) * 16U;
 			const float cx = static_cast<float>(x) + 0.5F + (Hash01(x, y, 11) - 0.5F) * 0.12F;
@@ -2201,6 +2213,7 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
 				const float reach = radius * (0.75F + 0.35F * share);
 				addSpike(cx + reach * std::cos(angle), cy + reach * std::sin(angle), radius * share, height * share, salt + 4U + static_cast<uint32_t>(k) * 4U);
 			}
+			if (helys && quads.size() > before) helys->pillarCells.push_back({x,y});
 		}
 	}
 
@@ -2251,8 +2264,9 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
 		for (int x = 0; x < MAXDUNX; x++) {
 			const Point tile { x, y };
 			const CleanKind kind = KindAt(tile);
-			if (kind != CleanKind::Fence && kind != CleanKind::Doorway)
+			if (kind != CleanKind::Fence && (helys || kind != CleanKind::Doorway))
 				continue;
+			const auto before = quads.size();
 			fences++;
 			const float cx = static_cast<float>(x) + 0.5F;
 			const float cy = static_cast<float>(y) + 0.5F;
@@ -2299,8 +2313,10 @@ void AddCaveGeometry(std::vector<CleanQuad> &quads, AddTri &addTri)
 			}
 			if (kind == CleanKind::Fence)
 				addPost(cx, cy, FenceHeight);
+			if (helys && quads.size() > before) helys->pillarCells.push_back({x,y});
 		}
 	}
+	if (helys) return; // native doors, stairs and their frames remain authoritative
 	// Shoring: posts and beams along the faces of the rock it props.
 	int shored = 0;
 	for (int y = 0; y < MAXDUNY; y++) {
@@ -2362,7 +2378,8 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 	stands.clear();
 	holes.clear();
 	if (IsHell()) {
-		BuildHellGeometry(quads);
+		BuildHellGeometry(quads, helys != nullptr);
+		if (helys) helys->quadCount = quads.size();
 		return;
 	}
 	const float ceiling = CleanCeiling();
@@ -2555,8 +2572,9 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 			// A pillar's flared block, if it has one, carries the arch.
 			const auto isBlock = [&](CleanKind k) { return k == CleanKind::Pillar && style.top > 0; };
 			const bool catacombs = IsCatacombs();
+			const bool nativeTower = catacombs && !helys;
 			// (The catacombs' arches rest on their towers' drums, as thick as their art's beams.)
-			const auto postHalf = [&](CleanKind k) { return isBlock(k) ? style.blockHalf : (catacombs ? CatacombsTowerRadius() : style.shaft); };
+			const auto postHalf = [&](CleanKind k) { return isBlock(k) ? style.blockHalf : (nativeTower ? CatacombsTowerRadius() : style.shaft); };
 			const bool onBlock = isBlock(supportBefore) || isBlock(supportAfter);
 			// Along the axis: the opening runs between the supports' faces (a pillar's shaft or block, or a wall's face).
 			const float start = static_cast<float>(alongX ? first.x : first.y);
@@ -2565,7 +2583,7 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 			const float b = isPost(supportAfter) ? end + 0.5F - postHalf(supportAfter) : end;
 			// Across: as thick as the walls between two walls, else as the pillars (their blocks).
 			const float acrossMid = static_cast<float>(alongX ? y : x) + 0.5F;
-			const float half = catacombs ? CatacombsArchHalfThickness() : (onBlock ? style.blockHalf : (isPost(supportBefore) || isPost(supportAfter) ? style.shaft : 0.5F));
+			const float half = nativeTower ? CatacombsArchHalfThickness() : (onBlock ? style.blockHalf : (isPost(supportBefore) || isPost(supportAfter) ? style.shaft : 0.5F));
 			for (const auto &[support, side] : { std::pair { first - step, alongX ? 1 : 4 }, std::pair { last + step, alongX ? 2 : 8 } }) {
 				if (!isBlock(KindAt(support)))
 					continue;
@@ -2620,12 +2638,16 @@ void BuildCleanGeometry(std::vector<CleanQuad> &quads, std::vector<Point> &stand
 	// The pillars, now that the arches resting on them are known (the caves' are stalagmites, below).
     for (int y = 0; y < MAXDUNY; y++)
         for (int x = 0; x < MAXDUNX; x++)
-            if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] == CleanKind::Pillar && leveltype != DTYPE_CAVES && !IsCatacombs()) {
+            if (Kinds[static_cast<size_t>(y) * MAXDUNX + x] == CleanKind::Pillar && leveltype != DTYPE_CAVES && (!IsCatacombs() || helys)) {
                 const auto before = quads.size();
                 addPillar(static_cast<float>(x) + 0.5F, static_cast<float>(y) + 0.5F, carrying[static_cast<size_t>(y) * MAXDUNX + x]);
                 if (helys && quads.size() > before) helys->pillarCells.push_back({x,y});
             }
-    if (helys) helys->quadCount = quads.size();
+    if (helys) {
+        if (leveltype == DTYPE_CAVES) AddCaveGeometry(quads, addTri, helys);
+        helys->quadCount = quads.size();
+        return; // do not generate or mask native stairs/holes in this path
+    }
 	// Stairwells: steps inside the opening beside each stairs trigger, down into a pit or up into the dark.
 	const bool woodenSteps = leveltype == DTYPE_CAVES;
 	for (const CleanStairs &stairs : Stairs) {

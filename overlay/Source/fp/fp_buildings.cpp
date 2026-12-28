@@ -9389,6 +9389,64 @@ void DrawTownProps(const Surface &out, const Projection &proj, std::vector<float
 
 } // namespace
 
+bool BuildAuthoredBuildingGeometry(const AuthoredBuildingSpec &spec, std::vector<CleanQuad> &output)
+{
+    // Tessellate the original Kayo half-space bodies, with caller-authored
+    // dimensions and materials instead of fitting/projecting any sprite art.
+    if(spec.x0<0||spec.y0<0||spec.x1<=spec.x0||spec.y1<=spec.y0
+        ||spec.x1>256||spec.y1>256||spec.x1-spec.x0>32||spec.y1-spec.y0>32
+        ||!std::isfinite(spec.eave)||!std::isfinite(spec.rise)||!std::isfinite(spec.overhang)
+        ||spec.eave<.25f||spec.eave>12||spec.rise<.1f||spec.rise>8
+        ||spec.overhang<0||spec.overhang>.5f)return false;
+    Building b{};
+    b.x0=float(spec.x0);b.y0=float(spec.y0);b.x1=float(spec.x1);b.y1=float(spec.y1);
+    const Params params{spec.ridgeAlongX,spec.eave,spec.rise,spec.overhang};
+    const Body walls=MakeWalls(b,params),roof=MakeRoof(b,params);
+    using P=std::array<float,3>;
+    const auto normal=[](const Plane& p){return P{p.nx,p.ny,p.nz};};
+    const auto cross=[](P a,P b){return P{a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]};};
+    const auto dot=[](P a,P b){return a[0]*b[0]+a[1]*b[1]+a[2]*b[2];};
+    const auto sub=[](P a,P b){return P{a[0]-b[0],a[1]-b[1],a[2]-b[2]};};
+    std::vector<CleanQuad> staged;
+    for(const Body* body:{&walls,&roof}) {
+        std::vector<P> vertices;
+        for(int i=0;i<body->count;++i)for(int j=i+1;j<body->count;++j)for(int k=j+1;k<body->count;++k) {
+            const auto &a=body->planes[i],&b=body->planes[j],&c=body->planes[k];
+            const auto na=normal(a),nb=normal(b),nc=normal(c);
+            const auto u=cross(nb,nc),v=cross(nc,na),w=cross(na,nb);
+            const float det=dot(na,u);
+            if(std::abs(det)<1e-6f)continue;
+            P p{};
+            for(int n=0;n<3;++n)p[n]=(a.d*u[n]+b.d*v[n]+c.d*w[n])/det;
+            bool valid=true;
+            for(int n=0;n<body->count;++n)if(dot(normal(body->planes[n]),p)>body->planes[n].d+.001f)valid=false;
+            if(valid&&std::none_of(vertices.begin(),vertices.end(),[&](P x){const auto d=sub(x,p);return dot(d,d)<1e-6f;}))vertices.push_back(p);
+        }
+        for(int f=0;f<body->count;++f) {
+            const auto &plane=body->planes[f];const P n=normal(plane);
+            // Wall bottom/top are hidden; keep roof underside for overhang.
+            if(body==&walls&&std::abs(n[2])>.5f)continue;
+            std::vector<P> face;
+            P center{};
+            for(auto p:vertices)if(std::abs(dot(n,p)-plane.d)<.002f){face.push_back(p);for(int a=0;a<3;++a)center[a]+=p[a];}
+            if(face.size()<3)continue;
+            for(auto &c:center)c/=float(face.size());
+            const P u=cross(n,std::abs(n[2])>.5f?P{1,0,0}:P{0,0,1}),v=cross(n,u);
+            std::sort(face.begin(),face.end(),[&](P a,P b){a=sub(a,center);b=sub(b,center);return std::atan2(dot(a,v),dot(a,u))<std::atan2(dot(b,v),dot(b,u));});
+            for(size_t i=1;i+1<face.size();++i) {
+                CleanQuad q{};
+                q.p={face[0],face[i],face[i+1],face[i+1]};
+                q.normal=n;q.surface=body==&roof?CleanSurface::Top:CleanSurface::Wall;q.triangle=true;
+                for(size_t j=0;j<4;++j)q.uv[j]={q.p[j][0]+q.p[j][1],q.p[j][2]};
+                staged.push_back(q);
+            }
+        }
+    }
+    if(staged.empty())return false;
+    output.insert(output.end(),staged.begin(),staged.end());
+    return true;
+}
+
 #ifdef _DEBUG
 std::string TileMap(int x0, int y0, int x1, int y1)
 {

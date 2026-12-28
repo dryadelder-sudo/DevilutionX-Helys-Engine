@@ -571,7 +571,7 @@ struct StaticProp {
 };
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false;
-std::array<uint8_t, size_t(MAXDUNX)*MAXDUNY> KayoPillarCoverage{};
+std::array<uint8_t, size_t(MAXDUNX)*MAXDUNY> KayoStructureCoverage{};
 KayoSceneProvider KayoProvider=nullptr;
 KayoCleanGridProvider KayoGridProvider=nullptr;
 uint64_t KayoCurrentLayoutSignature=0;
@@ -969,14 +969,14 @@ bool WallAt(int x, int y)
 	return IsTileSolid(tile);
 }
 
-bool KayoPillarCovered(int x,int y)
+bool KayoStructureCovered(int x,int y)
 {
-    return InDungeonBounds({x,y}) && KayoPillarCoverage[size_t(x)*MAXDUNY+y]!=0
+    return InDungeonBounds({x,y}) && KayoStructureCoverage[size_t(x)*MAXDUNY+y]!=0
         && !ArchitectureBlankActive() && !gbIsMultiplayer && !QaSandboxSession && !AutoQaSession;
 }
 bool VisualWallAt(int x, int y)
 {
-    if(KayoPillarCovered(x,y))return false;
+    if(KayoStructureCovered(x,y))return false;
 	if (leveltype == DTYPE_TOWN)
 		return false;
 	if (InDungeonBounds({ x, y }) && StairTiles[x][y] != 0)
@@ -1329,9 +1329,9 @@ void PrepareKayoBundledSurfaces()
         std::vector<uint8_t> sky;
         if(ReadKayoBundledAsset("kayo/hellsky.khs",sky))ParseKayoSky(sky,KayoHellSky);
     }
-    const char* theme=leveltype==DTYPE_CATHEDRAL?"cathedral":leveltype==DTYPE_CRYPT?"crypt":leveltype==DTYPE_CAVES?"caves":nullptr;
+    const char* theme=(leveltype==DTYPE_CATHEDRAL||leveltype==DTYPE_CATACOMBS)?"cathedral":leveltype==DTYPE_CRYPT?"crypt":leveltype==DTYPE_CAVES?"caves":leveltype==DTYPE_HELL?"hell":nullptr;
     if(!theme)return;
-    const int parts=leveltype==DTYPE_CATHEDRAL?3:leveltype==DTYPE_CRYPT?2:4;
+    const int parts=(leveltype==DTYPE_CATHEDRAL||leveltype==DTYPE_CATACOMBS)?3:leveltype==DTYPE_CRYPT?2:leveltype==DTYPE_HELL?1:4;
     TownVolumePalette palette{};
     for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
     KayoFptMaterials materials;
@@ -1339,6 +1339,16 @@ void PrepareKayoBundledSurfaces()
         std::vector<uint8_t> bytes;
         if(!ReadKayoBundledAsset(std::string("kayo/")+theme+"-"+std::to_string(part)+".fpt",bytes)
             ||!ParseKayoFpt(bytes,palette,materials))return;
+    }
+    // The credited Hell pack contains generic structural materials only.
+    // Reuse them as a neutral surface fallback rather than derive art.
+    if(leveltype==DTYPE_HELL) {
+        const auto stone=materials.find("hell/stone"),pillar=materials.find("hell/pillar");
+        if(stone!=materials.end()&&pillar!=materials.end()) {
+            const auto floor=stone->second,wall=pillar->second;
+            materials.try_emplace("hell/floor",floor);
+            materials.try_emplace("hell/wall",wall);
+        }
     }
     KayoSurfaceMaterials=BakeKayoSurfaceTiles(materials,theme,RoomHeight);
     FilterKayoSurfaceTiles(KayoSurfaceMaterials,palette);
@@ -2280,7 +2290,7 @@ void BuildTerrainProps()
     if (TerrainPropsReady) return;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
-    KayoWholeWorld=false;KayoPillarCoverage.fill(0);
+    KayoWholeWorld=false;KayoStructureCoverage.fill(0);
     TownPropsDeletionApplied=deleteOrigins;
     TownVegetationSpecialClaimed.fill(0);
     // Select generic props independently of the fixed native render groups.
@@ -2777,30 +2787,67 @@ void BuildTerrainProps()
     }
 #endif
     // A validated whole-world provider takes precedence. Otherwise add
-    // actual upstream masonry to the native base surfaces, not a second
+    // actual upstream generic structures to the native base surfaces, not a second
     // geometric approximation. Keep stairs, doors, gameplay and actor data.
-    if(!town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+    if(!town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
+        && std::none_of(claimed.begin(),claimed.end(),[](auto n){return n!=0;})) {
         const auto start=SDL_GetTicks();
         std::vector<KayoWorldInstance> generated;
-        std::vector<Point> pillars;
+        std::vector<Point> structures;
         try {
-            if(BuildUpstreamKayoArchitecture(float(RoomHeight),generated,pillars)) {
+            if(BuildUpstreamKayoArchitecture(float(RoomHeight),generated,structures)) {
                 bool valid=true;
-                for(const auto& p:pillars)
+                for(const auto& p:structures)
                     if(!InDungeonBounds(p)||ArchitectureGameplayProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
                 if(valid) {
-                    for(const auto& p:pillars) {
-                        auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoPillarCoverage[idx]=1;
+                    TerrainProps.reserve(TerrainProps.size()+generated.size());
+                    for(const auto& p:structures) {
+                        auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoStructureCoverage[idx]=1;
                     }
                     for(auto& entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
-                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO upstream masonry batches="+std::to_string(generated.size())
-                        +" pillars="+std::to_string(pillars.size())+" ms="+std::to_string(SDL_GetTicks()-start));
+                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO upstream architecture batches="+std::to_string(generated.size())
+                        +" claimed="+std::to_string(structures.size())+" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
                 }
             }
-        } catch(const std::exception& e){LogError("Kayo upstream masonry rejected: {}",e.what());}
+        } catch(const std::exception& e){LogError("Kayo upstream architecture rejected: {}",e.what());}
         (void)start;
+    }
+    // Explicit, local town recipes use Kayo's actual convex wall and roof
+    // bodies. Never infer stock buildings or read their original art.
+    if(town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
+        &&std::none_of(claimed.begin(),claimed.end(),[](auto n){return n!=0;})) {
+        const auto signature=KayoLayoutSignature(MAXDUNX,MAXDUNY,[](int x,int y){return dPiece[x][y];});
+        KayoCurrentLayoutSignature=signature;
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town layout="+std::to_string(signature));
+#endif
+        const auto root=paths::ConfigPath();
+        if(!root.empty()) {
+            auto path=root;
+            if(path.back()!='/'&&path.back()!='\\')path+='/';
+            path+="kayo-town-geometry-v1.txt";
+            std::ifstream input(path,std::ios::binary|std::ios::ate);
+            if(input&&input.tellg()>0&&input.tellg()<=65536) {
+                input.seekg(0);
+                input.imbue(std::locale::classic());
+                std::vector<KayoWorldInstance> generated;
+                std::vector<Point> cells;
+                try {
+                    bool valid=ReadKayoAuthoredTown(input,signature,MAXDUNX,MAXDUNY,generated,cells);
+                    if(valid)for(auto p:cells)if(ArchitectureProtectedCell(p)||!IsTileSolid(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}
+                    if(valid) {
+                        TerrainProps.reserve(TerrainProps.size()+generated.size());
+                        for(auto p:cells){auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoStructureCoverage[idx]=1;}
+                        for(auto &entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+                        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO authored town batches="+std::to_string(generated.size())+" cells="+std::to_string(cells.size()));
+#endif
+                    } else LogError("Kayo authored town recipe rejected; native fallback retained");
+                } catch(const std::exception& e){LogError("Kayo authored town rejected: {}",e.what());}
+            }
+        }
     }
     const int grouping=town?2:1;
     if(!KayoWholeWorld)for(int tx=0;tx<MAXDUNX;tx+=grouping)for(int ty=0;ty<MAXDUNY;ty+=grouping) {
@@ -3430,7 +3477,7 @@ uint64_t TerrainCaptureStamp(int x, int y)
         | (uint64_t(uint8_t(dSpecial[x][y])) << 16)
         | (uint64_t(uint8_t(StairTiles[x][y])) << 24)
         | (uint64_t(object != nullptr && object->_oDoorFlag) << 33)
-        | (uint64_t(TownSurfaceAt(x,y)) << 34) | (uint64_t(KayoPillarCovered(x,y)) << 40);
+        | (uint64_t(TownSurfaceAt(x,y)) << 34) | (uint64_t(KayoStructureCovered(x,y)) << 40);
 }
 
 void FinishSceneCapture()
@@ -3544,7 +3591,7 @@ void FinishSceneCapture()
             }
             scene.cells.push_back(c);
             bool missing=false;
-            if(KayoPillarCovered(x,y))continue;
+            if(KayoStructureCovered(x,y))continue;
             if(const auto *arch=EnsureCaptureArchitecture({x,y},missing)) {
                 for(int face=0;face<2;++face) {
                     const auto &bounds=arch->panelBounds[face];
@@ -4657,7 +4704,7 @@ void FirstPersonResetLevel()
 	SpriteCache.clear();
 	ArchTextures.clear();
 	TerrainProps.clear();
-    KayoWholeWorld=false;KayoPillarCoverage.fill(0);KayoCurrentLayoutSignature=0;
+    KayoWholeWorld=false;KayoStructureCoverage.fill(0);KayoCurrentLayoutSignature=0;
     RecipePreviewActive=false;RecipePreviewMesh={};RecipePreviewMaterials.reset();RecipePreviewCollision.Reset(0,0);
     ActorWorkshopMode=false;ActorWorkshopHull={};ActorWorkshopTexture.reset();
 #ifdef __ANDROID__

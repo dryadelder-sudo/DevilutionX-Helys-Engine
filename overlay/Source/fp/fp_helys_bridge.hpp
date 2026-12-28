@@ -5,6 +5,8 @@
 // transfer. Bounds and ownership are validated before publication.
 #include "engine/render/first_person_kayo_direct.hpp"
 #include "fp/fp_dungeon.hpp"
+#include "fp/fp_buildings.hpp"
+#include <istream>
 
 namespace devilution::first_person {
 
@@ -59,6 +61,12 @@ bool AdaptKayoArchitecture(const std::vector<fp::CleanQuad>& input, size_t count
     out=std::move(staged);
     return true;
 }
+
+// Local, author-supplied town footprints and palette indices. The layout
+// signature prevents unintentionally applying a file to a different world.
+bool ReadKayoAuthoredTown(std::istream& input, uint64_t expectedLayout,
+    int width, int height, std::vector<KayoWorldInstance>& output,
+    std::vector<Point>& footprintCells);
 
 bool BuildUpstreamKayoArchitecture(float targetCeiling,
     std::vector<KayoWorldInstance>& output, std::vector<Point>& pillarCells);

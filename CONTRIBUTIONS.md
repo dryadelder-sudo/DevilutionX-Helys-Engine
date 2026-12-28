@@ -40,3 +40,6 @@ license terms or claim rights over an independent upstream build.
 - WIP: native source ABI and renderer-neutral bridge to Kayo-b's original
   generic masonry geometry and light-row material output; not authorship of
   the underlying upstream generator.
+
+- WIP: generic-only source structure slices, original Kayo wall/roof body
+  tessellation for explicitly authored town footprints, bounded KBT1 input.

@@ -100,6 +100,6 @@ void DrawHellFloor(const Surface &out, const Projection &proj, std::vector<float
 /** @brief Draws hell's walls: their flesh sides and their tops (blood, or flesh), front to back over the floor. */
 void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float> &zBuffer, std::vector<float> &depthBuffer);
 /** @brief Hell's bone: the beams round the tops of the walls, the spine posts along them, the columns, their horns. */
-void BuildHellGeometry(std::vector<CleanQuad> &quads);
+void BuildHellGeometry(std::vector<CleanQuad> &quads, bool genericOnly = false);
 
 } // namespace devilution::fp

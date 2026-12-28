@@ -41,3 +41,7 @@ Not endorsed by Blizzard.
 Kayo-b / DevilutionX1p (d626d1563d1d8b2e28f81511e1b701db52bab89b): actual
 world source integrated in the WIP overlay, modified as described in
 THIRD-PARTY-NOTICES/resources/KAYO-CODE-NOTICE.txt; retain original credits.
+
+Helys WIP extends the Kayo bridge to generic structures in all dungeon
+styles and explicitly authored local town footprints (KBT1); no original
+art fitting or stock placement data is activated by the bridge.

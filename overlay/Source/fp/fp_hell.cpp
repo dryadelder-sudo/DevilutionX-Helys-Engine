@@ -1003,10 +1003,11 @@ void DrawHellWalls(const Surface &out, const Projection &proj, std::vector<float
 	}
 }
 
-void BuildHellGeometry(std::vector<CleanQuad> &quads)
+void BuildHellGeometry(std::vector<CleanQuad> &quads, bool genericOnly)
 {
 	using P3 = std::array<float, 3>;
 	const CleanKind *kinds = CleanKindMap();
+	if (!genericOnly) {
 	// The art's cut-outs drawn on cards, made anew with the geometry.
 	for (const HellSprite &sprite : Sprites)
 		ForgetUpscaledTexture(sprite.pixels);
@@ -1033,6 +1034,7 @@ void BuildHellGeometry(std::vector<CleanQuad> &quads)
 				std::fclose(f);
 			}
 		}
+	}
 	}
 	auto kindAt = [&](Point t) { return InDungeonBounds(t) ? kinds[static_cast<size_t>(t.y) * MAXDUNX + t.x] : CleanKind::Wall; };
 	auto isWall = [&](Point t) { return kindAt(t) == CleanKind::Wall; };
@@ -1237,6 +1239,21 @@ void BuildHellGeometry(std::vector<CleanQuad> &quads)
 			it->second.facing = add(it->second.facing, facing);
 		}
 	}
+	if (genericOnly) {
+        // Keep only the reusable tube generator's trims and plain vertical supports.
+        // No art cutouts, art-traced silhouettes, crowns or themed sculpture.
+        for (const auto &[key, post] : posts) {
+            (void)key;
+            P3 p = post.at;
+            P3 facing = post.facing;
+            facing[2] = 0;
+            facing = unit(facing);
+            p = add(p, mul(facing, PostOut));
+            P3 top = p; top[2] = WallTop + BeamLift;
+            addTube({p,top},{PostBody,PostBody},6,CleanSurface::Pillar,true,true);
+        }
+        return;
+    }
 	// The posts: a spine standing just out of the face, and on it the crown cut out of the art (PostCrownTile), on a
 	// card facing out (or a skull knob and horns of its own, if the art has none).
 	const HellSprite *crown = HellSpriteAt(PostCrownSprite);

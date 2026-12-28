@@ -21,6 +21,16 @@
 
 namespace devilution::fp {
 
+// Generic locally authored roof/box dimensions. No game art, inferred
+// footprints, landmark identities or stock placement data.
+struct AuthoredBuildingSpec {
+    int x0=0,y0=0,x1=0,y1=0;
+    float eave=0,rise=0,overhang=0;
+    bool ridgeAlongX=false;
+};
+struct CleanQuad;
+bool BuildAuthoredBuildingGeometry(const AuthoredBuildingSpec &spec, std::vector<CleanQuad> &output);
+
 /** @brief Whether town buildings are drawn as reconstructed 3D models (on by default) or as flat billboards. */
 [[nodiscard]] bool BuildingsEnabled();
 void SetBuildingsEnabled(bool enabled);

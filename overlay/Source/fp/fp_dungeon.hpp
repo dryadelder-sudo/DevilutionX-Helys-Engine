@@ -49,6 +49,8 @@ namespace devilution::fp {
 [[nodiscard]] bool IsCleanDungeon();
 /** @brief Brings the tile kinds and the textures up to date with the level, its map and its palette: once a frame. */
 void PrepareCleanDungeon();
+// Helys shared-scene mode: generic FPT samples, no art-derived texture generation.
+void PrepareHelysCleanDungeon();
 
 /** @brief What a tile of the clean dungeon is. */
 enum class CleanKind : uint8_t {
@@ -199,7 +201,8 @@ struct CleanQuad {
  * `holes` the floor cut open over stairs going down (x0, y0, x1, y1).
  */
 // The optional bounded architecture slice identifies only arches/pillars
-// emitted by the original algorithm. The native Helys base and stairs remain
+// emitted by the original algorithm, plus generic cave/fence and trim geometry.
+// The native Helys base and stairs remain
 // separate producers. No scene selection or game-specific placement data.
 struct HelysArchitectureSlice {
     size_t quadCount = 0;

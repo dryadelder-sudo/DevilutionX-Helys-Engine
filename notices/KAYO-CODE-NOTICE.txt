@@ -21,3 +21,8 @@ FPT1 asset loader and optional architecture-slice output (pillars/arches),
 removed the documented specific placement recipes/external palette ramp,
 and adapted quads and sampler light rows for the shared renderer. The
 separate original software renderer is not made the default world renderer.
+
+Expanded Helys WIP modifications: generic-only texture preparation, source
+catacomb/cave/hell geometry slices, direct town tessellation of original
+MakeWalls/MakeRoof half-spaces for caller-authored dimensions, and bounded
+local KBT1 reader. No stock building placement or art fitting enabled.

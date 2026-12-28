@@ -1,3 +1,48 @@
+# Expanded upstream generic world integration — WIP, no build
+
+Parent 02939bcf64374f73417169e6a6a7af5f077d49a9; upstream d626d1563d1d8b2e28f81511e1b701db52bab89b.
+
+All five dungeon themes now enter the original source architecture path:
+cathedral/crypt masonry, catacomb arches and generic round pillar bodies,
+cave crest/stalagmite/fence geometry, and plain Hell boundary tubes/supports.
+The Helys-specific source slices skip native stairs, doors and transition
+frames and do not generate or use art-derived textures, crowns, art-traced
+spikes or stock placement data. Generic FPT1 texture preparation bypasses
+art-derived surfaces and palette tinting; catacombs use the already credited
+cathedral stone set and Hell uses existing generic stone/pillar materials
+as neutral base fallback. Existing Helys base geometry/lighting, actors,
+collision, camera, sky, HUD, weapons and Horizon stay authoritative.
+Validated local whole-world or partial providers have precedence; the
+upstream supplemental generator is not layered over claimed local geometry.
+All accepted pillar/fence or authored town footprint claims mask native
+visuals only, never native collision. A rejected or over-budget source
+keeps the native fallback.
+
+Town now also has a source-based generic provider: fp_buildings exposes
+MakeWalls and MakeRoof as tessellated half-space bodies, using only
+author-supplied rectangular footprints, dimensions and palette indices.
+The runtime reads optional config-path kayo-town-geometry-v1.txt, capped
+at 64 KiB, only for matching world signature; claims must be nonoverlapping,
+inside the map and native solid/unprotected. The original game-specific
+building placements/art fitting are not activated. No town placement file
+is bundled, so town defaults to native Helys visuals unless the maintainer
+provides a matching authored recipe or existing local world package.
+
+Host evidence, not a game/package build: changed fp_dungeon, fp_hell,
+fp_buildings, fp_helys_bridge and first_person.cpp translation units compiled
+against the verified 0.9.23 source kit with C++23; ld -r across the fp objects
+and first_person.o has no unresolved internal Kayo/bridge symbols.
+PASS actual source authored-town fixture (both ridge directions, bounds,
+overlap, signature and transactional output). Previous source bridge,
+clean-grid and linked-provider fixtures also passed; no new tests of shipped
+FPT bytes or of an actual level/device. The previous old-kit asset test
+blockers remain. No current whole-platform build, APK, CI dispatch, release
+pin, main update or verified restricted Drive backup.
+
+Next: verify exact prepared WIP asset tree, supply an original local town
+recipe if desired, test all themes in a full platform build only when
+maintainer authorizes it. No full stock scene parity claim.
+
 # Active upstream architecture integration — WIP, no build
 
 Parent 58ae82da5d79772369ca4515859fb621b9892c5d; upstream d626d1563d1d8b2e28f81511e1b701db52bab89b.

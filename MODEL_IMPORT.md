@@ -1,3 +1,31 @@
+## Optional authored town geometry (KBT1)
+
+Town now also has a source-based generic provider: fp_buildings exposes
+MakeWalls and MakeRoof as tessellated half-space bodies, using only
+author-supplied rectangular footprints, dimensions and palette indices.
+The runtime reads optional config-path kayo-town-geometry-v1.txt, capped
+at 64 KiB, only for matching world signature; claims must be nonoverlapping,
+inside the map and native solid/unprotected. The original game-specific
+building placements/art fitting are not activated. No town placement file
+is bundled, so town defaults to native Helys visuals unless the maintainer
+provides a matching authored recipe or existing local world package.
+
+Town recipe file format (classic locale, whitespace-delimited):
+```
+KBT1 <decimal-layout-signature> <building-count>
+<x0> <y0> <x1-exclusive> <y1-exclusive> <eave> <rise> <overhang> <ridgeAlongX-0-or-1> <wall-palette-index> <roof-palette-index>
+```
+The automatic diagnostic `WORLD KAYO town layout=<signature>` identifies
+the current layout. Count 1..128; footprint dimensions 1..32, eave .25..12,
+rise .1..8, overhang 0..0.5, colors 1..255; only native solid/unprotected
+cells are accepted. Palette materials are intentionally plain, not textures
+projected from stock art. An existing authorized direct/pack provider may
+instead supply fully textured custom geometry.
+
+Other level types use original generic source structure slices; no new
+stock placement data is shipped. Existing full/partial local scene providers
+retain priority. Native base surfaces/stairs/doors are preserved.
+
 ## Active upstream producer bridge (WIP)
 
 The vendor source remains a pinned reference; active source is now in
