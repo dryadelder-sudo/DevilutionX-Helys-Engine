@@ -207,6 +207,8 @@ struct CleanQuad {
 // Renderer-neutral primary terrain output for semantic grids. Coordinates
 // are in tiles; cells are row-major. The producer owns floor, ceiling, wall
 // heights and doorway apertures; transitions remain independently owned.
+// Whole-level cap; the renderer splits this into smaller direct batches.
+constexpr size_t HelysTerrainQuadLimit=130000;
 struct HelysTerrainCell {
     CleanKind kind = CleanKind::Open;
     float height = 0;
@@ -223,7 +225,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
     float baseBand = 0, float topBand = 0);
 // Renderer-neutral open-air ground, including recessed surfaces. The
 // material resolver remains the caller's authority; no asset IDs in geometry.
-struct HelysGroundCell { bool present=false; float z=0; };
+struct HelysGroundCell { bool present=false; float z=0; bool floorHole=false; };
 struct HelysGroundQuad { CleanQuad quad; Point owner; };
 bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGroundCell>& cells,
     std::vector<HelysGroundQuad>& output);

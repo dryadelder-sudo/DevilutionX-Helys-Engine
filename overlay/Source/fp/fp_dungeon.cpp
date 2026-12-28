@@ -2435,9 +2435,21 @@ bool BuildHelysTerrainGeometry(int width, int height,
         const auto* c=at(x,y);
         return c&&c->present&&!c->transition&&c->kind==CleanKind::Wall?c->height:0.f;
     };
+    // A cut corner removes both of its adjacent edges. The adjacent
+    // wall must still emit its exposed face instead of culling against a
+    // nominally equal-height tile that no longer touches that edge.
+    const auto edgeWall=[&](int x,int y,int dx,int dy) {
+        const auto* c=at(x,y);
+        const float h=wall(x,y);
+        if(h<=0||!c)return 0.f;
+        if((dx!=0&&c->cutX==dx)||(dy!=0&&c->cutY==dy))return 0.f;
+        return h;
+    };
     for(const auto& c:cells)
         if(c.present&&(!std::isfinite(c.height)||c.height<0||c.height>16
-            ||std::abs(c.cutX)>1||std::abs(c.cutY)>1||((c.cutX==0)!=(c.cutY==0))))return false;
+            ||c.doorAxis< -1||c.doorAxis>1
+            ||std::abs(c.cutX)>1||std::abs(c.cutY)>1||((c.cutX==0)!=(c.cutY==0))
+            ||(c.cutX!=0&&c.kind!=CleanKind::Wall)))return false;
     const auto flat=[&](float x,float y,float z,bool up,CleanSurface surface) {
         std::array<P3,4> p{{{x,y,z},{x+1,y,z},{x+1,y+1,z},{x,y+1,z}}};
         if(!up)std::swap(p[1],p[3]);
@@ -2473,8 +2485,8 @@ bool BuildHelysTerrainGeometry(int width, int height,
             const P3 corner={cx,cy,0},aCut={cx-c.cutX,cy,0},bCut={cx,cy-c.cutY,0};
             const P3 opposite={cx-c.cutX,cy-c.cutY,0};
             if(cut) {
-                if(!c.floorHole)tri(corner,aCut,bCut,0,CleanSurface::Floor);
-                if(!hasCeiling||h<ceiling-.001f)tri(opposite,bCut,aCut,h,CleanSurface::Stone);
+                if(!c.floorHole){tri(corner,aCut,bCut,0,CleanSurface::Floor);q.back().runtimeMaterial=c.runtimeFloorMaterial;}
+                if(!hasCeiling||h<ceiling-.001f){tri(opposite,bCut,aCut,h,CleanSurface::Stone);q.back().runtimeMaterial=c.runtimeTopMaterial;}
             } else if(!hasCeiling||h<ceiling-.001f){flat(fx,fy,h,true,CleanSurface::Stone);q.back().runtimeMaterial=c.runtimeTopMaterial;}
             const auto side=[&](float low,P3 a,P3 b,P3 normal,int axis) {
                 if(low>=h-.001f)return;
@@ -2494,12 +2506,13 @@ bool BuildHelysTerrainGeometry(int width, int height,
                 part(std::max(low,base),std::min(h,trim),CleanSurface::Wall,0);
                 part(std::max(low,trim),h,CleanSurface::Top,ceiling);
             };
-            if(!cut||c.cutY>0)side(wall(x,y-1),{fx,fy,0},{fx+1,fy,0},{0,-1,0},0);
-            if(!cut||c.cutX<0)side(wall(x+1,y),{fx+1,fy,0},{fx+1,fy+1,0},{1,0,0},1);
-            if(!cut||c.cutY<0)side(wall(x,y+1),{fx+1,fy+1,0},{fx,fy+1,0},{0,1,0},0);
-            if(!cut||c.cutX>0)side(wall(x-1,y),{fx,fy+1,0},{fx,fy,0},{-1,0,0},1);
+            if(!cut||c.cutY>0)side(edgeWall(x,y-1,0,1),{fx,fy,0},{fx+1,fy,0},{0,-1,0},0);
+            if(!cut||c.cutX<0)side(edgeWall(x+1,y,-1,0),{fx+1,fy,0},{fx+1,fy+1,0},{1,0,0},1);
+            if(!cut||c.cutY<0)side(edgeWall(x,y+1,0,-1),{fx+1,fy+1,0},{fx,fy+1,0},{0,1,0},0);
+            if(!cut||c.cutX>0)side(edgeWall(x-1,y,1,0),{fx,fy+1,0},{fx,fy,0},{-1,0,0},1);
             if(cut)side(0,aCut,bCut,{c.cutX*DiagonalNormal,c.cutY*DiagonalNormal,0},2);
         }
+        if(q.size()>HelysTerrainQuadLimit)return false;
         if(c.transition||c.kind!=CleanKind::Doorway||gates)continue;
         // Generic door plane follows adjoining supports; both sides and
         // the arch reveal are emitted as geometry rather than a masked wall.
@@ -2536,7 +2549,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
                 i==Segments-1?opening.spring:CleanOpeningTop(opening,b));
         }
     }
-    if(q.empty()||q.size()>65000)return false;
+    if(q.empty()||q.size()>HelysTerrainQuadLimit)return false;
     output=std::move(q);
     return true;
 }
@@ -2552,7 +2565,7 @@ bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGround
         return x>=0&&y>=0&&x<width&&y<height?&cells[size_t(y)*width+x]:nullptr;
     };
     for(int y=0;y<height;++y)for(int x=0;x<width;++x) {
-        const auto& c=*at(x,y);if(!c.present)continue;
+        const auto& c=*at(x,y);if(!c.present||c.floorHole)continue;
         const float fx=float(x),fy=float(y),z=c.z;
         const auto emit=[&](P3 a,P3 b,P3 d,P3 e,P3 normal,bool flat) {
             CleanQuad q{};q.p={a,b,d,e};q.normal=normal;q.surface=CleanSurface::Floor;
@@ -2563,7 +2576,7 @@ bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGround
         emit({fx,fy,z},{fx+1,fy,z},{fx+1,fy+1,z},{fx,fy+1,z},{0,0,1},true);
         const auto bank=[&](int nx,int ny,P3 a,P3 b,P3 normal) {
             const auto* n=at(nx,ny);
-            if(!n||!n->present||n->z>=z-.001f)return;
+            if(!n||!n->present||n->floorHole||n->z>=z-.001f)return;
             P3 loA=a,loB=b;loA[2]=loB[2]=n->z;
             emit(loA,loB,b,a,normal,false);
         };
@@ -2571,8 +2584,9 @@ bool BuildHelysGroundGeometry(int width,int height,const std::vector<HelysGround
         bank(x+1,y,{fx+1,fy,z},{fx+1,fy+1,z},{1,0,0});
         bank(x,y-1,{fx,fy,z},{fx+1,fy,z},{0,-1,0});
         bank(x,y+1,{fx+1,fy+1,z},{fx,fy+1,z},{0,1,0});
+        if(staged.size()>HelysTerrainQuadLimit)return false;
     }
-    if(staged.empty()||staged.size()>65000)return false;
+    if(staged.empty())return false;
     output=std::move(staged);return true;
 }
 

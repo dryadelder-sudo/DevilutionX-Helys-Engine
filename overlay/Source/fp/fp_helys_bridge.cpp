@@ -68,7 +68,7 @@ bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& gro
     for(const auto& [key,items]:groups) {
         if(items.empty())continue;
         for(const auto& q:items)if(q.sprite>=0||(q.runtimeMaterial>=0&&q.runtimeMaterial!=key))return false;
-        if(items.size()>65000-totalQuads)return false;
+        if(items.size()>fp::HelysTerrainQuadLimit-totalQuads)return false;
         totalQuads+=items.size();
         auto pixels=material(key);
         if(!pixels.Valid()||pixels.pixels.size()>8U*1024U*1024U-pixelBudget)return false;
@@ -92,7 +92,7 @@ bool BuildKayoRuntimeBatches(const std::map<int,std::vector<fp::CleanQuad>>& gro
 static bool AppendSourceQuads(const std::vector<fp::CleanQuad>& input,size_t count,
     std::vector<KayoWorldInstance>& output)
 {
-    if(count>input.size()||count>130000)return false;
+    if(count>input.size()||count>fp::HelysTerrainQuadLimit)return false;
     for(size_t offset=0;offset<count;) {
         const size_t n=std::min(size_t(32000),count-offset);
         std::vector<fp::CleanQuad> chunk(input.begin()+offset,input.begin()+offset+n);

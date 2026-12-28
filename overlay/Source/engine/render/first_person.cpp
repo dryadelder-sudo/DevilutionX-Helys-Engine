@@ -582,6 +582,7 @@ std::map<size_t,PropVolume> KayoStairMeshes;
 std::array<std::byte,sizeof(dPiece)> KayoSourcePieces{};
 std::array<std::byte,sizeof(dSpecial)> KayoSourceSpecials{};
 std::array<std::byte,sizeof(dObject)> KayoSourceObjects{};
+std::array<std::byte,sizeof(StairTiles)> KayoTerrainStairs{};
 std::array<uint8_t, size_t(MAXDUNX)*MAXDUNY> KayoStructureCoverage{};
 KayoSceneProvider KayoProvider=nullptr;
 KayoCleanGridProvider KayoGridProvider=nullptr;
@@ -2316,6 +2317,7 @@ bool BuildKayoTownGround(std::vector<KayoWorldInstance>& output)
     for(int y=0;y<MAXDUNY;++y)for(int x=0;x<MAXDUNX;++x) {
         auto& c=grid[size_t(y)*MAXDUNX+x];c.present=dPiece[x][y]!=0;
         c.z=float(SurfaceHeight(TownSurfaceAt(x,y)));
+        c.floorHole=StairTiles[x][y]<0;
     }
     std::vector<fp::HelysGroundQuad> quads;
     if(!fp::BuildHelysGroundGeometry(MAXDUNX,MAXDUNY,grid,quads))return false;
@@ -2341,7 +2343,8 @@ void BuildTerrainProps()
         static_assert(sizeof(TownPropSpecials) == sizeof(dSpecial));
         if (TerrainPropsReady && (TownPropsDeletionApplied!=deleteOrigins
             ||std::memcmp(TownPropPieces.data(), dPiece, sizeof(dPiece)) != 0
-            || std::memcmp(TownPropSpecials.data(), dSpecial, sizeof(dSpecial)) != 0)) {
+            || std::memcmp(TownPropSpecials.data(), dSpecial, sizeof(dSpecial)) != 0
+            || std::memcmp(KayoTerrainStairs.data(),StairTiles.data(),sizeof(StairTiles))!=0)) {
             TerrainProps.clear();
             TerrainPropsReady = false;
         }
@@ -2356,12 +2359,15 @@ void BuildTerrainProps()
     if(leveltype!=DTYPE_TOWN&&TerrainPropsReady&&KayoSourceAttempted
         &&(std::memcmp(KayoSourcePieces.data(),dPiece,sizeof(dPiece))!=0
             ||std::memcmp(KayoSourceSpecials.data(),dSpecial,sizeof(dSpecial))!=0
-            ||std::memcmp(KayoSourceObjects.data(),dObject,sizeof(dObject))!=0)) {
+            ||std::memcmp(KayoSourceObjects.data(),dObject,sizeof(dObject))!=0
+            ||std::memcmp(KayoTerrainStairs.data(),StairTiles.data(),sizeof(StairTiles))!=0)) {
         TerrainProps.clear();TerrainPropsReady=false;
     }
     if (TerrainPropsReady) return;
     ArchitectureNavigation.Reset(MAXDUNX,MAXDUNY);
     TerrainPropsReady = true;
+    std::memcpy(KayoTerrainStairs.data(),StairTiles.data(),sizeof(StairTiles));
+    KayoCurrentLayoutSignature=0; // previous map's provider signature must not survive invalidation
     KayoWholeWorld=false;KayoSourceTerrain=false;KayoSourceAttempted=false;KayoTownTerrain=false;KayoTownGroundBatches.clear();KayoStructureCoverage.fill(0);
     KayoRuntimeKit.clear();KayoRuntimeKitMaterials.reset();KayoObjectMeshes.clear();KayoStairMeshes.clear();
     TownPropsDeletionApplied=deleteOrigins;
@@ -3012,17 +3018,30 @@ void BuildTerrainProps()
                 TerrainProps.reserve(TerrainProps.size()+generated.size());
                 for(auto p:cells){auto idx=cellIndex(p.x,p.y);claimed[idx]=1;KayoStructureCoverage[idx]=1;}
                 for(auto &entry:generated)TerrainProps.push_back({entry.mesh.center,{},0,std::move(entry.mesh),0,{}});
-                KayoTownTerrain=BuildKayoTownGround(KayoTownGroundBatches);
-                if(!KayoTownTerrain)LogError("Kayo town ground rejected; native surface fallback");
             }
 #if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
             PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town layout="+std::to_string(signature)
                 +(valid?(authored?" authored":" automatic"):" native fallback")
                 +" batches="+std::to_string(valid?generated.size():0)+" cells="+std::to_string(valid?cells.size():0)
-                +" ground="+std::to_string(KayoTownTerrain?KayoTownGroundBatches.size():0)
                 +" ms="+std::to_string(SDL_GetTicks()-start));
 #endif
         } catch(const std::exception& e){LogError("Kayo town source rejected: {}",e.what());}
+        (void)start;
+    }
+    // Ground is an independent producer. A rejected or empty building
+    // catalog, editor deletions, or a partial authored scene must not
+    // force the old floor renderer back on. Complete worlds own their
+    // own terrain and deliberately bypass this producer.
+    if(town&&!KayoWholeWorld&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession) {
+        const auto start=SDL_GetTicks();
+        try {KayoTownTerrain=BuildKayoTownGround(KayoTownGroundBatches);}
+        catch(const std::exception& e){LogError("Kayo town ground rejected: {}",e.what());}
+        if(!KayoTownTerrain)LogError("Kayo town ground rejected; native surface fallback");
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+        PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO town ground batches="
+            +std::to_string(KayoTownGroundBatches.size())+(KayoTownTerrain?" accepted":" rejected")
+            +" ms="+std::to_string(SDL_GetTicks()-start));
+#endif
         (void)start;
     }
     const int grouping=town?2:1;
