@@ -1,3 +1,20 @@
+# Kayo actual producer source import — WIP
+
+Pinned upstream d626d1563d1d8b2e28f81511e1b701db52bab89b. Actual source
+modules staged in vendor/kayo-world/Source/fp with original license.
+The game-specific landmark/room/tree/cave-entrance placement recipes and
+external-game-derived door palette ramp are omitted in the modified
+building module. All other staged source modules retain identical upstream
+Git blob hashes. This is source transfer only, outside production overlay
+and CMake. No game assets or exact game level placements added.
+The upstream dungeon, catacombs, hell, generic buildings, materials,
+doors and ray/world code is now present rather than only Helys substitutes
+or a quad interface. Native dependency adaptation, complete static-scene
+submission (including floor/ceiling/wall and town paths), CPU/Vulkan
+runtime parity and device tests are not done. Existing Helys C++ portable
+test remains the prior evidence only; no new native compile/CI dispatch,
+main or source-pin change. No verified restricted Drive backup yet.
+
 # Current WIP — generic Kayo geometry source port (unbuilt)
 
 Parent 045e9591da2b1d7d095eb51246df225d7160efa2. Ported generic wall, flat, box, flare and segmented

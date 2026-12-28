@@ -1,3 +1,11 @@
+## Actual upstream world source staging (WIP)
+
+See vendor/kayo-world/README.md and MODIFICATION-NOTICE.txt. The actual
+upstream source is present outside the production overlay; do not assume
+CMake links it. Treat upstream structure quads as partial; separate base
+surface and town paths must be adapted without replacing Helys gameplay,
+weapon, HUD or sky. Do not copy stock placement data into source or fixtures.
+
 ## Generic Kayo geometry producer (WIP)
 
 BuildKayoCleanGrid generates direct quads using the adapted generic

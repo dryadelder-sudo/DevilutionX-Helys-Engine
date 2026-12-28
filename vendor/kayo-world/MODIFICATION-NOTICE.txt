@@ -1,0 +1,16 @@
+THIS IS MODIFIED SOFTWARE.
+
+Kayo-b/DevilutionX1p, upstream revision d626d1563d1d8b2e28f81511e1b701db52bab89b.
+https://github.com/Kayo-b/DevilutionX1p/tree/d626d1563d1d8b2e28f81511e1b701db52bab89b
+Original authors and upstream notices retained; Sustainable Use License 1.0,
+see LICENSE.md. Non-commercial distribution only.
+
+Helys source-only import: generic building, dungeon, catacomb, hell,
+door, material, ray/world geometry code. Modified fp_buildings.cpp omits
+stock-map landmark and per-landmark room/lighting tables, exact cave-entrance
+placement and fixed tree placements; its door color conversion keeps the
+incoming palette index instead of an external-game-derived color ramp.
+The remaining generic algorithms are retained. No original game data,
+fitted game models, map/landmark placement records, textures, sprites,
+sky asset, weapon implementations, or external game-derived palette
+ramp is included in this source package. Helys runtime remains authoritative.

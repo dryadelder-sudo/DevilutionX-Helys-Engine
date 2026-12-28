@@ -1,3 +1,10 @@
+## Upstream source staging
+
+The actual producer source is in vendor/kayo-world/Source/fp. Its license,
+source revision and modifications are recorded beside it. This directory
+is not linked by the existing build and contains no default stock scene.
+See its README for integration limits.
+
 ## Kayo generic semantic grid source
 
 For an original authored scene, register FirstPersonSetKayoCleanGridProvider

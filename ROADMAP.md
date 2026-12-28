@@ -1,3 +1,9 @@
+## Actual upstream world modules staged (WIP)
+
+- Original permitted world source transferred to vendor/kayo-world.
+- Native dependency adaptation and complete scene emission remain open;
+  source staging is not a new game build or a full-world renderer.
+
 ## Kayo generic geometry source port (WIP)
 
 - Generic source geometry port: walls, floors, ceilings, pillars, flares,
