@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package a locally authorized FPL pack and its original placement manifest."""
+"""Package a locally authored FPL/FPH/FPM pack and its original placement manifest."""
 import argparse
 import struct
 from pathlib import Path
@@ -26,8 +26,8 @@ if a.fpl.stat().st_size + a.placements.stat().st_size + header > 16 * 1024**2:
     p.error("package exceeds 16 MiB")
 fpl = a.fpl.read_bytes()
 placements = a.placements.read_bytes()
-if fpl[:4] not in (b"FPL1", b"FPL2") or not placements.startswith(b"KWKIT1 " if a.kit else b"KWPLAC1 "):
-    p.error("expected FPL1/FPL2 and KWPLAC1/KWKIT1")
+if fpl[:4] not in (b"FPL1", b"FPL2", b"FPH1", b"FPM1") or not placements.startswith(b"KWKIT1 " if a.kit else b"KWPLAC1 "):
+    p.error("expected FPL1/FPL2/FPH1/FPM1 and KWPLAC1/KWKIT1")
 if len(placements) > 1024**2 or a.output.suffix.lower() != ".bin":
     p.error("placement size or output extension invalid")
 with a.output.open("xb") as out:

@@ -1,3 +1,7 @@
+## Optional independent model packs
+
+The editor accepts FPH1, FPM1, FPL1 and FPL2 `.bin` files through the existing import flow. The optional prepared asset paths `assets/kayo/houses.bin`, `housemesh.bin`, `landmarks.bin`, `dungeonkit.bin` are discovered if supplied. For FPH1+FPM1 town houses, FPM1 overrides the same model name; the semantic footprint detector fits models by proportions. FPL landmarks/dungeon kits can be placed in the editor or supplied with an independently authored KWP/KWK manifest using `tools/architecture/pack_kayo_world.py`. No specific game scene rules or model payloads are supplied. FPH uses neutral shade swatches rather than art-derived texture matching; FPM classes use generic materials.
+
 ## Native binary material inputs (WIP)
 
 `assets/kayo/dungeontex.bin` is the original generic FPT1 pack (not models); `assets/kayo/hellsky.bin` is the full procedural sky index field in palette-free KSC1 form. Source and renderer load through the engine asset layer. Authorized user-authored FPL1/FPL2 `.bin` mesh imports retain magic validation and shared scene placement. Neither stock mesh/level data nor original game palette is bundled.

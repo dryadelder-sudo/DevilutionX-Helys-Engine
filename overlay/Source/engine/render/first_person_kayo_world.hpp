@@ -2,7 +2,7 @@
 
 // Renderer-neutral local scene container for authorized Kayo FPL meshes.
 // No stock scene placements, game textures or maps are supplied.
-#include "first_person_kayo_mesh.hpp"
+#include "first_person_kayo_house_formats.hpp"
 #include <sstream>
 #include <locale>
 #include <map>
@@ -48,7 +48,7 @@ inline bool ParseKayoWorld(const std::vector<uint8_t>& bytes,int type,int level,
     std::vector<uint8_t> fpl(bytes.begin()+header,bytes.begin()+header+fplSize);
     ArchitectureCatalog catalog;
     std::string error;
-    if(!ParseKayoPack(fpl,palette,catalog,error,type==0))return false;
+    if(!ParseKayoModelPack(fpl,palette,catalog,error,type==0))return false;
     const auto materials=MakeArchitectureMaterials(palette);
     std::istringstream input(std::string(bytes.begin()+header+fplSize,bytes.end()));
     input.imbue(std::locale::classic());
@@ -95,7 +95,7 @@ inline bool ParseKayoTileKit(const std::vector<uint8_t>& bytes,int type,int widt
     if(u32(4)!=unsigned(type)||fplSize>bytes.size()-16||textSize!=bytes.size()-16-fplSize||textSize>1024U*1024U)return false;
     std::vector<uint8_t> fpl(bytes.begin()+16,bytes.begin()+16+fplSize);
     ArchitectureCatalog catalog;std::string error;
-    if(!ParseKayoPack(fpl,palette,catalog,error,type==0))return false;
+    if(!ParseKayoModelPack(fpl,palette,catalog,error,type==0))return false;
     const auto materials=MakeArchitectureMaterials(palette);
     std::istringstream input(std::string(bytes.begin()+16+fplSize,bytes.end()));
     input.imbue(std::locale::classic());

@@ -27,6 +27,16 @@ int main()
     for(const auto& batch:batches)for(const auto& face:batch.mesh.faces)for(const auto& v:face.vertices) {
         assert(v.position.x>=.999&&v.position.x<=4.001&&v.position.y>=.999&&v.position.y<=4.001);
     }
+    ArchitectureCatalog catalog;
+    TownVolumePalette palette{};
+    // Independent synthetic triangular model, no stock mesh or game map.
+    ArchitectureModel model{ArchitectureKind::Building,1,1,1,{{-.5,-.5,0},{.5,-.5,0},{-.5,.5,1}},{{{0,1,2},0}}};
+    catalog.push_back(model);
+    std::vector<KayoWorldInstance> modelBatches;std::vector<Point> modelCells;
+    assert(BuildAutomaticKayoModelTown(grid,W,H,catalog,palette,modelBatches,modelCells));
+    assert(modelBatches.size()==1&&modelCells.size()==9&&modelBatches[0].mesh.faces.size()==1);
+    catalog.front().depth=.01;
+    assert(!BuildAutomaticKayoModelTown(grid,W,H,catalog,palette,modelBatches,modelCells)&&modelBatches.size()==1);
     const auto oldCount=batches.size();
     auto invalid=[](fp::CleanSampler&,fp::CleanSurface,float){};
     assert(!BuildAutomaticKayoTown(grid,W,H,invalid,batches,cells));

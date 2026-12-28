@@ -9,6 +9,38 @@ static void u(std::vector<uint8_t>& o,uint32_t x,unsigned n=4){for(unsigned i=0;
 static void f(std::vector<uint8_t>& o,float x){uint32_t bits;std::memcpy(&bits,&x,4);u(o,bits);}
 int main(){
     TownVolumePalette palette{};palette[5]={255,0,0};palette[6]={0,255,0};palette[7]={0,0,255};palette[8]={255,255,255};palette[112]={255,0,0};ArchitectureModel model{};std::string error;
+    {
+        // Independent synthetic model inputs: FPM triangles and FPH voxels.
+        std::vector<uint8_t> fpm{'F','P','M','1'};u(fpm,1);fpm.insert(fpm.end(),{1,'m'});u(fpm,1);
+        for(float x:{0.f,0.f,0.f,1.f,0.f,0.f,0.f,1.f,1.f})f(fpm,x);
+        fpm.push_back(2);
+        ArchitectureCatalog catalog;
+        assert(ParseKayoModelPack(fpm,palette,catalog,error)&&catalog.size()==1);
+        assert(catalog[0].faces.size()==1&&catalog[0].faces[0].material==2);
+        auto malformed=fpm;malformed.pop_back();
+        assert(!ParseKayoModelPack(malformed,palette,catalog,error)&&catalog.size()==1);
+        std::vector<uint8_t> fph{'F','P','H','1'};u(fph,1);fph.insert(fph.end(),{1,'v'});
+        for(float x:{1.f,2.f,1.f})f(fph,x);
+        for(unsigned x:{2,1,1})u(fph,x,2);
+        u(fph,2);fph.insert(fph.end(),{0,0,0,0,144,1,0,0,0,144});
+        assert(ParseKayoModelPack(fph,palette,catalog,error)&&catalog.size()==1);
+        assert(catalog[0].faces.size()==12); // merged cuboid with no interior faces
+        assert(catalog[0].meshTextures&&catalog[0].meshTextures->size()==32);
+        std::vector<std::vector<uint8_t>> split;
+        assert(SplitKayoModelPacks(fph,split)&&split.size()==1);
+        assert(ParseKayoMesh(split[0],palette,model,error)&&model.faces.size()==12);
+        malformed=fph;malformed[malformed.size()-5]=0; // duplicate voxel
+        assert(!ParseKayoModelPack(malformed,palette,catalog,error)&&catalog.size()==1);
+        for(const auto& input:{fpm,fph}) {
+            const std::string rules="KWKIT1 1\n11 0 0 0 0 0 1 1 1\n";
+            std::vector<uint8_t> pack{'K','W','K','1'};
+            u(pack,1);u(pack,uint32_t(input.size()));u(pack,uint32_t(rules.size()));
+            pack.insert(pack.end(),input.begin(),input.end());pack.insert(pack.end(),rules.begin(),rules.end());
+            std::vector<KayoWorldInstance> instances;
+            assert(ParseKayoTileKit(pack,1,2,2,palette,[](int x,int y){return x==y?11:0;},instances));
+            assert(instances.size()==2&&instances[0].mesh.faces.size()==(input[2]=='H'?12:1));
+        }
+    }
     for(bool textured:{false,true}){
         std::vector<uint8_t> b{'F','P','L',uint8_t(textured?'2':'1')};
         if(textured){u(b,1);u(b,2,2);u(b,2,2);b.insert(b.end(),{255,0,0,0,255,0,0,0,255,255,255,255});}

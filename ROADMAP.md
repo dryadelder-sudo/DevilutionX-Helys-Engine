@@ -1,3 +1,7 @@
+## Optional model-format integration (WIP)
+
+FPH1 and FPM1 readers, shared editor/scene input, optional packaging, FPH/FPM proportion-fit on detected generic footprints; FPL1/FPL2 placement via KWP/KWK. Independent model data and authored placement rules not included. Native game build and device validation pending.
+
 ## Native binary input (WIP)
 
 Original 33-material FPT1 dungeontex.bin active; palette-free full-index Hell sky KSC1 bin active; legacy split-pack reading retained. Local authorized FPL imports supported. Remaining source specialized stairs/overlapping transitions, runtime/device acceptance and verified backup; no game build/CI.

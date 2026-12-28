@@ -1,3 +1,7 @@
+## Generic Kayo model binary contracts
+
+The existing FPL ABI now accepts bounded FPH1/FPM1 adapters. Voxel material shades use neutral swatches, not reconstructed game artwork. FPM1 triangle classes are retained. Run isolated `first_person_kayo_mesh_test.cpp` and `first_person_kayo_automatic_town_test.cpp` plus changed-module syntax checks. No game build/CI without authorization.
+
 ## Native Kayo BIN input
 
 Use `tools/architecture/import_kayo_native_bins.py` with locally available pinned upstream generic texture and procedural sky files. It checks both Git blob hashes and writes the byte-identical FPT1 pack and palette-free full cubemap KSC1. Both material consumers prefer the monolithic FPT1; surface adapter filters theme only after validating framing. Run the isolated `test/first_person_kayo_mesh_test.cpp` from the prepared source root to check real assets, malformed pack rejection and shared sky/render contracts. Do not launch game CI unless requested.

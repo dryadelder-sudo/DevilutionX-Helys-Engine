@@ -1,3 +1,7 @@
+## Optional independent model packs (WIP)
+
+If present in prepared `assets/kayo/`, CMake packages `houses.bin`, `housemesh.bin`, `landmarks.bin`, `dungeonkit.bin`. Their wire formats are FPH1, FPM1, FPL1/FPL2; none of those binary model payloads is supplied by this revision. Default package still has the two material/sky BINs. Do not copy original game assets into a distributable product.
+
 ## Kayo native binary packaging (WIP)
 
 CMake asset list includes `kayo/dungeontex.bin` and `kayo/hellsky.bin` for both archive and copied-asset modes. Split FPT1 and KHS1 are legacy readers only; the new package includes only the two active inputs. No build or signing was started.

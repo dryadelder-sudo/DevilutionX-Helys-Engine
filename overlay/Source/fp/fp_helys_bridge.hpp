@@ -95,6 +95,44 @@ bool BuildAutomaticKayoTown(const std::vector<fp::BuildingFootprintCell>& grid,
     return true;
 }
 
+// Use an independently-authored house catalog as geometry for the same
+// semantic footprints. Selection is based on proportions (not names, tile
+// IDs or art). Fit within the claimed rectangle; native collision still owns
+// gameplay. Any invalid instance rejects the batch before claims are made.
+inline bool BuildAutomaticKayoModelTown(const std::vector<fp::BuildingFootprintCell>& grid,
+    int width,int height,const ArchitectureCatalog& catalog,const TownVolumePalette& palette,
+    std::vector<KayoWorldInstance>& output,std::vector<Point>& footprintCells)
+{
+    if(catalog.empty())return false;
+    std::vector<fp::AuthoredBuildingSpec> buildings;
+    if(!fp::DetectBuildingFootprints(grid,width,height,buildings))return false;
+    std::vector<KayoWorldInstance> staged;std::vector<Point> cells;
+    auto materials=MakeArchitectureMaterials(palette);
+    size_t total=0;
+    for(const auto& spec:buildings) {
+        const double w=spec.x1-spec.x0,d=spec.y1-spec.y0;
+        size_t best=catalog.size();double score=1e9;bool rotate=false;
+        for(size_t i=0;i<catalog.size();++i)for(bool r:{false,true}) {
+            const auto& m=catalog[i];if(!m.available||m.width<=0||m.depth<=0||m.height<=0)continue;
+            const double mw=r?m.depth:m.width,md=r?m.width:m.depth;
+            const double ratio=std::abs(std::log((w/d)/(mw/md)));
+            if(ratio<score){score=ratio;best=i;rotate=r;}
+        }
+        if(best==catalog.size()||score>std::log(2.0))return false;
+        const auto& m=catalog[best];
+        const double sx=(rotate?d:w)/m.width,sy=(rotate?w:d)/m.depth;
+        const double sz=std::min(sx,sy);
+        auto mesh=InstantiateArchitectureTransform(catalog,best,{spec.x0+w*.5,spec.y0+d*.5},0,rotate?90.:0.,
+            {sx,sy,sz},PropPrimitive::Authored,materials);
+        if(mesh.faces.empty()||mesh.faces.size()>65000-total)return false;
+        total+=mesh.faces.size();mesh.architectureModel=-1;
+        staged.push_back({std::move(mesh),{}});
+        for(int x=spec.x0;x<spec.x1;++x)for(int y=spec.y0;y<spec.y1;++y)cells.push_back({x,y});
+    }
+    if(staged.empty())return false;
+    output=std::move(staged);footprintCells=std::move(cells);return true;
+}
+
 // Runtime material adapter only: the caller resolves an already-loaded
 // material by opaque key. No source geometry or artwork is manufactured here.
 using KayoRuntimeMaterialProvider=PropMaterialAtlas (*)(int key);

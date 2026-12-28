@@ -2072,13 +2072,20 @@ size_t RefreshCustomModels(ArchitectureCatalog &catalog,bool scan)
                 if(ext==".glb"||ext==".fpl"||ext==".bin")inputs.push_back(it->path());
             }
             std::sort(inputs.begin(),inputs.end());
-            for(const auto &input:inputs){
+            // Optional independent packs may be packaged through the engine
+            // asset layer; keep editor slots deterministic by scanning them first.
+            const std::array<const char*,4> bundled{{"kayo/houses.bin","kayo/housemesh.bin","kayo/landmarks.bin","kayo/dungeonkit.bin"}};
+            for(size_t inputIndex=0;inputIndex<bundled.size()+inputs.size();++inputIndex){
+                const bool packaged=inputIndex<bundled.size();
+                const fs::path input=packaged?fs::path(bundled[inputIndex]):inputs[inputIndex-bundled.size()];
                 std::vector<uint8_t> data;
-                if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
+                if(packaged) {
+                    if(!ReadKayoBundledAsset(bundled[inputIndex],data))continue;
+                } else if(!ReadGlbFile(input,data)){++rejected;lastError="Invalid model size";continue;}
                 if(data.size()>=4&&(std::memcmp(data.data(),"KWP1",4)==0||std::memcmp(data.data(),"KWP2",4)==0||std::memcmp(data.data(),"KWK1",4)==0))continue; // world package, not an editor model
                 std::vector<std::vector<uint8_t>> models;
-                if(IsKayoMesh(data)) {
-                    if(!SplitKayoMeshes(data,models)){++rejected;lastError="Invalid FPL pack";continue;}
+                if(IsKayoMesh(data)||IsKayoHousePack(data)) {
+                    if(!SplitKayoModelPacks(data,models)){++rejected;lastError="Invalid Kayo model pack";continue;}
                 } else models.push_back(std::move(data));
                 unsigned meshIndex=0;
                 for(const auto& data:models) {
@@ -2943,7 +2950,21 @@ void BuildTerrainProps()
                     if(!materialsPrepared){fp::PrepareHelysTownMaterials();materialsPrepared=true;}
                     fp::PrepareCleanSampler(s,surface,footprint);
                 };
-                valid=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,generated,cells);
+                // Optional independent model catalog. Only the binary geometry
+                // is used; no source art-projection or fixed placement tables.
+                std::vector<uint8_t> voxels,triangles;
+                ReadKayoBundledAsset("kayo/houses.bin",voxels);
+                ReadKayoBundledAsset("kayo/housemesh.bin",triangles);
+                TownVolumePalette palette{};
+                for(size_t i=0;i<palette.size();++i)palette[i]={logical_palette[i].r,logical_palette[i].g,logical_palette[i].b};
+                ArchitectureCatalog houseModels;std::string modelError;
+                if(MergeKayoHouseCatalogs(voxels,triangles,palette,houseModels,modelError))
+                    valid=BuildAutomaticKayoModelTown(grid,MAXDUNX,MAXDUNY,houseModels,palette,generated,cells);
+                if(!valid)valid=BuildAutomaticKayoTown(grid,MAXDUNX,MAXDUNY,sampler,generated,cells);
+#if defined(__ANDROID__) || defined(FP_WIN32_DIRECT)
+                if(!voxels.empty()||!triangles.empty())
+                    PassiveDiagnostics.Event(SDL_GetTicks(),currlevel,0,"WORLD KAYO house catalog entries="+std::to_string(houseModels.size()));
+#endif
                 if(valid)for(auto p:cells)
                     if(!InDungeonBounds(p)||grid[cellIndex(p.x,p.y)].excluded||!IsTileSolid(p)
                         ||ArchitectureProtectedCell(p)||claimed[cellIndex(p.x,p.y)]) {valid=false;break;}

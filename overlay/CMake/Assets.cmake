@@ -439,6 +439,13 @@ set(devilutionx_assets
   ui_art/dvl_lrpopup.clx
   ui_art/mainmenuw.clx)
 
+# Independently authored optional model data, absent from the default source.
+foreach(model houses.bin housemesh.bin landmarks.bin dungeonkit.bin)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/assets/kayo/${model}")
+    list(APPEND devilutionx_assets "kayo/${model}")
+  endif()
+endforeach()
+
 if(NOT UNPACKED_MPQS)
   list(APPEND devilutionx_assets
     data/inv/objcurs-widths.txt)
