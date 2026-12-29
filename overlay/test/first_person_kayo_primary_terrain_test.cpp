@@ -106,17 +106,36 @@ int main()
     }
     pool[3].transition=true;pool[3].floorHole=true;
     CHECK(BuildHelysTerrainGeometry(4,1,pool,2,false,door,false,q));
-    unsigned liquidFaces=0,shoreFaces=0;
+    unsigned liquidFaces=0,shoreFaces=0,crustFaces=0;
+    bool inset=false,warped=false;
+    std::array<std::array<float,2>,2> firstUV{},secondUV{};
+    std::array<bool,2> firstSeen{},secondSeen{};
     for(const auto& v:q) {
-        if(v.runtimeMaterial==17){++liquidFaces;CHECK(v.p[0][2]==-.125f&&v.darkness==-3);}
-        if(v.surface==CleanSurface::Stone){++shoreFaces;CHECK(v.p[0][0]==1&&v.p[2][2]==0);}
+        if(v.runtimeMaterial==17){
+            ++liquidFaces;CHECK(v.sourceLiquid&&v.darkness==-3);
+            for(unsigned i=0;i<(v.triangle?3:4);++i) {
+                const auto& p=v.p[i];
+                CHECK(p[2]==-.125f&&p[0]>=1&&p[0]<=3);
+                warped|=v.uv[i][0]!=p[0]||v.uv[i][1]!=p[1];
+                if(p[0]==2&&(p[1]==0||p[1]==1)){
+                    const auto y=unsigned(p[1]);
+                    if(v.triangle){firstUV[y]=v.uv[i];firstSeen[y]=true;}
+                    else {secondUV[y]=v.uv[i];secondSeen[y]=true;}
+                }
+            }
+        }
+        if(v.surface==CleanSurface::Stone){
+            if(v.sourceShore) {
+                ++shoreFaces;CHECK(!v.triangle);
+                for(const auto& p:v.p){
+                    CHECK(p[0]>=1&&p[0]<=1.15f&&p[1]>=0&&p[1]<=1);
+                    CHECK(p[2]==0||p[2]==-.125f);inset|=p[0]>1;
+                }
+            } else {++crustFaces;CHECK(v.triangle&&v.normal[2]==1&&v.p[0][2]==0);}
+        }
     }
-    CHECK(liquidFaces==2&&shoreFaces==1);
-    const CleanQuad* firstLiquid=nullptr;const CleanQuad* secondLiquid=nullptr;
-    for(const auto& v:q)if(v.runtimeMaterial==17){if(!firstLiquid)firstLiquid=&v;else secondLiquid=&v;}
-    CHECK(firstLiquid&&secondLiquid);
-    CHECK(firstLiquid->uv[1]==secondLiquid->uv[0]&&firstLiquid->uv[2]==secondLiquid->uv[3]);
-    CHECK(firstLiquid->uv[0][0]!=firstLiquid->p[0][0]||firstLiquid->uv[0][1]!=firstLiquid->p[0][1]);
+    CHECK(liquidFaces==8&&shoreFaces==4&&crustFaces==6&&inset&&warped);
+    CHECK(firstSeen[0]&&firstSeen[1]&&secondSeen[0]&&secondSeen[1]&&firstUV==secondUV);
     pool[1].liquidGlow=9;
     const auto oldPool=q.size();
     CHECK(!BuildHelysTerrainGeometry(4,1,pool,2,false,door,false,q)&&q.size()==oldPool);
@@ -137,13 +156,30 @@ int main()
         CHECK(treads==12&&std::abs(low-(up?0.f:-1.8f))<.001f&&std::abs(high-(up?2.4f:0.f))<.001f);
     }
     HelysFlight spiral{2,3,3,4,true,false,false,true,false};
-    CHECK(BuildHelysTransitionFlight(spiral,q));
-    unsigned treads=0;
-    for(const auto& v:q) {
-        if(v.normal[2]>.99f)++treads;
-        for(const auto& p:v.p)CHECK(p[0]>=2&&p[0]<=3&&p[1]>=3&&p[1]<=4);
+    for(bool up:{false,true})for(bool y:{false,true})for(bool reverse:{false,true}) {
+        spiral.up=up;spiral.alongY=y;spiral.reverse=reverse;
+        CHECK(BuildHelysTransitionFlight(spiral,q));
+        unsigned treads=0;
+        std::array<unsigned,12> heights{};
+        for(const auto& v:q) {
+            if(v.normal[2]>.99f){
+                ++treads;
+                const auto index=int(std::lround(v.p[0][2]/(up?2.4f:-1.8f)*12))-1;
+                CHECK(index>=0&&index<12);++heights[index];
+                // At each tread endpoint the central column shares the
+                // exact same XY vertex, including the ring closure.
+                for(const auto& p:v.p)if(std::hypot(p[0]-2.5f,p[1]-3.5f)<.12f){
+                    bool shared=false;
+                    for(const auto& wall:q)if(wall.normal[2]==0)
+                        for(const auto& w:wall.p)shared|=(p[0]==w[0]&&p[1]==w[1]);
+                    CHECK(shared);
+                }
+            }
+            for(const auto& p:v.p)CHECK(p[0]>=2&&p[0]<=3&&p[1]>=3&&p[1]<=4);
+        }
+        CHECK(treads==24);
+        for(auto n:heights)CHECK(n==2);
     }
-    CHECK(treads==12);
     // Admission into the same renderer-neutral direct scene, including the
     // complete per-face source mip/light-row contract.
     using namespace devilution;

@@ -19,10 +19,32 @@ namespace devilution::first_person {
 // The fragment light grid is independent of geometry and current each frame.
 inline constexpr uint32_t SourceLightFlag=65536U, SourceRowsFlag=131072U, SourceLiquidFlag=262144U, SourceShoreFlag=524288U;
 inline constexpr size_t SourceLightSide=128, SourceLightGridWords=SourceLightSide*SourceLightSide;
-inline constexpr size_t SourceLampLimit=24, SourceLampStride=5, SourceLightHeader=6;
+inline constexpr size_t SourceLampAzimuth=24,SourceLampElevation=5;
+inline constexpr size_t SourceLampSamples=SourceLampAzimuth*SourceLampElevation;
+inline constexpr size_t SourceLampLimit=24, SourceLampStride=8+SourceLampSamples, SourceLightHeader=6;
 inline constexpr size_t SourceLightWords=SourceLightHeader+SourceLightGridWords+SourceLampLimit*SourceLampStride+4*256;
 struct SourceLamp {
     float x=0,y=0,z=0,power=0,reach=1;
+    float normalX=0,normalY=0; // outward for aperture spills, zero for room lamps
+    bool visibilityReady=false;
+    std::array<float,SourceLampSamples> visibility{};
+    double Transmission(double dx,double dy,double dz) const {
+        const double horizontal=std::hypot(dx,dy),distance=std::hypot(horizontal,dz);
+        const double cone=(normalX==0&&normalY==0)||horizontal<1e-6?1.:
+            std::clamp(.20+1.05*(normalX*dx+normalY*dy)/horizontal,0.,1.);
+        if(!visibilityReady||distance<1e-6)return cone;
+        double az=std::atan2(dy,dx)*(SourceLampAzimuth/(2.*Pi));
+        if(az<0)az+=SourceLampAzimuth;
+        const double el=std::clamp((std::atan2(dz,horizontal)/Pi+.5)*(SourceLampElevation-1),0.,double(SourceLampElevation-1));
+        const int ax=int(std::floor(az)),ey=int(std::floor(el));
+        const auto pass=[&](int a,int e) {
+            const float hit=visibility[size_t(std::min(e,int(SourceLampElevation)-1))*SourceLampAzimuth+size_t(a%int(SourceLampAzimuth))];
+            return std::clamp((hit-distance+.08)/.12,0.,1.);
+        };
+        const double u=az-ax,v=el-ey;
+        return cone*((pass(ax,ey)*(1-u)+pass(ax+1,ey)*u)*(1-v)
+            +(pass(ax,ey+1)*(1-u)+pass(ax+1,ey+1)*u)*v);
+    }
 };
 struct SourceLightField {
     int width=0,height=0, levels=16;
@@ -65,7 +87,7 @@ struct SourceLightField {
                 const double d2=dx*dx+dy*dy+dz*dz, r2=l.reach*l.reach;
                 if(d2>=r2||r2<=0)continue;
                 const double t=1-d2/r2;
-                light-=l.power*t*t;
+                light-=l.power*t*t*l.Transmission(dx,dy,dz);
             }
             return std::clamp(light,0.,double(levels-1));
         }

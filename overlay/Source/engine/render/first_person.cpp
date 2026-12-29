@@ -1,6 +1,7 @@
 #include "engine/render/first_person.hpp"
 #include "engine/render/first_person_movement_policy.hpp"
 #include "two_fronts/motion_watch.hpp"
+#include "two_fronts/thruster_visual.hpp"
 #include "engine/render/first_person_weapon_model.hpp"
 
 #include <algorithm>
@@ -940,6 +941,7 @@ struct Billboard {
     std::optional<ClxSprite> warpNeighbor {};
     double warpWeight=0;
     bool energyField=false;
+    std::optional<ClxSprite> thrusterBack{},thrusterFront{};
 };
 
 bool Modal()
@@ -4089,16 +4091,34 @@ std::optional<ActorWarpGrid> ResolveActorWarp(const Billboard &billboard,const S
 
 void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<float> &depths, double horizon, double focal)
 {
+    // Compose the original accessory onto the same indexed body plane.
+    // This eliminates depth fights, independent scaling and incorrect
+    // shoulder ordering in both Vulkan and CPU sprite paths.
+    std::optional<SpritePixels> composite;
+    if(billboard.thrusterBack&&billboard.thrusterFront) {
+        const auto body=DecodeSprite(billboard.sprite);
+        const auto back=DecodeSprite(*billboard.thrusterBack);
+        const auto front=DecodeSprite(*billboard.thrusterFront);
+        const auto view=[](const SpritePixels& p) {
+            return two_fronts::ThrusterImageView{p.pixels.data(),p.width,p.height};
+        };
+        auto image=two_fronts::ComposeHelysThrusters(view(body),view(back),view(front),billboard.translation);
+        if(!image.pixels.empty())composite.emplace(SpritePixels{image.width,image.height,std::move(image.pixels),body.bottomPadding});
+    }
+    const auto* translation=composite?nullptr:billboard.translation;
+    const auto resolvePixels=[&]() -> const SpritePixels& {
+        return composite?*composite:DecodeSprite(billboard.sprite);
+    };
     if(IsoCapture) {
         if(!IsoCaptureNear(billboard.position,3))return;
-        const auto &pixels=DecodeSprite(billboard.sprite);
+        const auto &pixels=resolvePixels();
         const double worldScale=billboard.scale/96.;
         const auto relief=ResolveActorRelief(billboard,pixels);
         RecordScene("iso sprite",[&](SceneFrame &scene) {
             scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
                 billboard.floorContact?pixels.bottomPadding*worldScale:0.,
-                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
-                billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,!composite),
+                translation?scene.materials.Intern(translation,256,1,true):NoMaterial,
                 billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode,{},billboard.energyField});
         });
         return;
@@ -4107,15 +4127,15 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 	if(CollectOnly) {
         if(std::hypot(billboard.position.x-Camera.x,billboard.position.y-Camera.y)>FarPlane+3)return;
         const auto neighbor=billboard.warpNeighbor&&ReliefEvidence.accepted<128?CachedActorWarpProfile(DecodeSprite(*billboard.warpNeighbor)):std::optional<ActorWarpProfile>{};
-        const auto& pixels=DecodeSprite(billboard.sprite);
+        const auto& pixels=resolvePixels();
         const auto relief=ResolveActorRelief(billboard,pixels);
         const auto warp=ResolveActorWarp(billboard,pixels,neighbor,bool(relief));
         const double worldScale=billboard.scale/96.;
         RecordScene("perspective sprite",[&](SceneFrame& scene){
             scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
                 billboard.floorContact?pixels.bottomPadding*worldScale:0.,
-                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
-                billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+                scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,!composite),
+                translation?scene.materials.Intern(translation,256,1,true):NoMaterial,
                 billboard.light,0,0,pixels.width,pixels.height,billboard.entity,0,relief,ReliefMode,warp,billboard.energyField});
         });
         return;
@@ -4123,12 +4143,12 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
     if (p.depth < 0.08 || p.depth > FarPlane)
         return;
 	const double scale = focal * billboard.scale / (96 * p.depth);
-	const int width = std::max(1, static_cast<int>(billboard.sprite.width() * scale));
-	const int height = std::max(1, static_cast<int>(billboard.sprite.height() * scale));
+	const int width = std::max(1, static_cast<int>((composite?composite->width:billboard.sprite.width()) * scale));
+	const int height = std::max(1, static_cast<int>((composite?composite->height:billboard.sprite.height()) * scale));
     // Copy the neighbor silhouette before decoding the source: DecodeSprite
     // can clear the bounded cache, so no reference to the neighbor survives.
     const auto neighbor=billboard.warpNeighbor&&ReliefEvidence.accepted<128?CachedActorWarpProfile(DecodeSprite(*billboard.warpNeighbor)):std::optional<ActorWarpProfile>{};
-	const SpritePixels &pixels = DecodeSprite(billboard.sprite);
+	const SpritePixels &pixels = resolvePixels();
 	const int left = static_cast<int>(p.screenX) - width / 2;
 	// Native object/item frames can retain empty rows below the artwork.
 	// Ground props by their visible base, rather than floating the art above
@@ -4143,8 +4163,8 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
         const double worldScale=billboard.scale/96.0;
         scene.AddBillboard({billboard.position,billboard.elevation,pixels.width*worldScale,pixels.height*worldScale,
             billboard.floorContact?pixels.bottomPadding*worldScale:0.0,
-            scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,true),
-            billboard.translation?scene.materials.Intern(billboard.translation,256,1,true):NoMaterial,
+            scene.materials.Intern(pixels.pixels.data(),pixels.width,pixels.height,!composite),
+            translation?scene.materials.Intern(translation,256,1,true):NoMaterial,
             billboard.light,left,top,width,height,billboard.entity,0,relief,ReliefMode,warp,billboard.energyField});
     });
     if(CollectOnly)return;
@@ -4157,7 +4177,7 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
             [&](const std::array<MeshVertex,3> &vertices) {
                 const WorldTriangle triangle{vertices,{pixels.pixels.data(),pixels.width,pixels.height,billboard.light}};
                 RasterizeWorldTriangle(out,depths,view,triangle,[&](uint8_t color,int light) {
-                    return Shade(billboard.translation?billboard.translation[color]:color,light);
+                    return Shade(translation?translation[color]:color,light);
                 });
             },ReliefMode,warp?&*warp:nullptr);
         return;
@@ -4171,8 +4191,8 @@ void DrawBillboard(const Surface &out, const Billboard &billboard, std::vector<f
 			uint8_t color = pixels.pixels[sy * pixels.width + sx];
 			if (color == 0)
 				continue;
-			if (billboard.translation != nullptr)
-				color = billboard.translation[color];
+			if (translation != nullptr)
+				color = translation[color];
 			out[{ x, y }] = billboard.energyField?paletteTransparencyLookup[Shade(color,billboard.light)][out[{x,y}]]:Shade(color, billboard.light);
 			depths[y * out.w() + x] = static_cast<float>(p.depth);
 		}
@@ -9667,20 +9687,21 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
 		if (!NativeBenchActive()&&(&player != MyPlayer || IsoCapture) && player.plractive && player.isOnActiveLevel() && player.AnimInfo.sprites) {
             const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
             const auto *tint=eternal?GetHelysArmorTint():nullptr;
-            if(IsoCapture) {
-                const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
-                sprites.push_back({position,player.equipmentRenderSprite(),tint,LightAt(player.position.tile.x,player.position.tile.y,0),
-                    1.8,(&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position)),false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
-            } else AddSprite(sprites, player.position.tile, player.equipmentRenderSprite(), 1.8, 0, tint, false,
-                { SceneEntityKind::Player, unsigned(&player - &Players[0]) });
-            if(eternal){
-                const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
-                const auto direction=IsoCapture?player._pdir:ViewDirection(player._pdir,position);
-                const Displacement facing(player._pdir);
-                const double len=std::max(1.,std::hypot(double(facing.deltaX),double(facing.deltaY)));
-                const Vec2 anchor=position-Vec2{facing.deltaX/len,facing.deltaY/len}*.15;
-                sprites.push_back({anchor,GetHelysThrusters(unsigned(direction)),nullptr,0,.68,ArchitectureFootHeight(position)+.62,false,{}});
-            }
+            const auto body=player.equipmentRenderSprite();
+            const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());
+            if(IsoCapture||eternal) {
+                const double feet=&player==MyPlayer?CameraFeetHeight:ArchitectureFootHeight(position);
+                sprites.push_back({position,body,tint,LightAt(player.position.tile.x,player.position.tile.y,0),
+                    1.8,feet,false,{SceneEntityKind::Player,unsigned(&player-&Players[0])}});
+                if(eternal) {
+                    // Match the direction of the actual native body frame.
+                    // A view-relative pack on a world-direction body was mismatched.
+                    auto& actor=sprites.back();
+                    actor.thrusterBack=GetHelysThrusters(unsigned(player._pdir),false);
+                    actor.thrusterFront=GetHelysThrusters(unsigned(player._pdir),true);
+                }
+            } else AddSprite(sprites, player.position.tile,body,1.8,0,tint,false,
+                {SceneEntityKind::Player,unsigned(&player-&Players[0])});
             if (player.HasHorizon() && !player.hasNoLife()) {
                 const double pose=two_fronts::HorizonGuardPhase(two_fronts::HorizonBlockPose(player._pmode==PM_BLOCK,double(player.AnimInfo.getAnimationProgress())/AnimationInfo::baseValueFraction));
                 const auto position=ActorLocation(player.position.tile,player.AnimInfo,player._pdir,player.isWalking());

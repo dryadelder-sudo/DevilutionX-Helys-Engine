@@ -22,6 +22,7 @@
 #include "engine/render/first_person_software_mesh.hpp"
 #include "engine/render/first_person_scene_world.hpp"
 #include "engine/render/first_person_world_probe.hpp"
+#include "two_fronts/thruster_visual.hpp"
 #include <cstdio>
 #include "engine/render/first_person_capture_material.hpp"
 #include "engine/render/first_person_retro_material.hpp"
@@ -155,8 +156,39 @@ FP_SCENE_NOINLINE static void TestFragmentLighting()
         wall(v(0,0,0),v(2,0,0),v(2,0,3),v(0,0,3));
         wall(v(0,2,0),v(2,2,0),v(2,2,3),v(0,2,3));
         BuildTownLampProbes(room);assert(room.townLampProbes.size()==1);
+        const auto closed=room.townLampProbes.front();
+        assert(closed.visibilityReady&&closed.Transmission(.6,0,0)>.9);
+        assert(closed.Transmission(1.2,0,0)<.01); // solid wall blocks the ray
         room.faces.resize(6);BuildTownLampProbes(room);assert(room.townLampProbes.size()==2);
+        const auto spill=room.townLampProbes.back();
+        assert(spill.normalY==1&&spill.Transmission(0,1,0)>.9&&spill.Transmission(0,-1,0)<.01);
+        SceneFrame town;town.lighting.resize(16);town.sourceLight=f;
+        town.sourceLight.lamps=room.townLampProbes;town.sourceLight.IndexTownLamps();
+        WorldMaterialData packed;packed.Init(town);
+        const auto lampAddr=packed.words[1]-SourceLightWords+SourceLightHeader+SourceLightGridWords;
+        assert(packed.words[lampAddr+7]!=0&&packed.words[lampAddr+8]!=0);
+        static_assert(SourceLampStride==128&&SourceLightWords==20486);
     }
+}
+
+FP_SCENE_NOINLINE static void TestThrusterLayers()
+{
+    using namespace devilution::two_fronts;
+    for(unsigned direction=0;direction<8;++direction) {
+        assert(HelysThrusterFrame(direction,false)==direction*2);
+        assert(HelysThrusterFrame(direction,true)==direction*2+1);
+    }
+    const std::array<uint8_t,16> body{1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1};
+    std::array<uint8_t,12> back{},front{};
+    back[0]=10; back[1]=10; back[2]=10; // hidden where body overlaps
+    front[3]=20;front[4]=20; // near hardware over the body
+    std::array<uint8_t,256> tint{};tint[1]=42;
+    const auto combined=ComposeHelysThrusters({body.data(),4,4},{back.data(),6,2},{front.data(),6,2},tint.data());
+    assert(combined.width==6&&combined.height==4);
+    assert(combined.pixels[6]==10&&combined.pixels[7]==42&&combined.pixels[8]==42);
+    assert(combined.pixels[9]==20&&combined.pixels[10]==20);
+    assert(combined.pixels[19]==42); // feet and tint are unchanged
+    assert(!ComposeHelysThrusters({}, {back.data(),6,2},{front.data(),6,2},nullptr).width);
 }
 
 FP_SCENE_NOINLINE static void TestArchitectureCatalog()
@@ -1127,6 +1159,7 @@ int main()
 {
     const auto materialSource=TestMaterialInput();
     TestFragmentLighting();
+    TestThrusterLayers();
     TestArchitectureCatalog();
     TestNativeMaterials(materialSource);
     TestIdentityCompatibility(materialSource);

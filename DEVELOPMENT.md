@@ -1,3 +1,11 @@
+## 2026-12-29 — Thruster visibility and environment refinements (WIP)
+
+- Compose the Eternal armour's original directional rear/front thruster layers with its actor sprite: native body scale and foot anchor, eight directions, normal actor depth/occlusion. Native 2D layers use the same anchor. Marine's existing integrated art is unchanged. Generated 16-frame CLX, same RGB palette.
+- Building lights now carry sampled geometry-derived visibility distances (24 azimuths × 5 elevations) and outward-facing opening spill. The fragment shader interpolates the mask; CPU reference and packed light buffer use the same layout. This is bounded and approximate, not exact authored window/lamp masks or a whole-scene shadow map.
+- Irregular recessed liquid banks share a deterministic edge profile with the floor, preserve shared UVs, native transition apertures and original gameplay collisions. Spiral flights share 24-sided shaft/column/tread rings across 12 step levels in all orientations; native/source-owned transitions remain authoritative.
+- Verified standalone scene tests on Linux with 1 MiB stack, both Vulkan shaders via shaderc, exact CLX generation/round-trip, and extracted terrain/shore/flight functions against the synthetic terrain fixture (all eight spiral directions). Full engine compilation and in-game visual/performance validation, all themes including Hellfire, exact lighting masks and transition visual parity are still pending. No new Android build.
+- Windows CI 52454755866 passed math and world core and reached the retained retired-architecture assertion; baseline ZIP reintroduced Clay. Windows-only fix `d3203df8270f0b7b3e8ea2f4502de716d87111d8` excludes retired baseline assets and rejects overlay reintroduction, with a passing synthetic materializer test. Windows stays pinned to `16aa852bb46203b2c253aa9994edf3d3dc73749c` while that run is checked; this shared WIP is not in that build. Do not repin during an active run. No verified release or remote backup for this WIP.
+
 ## Windows MSVC compatibility repair — WIP 2026-12-29
 
 ## 2026-12-29 — Win64 reference-test stack fix (WIP)

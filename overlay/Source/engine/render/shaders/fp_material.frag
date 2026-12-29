@@ -50,12 +50,30 @@ void emitColor(uint index,uint kind) {
     outputColor=vec4(float(rgb&255u),float((rgb>>8u)&255u),float((rgb>>16u)&255u),float(data.words[3]==2u?255u:kind))/255.0;
 }
 // The fixed light block precedes the material table in both buffer layouts.
-const uint sourceHeader=6u,sourceGrid=16384u,sourceLampStride=5u,sourceLightWords=17534u;
+const uint sourceHeader=6u,sourceGrid=16384u,sourceLampStride=128u,sourceLightWords=20486u;
 uint sourceBase(){return data.words[1]-sourceLightWords;}
 float gridLight(uint base,ivec2 p) {
     ivec2 size=ivec2(data.words[base],data.words[base+1u]);
     if(any(lessThan(p,ivec2(0)))||any(greaterThanEqual(p,size)))return float(data.words[base+2u]-1u);
     return float(data.words[base+sourceHeader+uint(p.y*size.x+p.x)]);
+}
+float lampPass(uint addr,int az,int el,float distance) {
+    float hit=uintBitsToFloat(data.words[addr+8u+uint(min(el,4)*24+(az%24))]);
+    return clamp((hit-distance+0.08)/0.12,0.0,1.0);
+}
+float lampTransmission(uint addr, vec3 delta) {
+    float horizontal=length(delta.xy), distance=length(delta);
+    vec2 normal=vec2(uintBitsToFloat(data.words[addr+5u]),uintBitsToFloat(data.words[addr+6u]));
+    float cone=dot(normal,normal)<0.001||horizontal<0.000001?1.0:
+        clamp(0.20+1.05*dot(normal,delta.xy)/horizontal,0.0,1.0);
+    if(data.words[addr+7u]==0u||distance<0.000001)return cone;
+    float az=horizontal<0.000001?0.0:atan(delta.y,delta.x)*(24.0/6.28318530718);
+    if(az<0.0)az+=24.0;
+    float el=clamp((atan(delta.z,max(horizontal,0.000001))/3.14159265359+0.5)*4.0,0.0,4.0);
+    int ax=int(floor(az)),ey=int(floor(el));
+    float u=fract(az),v=fract(el);
+    return cone*mix(mix(lampPass(addr,ax,ey,distance),lampPass(addr,ax+1,ey,distance),u),
+        mix(lampPass(addr,ax,ey+1,distance),lampPass(addr,ax+1,ey+1,distance),u),v);
 }
 float sourceDarkness(vec3 p) {
     uint base=sourceBase();
@@ -73,7 +91,7 @@ float sourceDarkness(vec3 p) {
             float reach=uintBitsToFloat(data.words[a+4u]);
             vec3 delta=p-q;
             float t=clamp(1.0-dot(delta,delta)/max(reach*reach,0.0001),0.0,1.0);
-            value-=uintBitsToFloat(data.words[a+3u])*t*t;
+            if(t>0.0)value-=uintBitsToFloat(data.words[a+3u])*t*t*lampTransmission(a,delta);
         }
         value=clamp(value,0.0,float(data.words[base+2u]-1u));
     } else {

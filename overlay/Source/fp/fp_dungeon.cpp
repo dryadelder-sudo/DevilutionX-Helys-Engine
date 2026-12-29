@@ -6,6 +6,7 @@
  * pass.
  */
 #include "fp/fp_dungeon.hpp"
+#include "fp/fp_shore_profile.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -2475,35 +2476,62 @@ bool BuildHelysTerrainGeometry(int width, int height,
         if(h<=0) {
             if(!c.floorHole) {
                 const float depth=c.transition?0:c.liquidDepth;
-                flat(fx,fy,-depth,true,CleanSurface::Floor);
-                q.back().runtimeMaterial=c.runtimeFloorMaterial;
-                q.back().darkness=c.transition?0:-c.liquidGlow;
-                q.back().sourceLiquid=depth>0;
-                // The source pool noise distorts only UVs, not collision or
-                // shoreline ownership. Shared world-space vertices use the
-                // same offset across adjacent liquid cells and both renderers.
-                if(depth>0&&c.liquidGlow>0)for(auto& uv:q.back().uv) {
-                    const float u=uv[0],v=uv[1];
-                    uv[0]+=PoolWarp*(PoolNoise(u+17.3f,v)-.5f);
-                    uv[1]+=PoolWarp*(PoolNoise(u,v+29.1f)-.5f);
-                }
-                // Close the recess at its exposed boundary, not between
-                // neighbouring pool tiles. Runtime gameplay stays at z=0.
-                if(depth>0) {
-                    const auto bank=[&](int nx,int ny,P3 a,P3 b,P3 n,int axis) {
-                        const auto* neighbour=at(nx,ny);
-                        if(!neighbour||!neighbour->present||neighbour->floorHole||neighbour->transition)return;
-                        const float adjacent=neighbour->liquidDepth;
-                        if(adjacent>=depth-.001f)return;
-                        a[2]=b[2]=-depth;auto upperA=a,upperB=b;
-                        upperA[2]=upperB[2]=-adjacent;
-                        face(a,b,upperB,upperA,n,CleanSurface::Stone,axis);
-                        q.back().darkness=PoolCrustDarkness;q.back().sourceShore=true;
+                const auto markLiquid=[&](CleanQuad& quad) {
+                    quad.runtimeMaterial=c.runtimeFloorMaterial;
+                    quad.darkness=c.transition?0:-c.liquidGlow;
+                    quad.sourceLiquid=depth>0;
+                    if(depth>0&&c.liquidGlow>0)for(auto& uv:quad.uv) {
+                        const float u=uv[0],v=uv[1];
+                        uv[0]+=PoolWarp*(PoolNoise(u+17.3f,v)-.5f);
+                        uv[1]+=PoolWarp*(PoolNoise(u,v+29.1f)-.5f);
+                    }
+                };
+                const std::array<P3,4> corners{{{fx,fy,-depth},{fx+1,fy,-depth},{fx+1,fy+1,-depth},{fx,fy+1,-depth}}};
+                const std::array<std::array<int,2>,4> neighbours{{{0,-1},{1,0},{0,1},{-1,0}}};
+                const auto shallower=[&](unsigned edge) -> const HelysTerrainCell* {
+                    const auto* n=at(x+neighbours[edge][0],y+neighbours[edge][1]);
+                    return depth>0&&n&&n->present&&!n->floorHole&&!n->transition&&n->liquidDepth<depth-.001f?n:nullptr;
+                };
+                bool hasBank=false;
+                for(unsigned edge=0;edge<4;++edge)hasBank|=shallower(edge)!=nullptr;
+                if(!hasBank) {
+                    flat(fx,fy,-depth,true,CleanSurface::Floor);markLiquid(q.back());
+                } else {
+                    // Fan the recessed floor against the exact same profile as
+                    // the bank. Corners are unmodified; no gaps at tile joins.
+                    const P3 center{fx+.5f,fy+.5f,-depth};
+                    const auto topTri=[&](P3 a,P3 b,P3 d,CleanSurface surface,bool liquid) {
+                        float area=(b[0]-a[0])*(d[1]-a[1])-(b[1]-a[1])*(d[0]-a[0]);
+                        if(std::abs(area)<1e-7f)return;
+                        if(area<0)std::swap(b,d);
+                        CleanQuad quad{};quad.p={a,b,d,d};quad.normal={0,0,1};quad.surface=surface;quad.triangle=true;
+                        for(unsigned i=0;i<4;++i)quad.uv[i]={quad.p[i][0],quad.p[i][1]};
+                        if(liquid)markLiquid(quad);else quad.darkness=PoolCrustDarkness;
+                        q.push_back(quad);
                     };
-                    bank(x-1,y,{fx,fy,0},{fx,fy+1,0},{1,0,0},1);
-                    bank(x+1,y,{fx+1,fy+1,0},{fx+1,fy,0},{-1,0,0},1);
-                    bank(x,y-1,{fx+1,fy,0},{fx,fy,0},{0,1,0},0);
-                    bank(x,y+1,{fx,fy+1,0},{fx+1,fy+1,0},{0,-1,0},0);
+                    for(unsigned edge=0;edge<4;++edge) {
+                        const auto a=corners[edge],b=corners[(edge+1)%4];
+                        const float dx=b[0]-a[0],dy=b[1]-a[1];
+                        const auto* n=shallower(edge);
+                        if(!n){topTri(center,a,b,CleanSurface::Floor,true);continue;}
+                        const auto profile=HelysShoreProfile(x,y,edge);
+                        const auto point=[&](HelysShorePoint p,bool outer,float z) {
+                            const float inset=outer?0:p.inset;
+                            return P3{a[0]+dx*p.along-dy*inset,a[1]+dy*p.along+dx*inset,z};
+                        };
+                        for(size_t k=0;k+1<profile.size();++k) {
+                            const auto p0=profile[k],p1=profile[k+1];
+                            const auto lo0=point(p0,false,-depth),lo1=point(p1,false,-depth);
+                            const auto hi0=point(p0,false,-n->liquidDepth),hi1=point(p1,false,-n->liquidDepth);
+                            const auto out0=point(p0,true,-n->liquidDepth),out1=point(p1,true,-n->liquidDepth);
+                            topTri(center,lo0,lo1,CleanSurface::Floor,true);
+                            const float ex=lo1[0]-lo0[0],ey=lo1[1]-lo0[1],len=std::hypot(ex,ey);
+                            face(lo0,lo1,hi1,hi0,{-ey/len,ex/len,0},CleanSurface::Stone,edge%2==0?0:1);
+                            q.back().darkness=PoolCrustDarkness;q.back().sourceShore=true;
+                            topTri(out0,out1,hi1,CleanSurface::Stone,false);
+                            topTri(out0,hi1,hi0,CleanSurface::Stone,false);
+                        }
+                    }
                 }
             }
             if(hasCeiling)flat(fx,fy,ceiling,false,CleanSurface::Ceiling);
@@ -2618,25 +2646,26 @@ bool BuildHelysTransitionFlight(const HelysFlight& f,std::vector<CleanQuad>& out
         constexpr float Pi=3.14159265358979323846f;
         const float entrance=(f.alongY?(f.reverse?Pi*.5f:-Pi*.5f):(f.reverse?0.f:Pi));
         const auto p=[&](float a,float radius,float z){return P{cx+radius*std::cos(a),cy+radius*std::sin(a),z};};
-        constexpr int Sides=24;
-        const float outer=r*1.08f;
+        constexpr int Sides=Steps*2;
+        // Every tread, shaft and central support uses the same ring vertices.
+        // This removes the gaps from mismatched 12/24-sided circles.
+        const auto angle=[&](int i){return entrance+2*Pi*(i%Sides)/Sides;};
+        const auto ring=[&](int i,float radius,float z){return p(angle(i),radius,z);};
         for(int i=0;i<Sides;++i) {
-            const float a=entrance-Pi+2*Pi*i/Sides,b=entrance-Pi+2*Pi*(i+1)/Sides;
             const float bottom=std::min(0.f,rise),top=f.up?rise:.45f;
-            const bool opening=std::abs((a+b)*.5f-entrance)<.55f;
-            // Keep the mouth open at the native floor datum, but close the
-            // lower circular shaft when the flight goes below that floor.
+            const bool opening=i<2||i>=Sides-2;
             if(opening&&f.up)continue;
             const float upper=opening?0.f:top;
-            add(p(a,outer,bottom),p(b,outer,bottom),p(b,outer,upper),p(a,outer,upper),CleanSurface::Wall,1,false);
+            add(ring(i+1,r,bottom),ring(i,r,bottom),ring(i,r,upper),ring(i+1,r,upper),CleanSurface::Wall,1,false);
         }
         for(int i=0;i<Steps;++i) {
-            const float a=entrance+2*Pi*i/Steps,b=entrance+2*Pi*(i+1)/Steps;
             const float z0=rise*i/Steps,z1=rise*(i+1)/Steps,bias=2.5f*i/Steps;
-            add(p(a,inner,z1),p(a,r,z1),p(b,r,z1),p(b,inner,z1),material,bias,true);
-            add(p(a,inner,z0),p(a,r,z0),p(a,r,z1),p(a,inner,z1),material,bias+1,false);
-            add(p(a,inner,std::min(0.f,rise)),p(b,inner,std::min(0.f,rise)),
-                p(b,inner,std::max(0.f,rise)),p(a,inner,std::max(0.f,rise)),CleanSurface::Stone,1,false);
+            for(int j=2*i;j<2*i+2;++j) {
+                add(ring(j,inner,z1),ring(j,r,z1),ring(j+1,r,z1),ring(j+1,inner,z1),material,bias,true);
+                add(ring(j,inner,std::min(0.f,rise)),ring(j+1,inner,std::min(0.f,rise)),
+                    ring(j+1,inner,std::max(0.f,rise)),ring(j,inner,std::max(0.f,rise)),CleanSurface::Stone,1,false);
+            }
+            add(ring(2*i,inner,z0),ring(2*i,r,z0),ring(2*i,r,z1),ring(2*i,inner,z1),material,bias+1,false);
         }
     } else {
         const float start=f.alongY?f.y0:f.x0,end=f.alongY?f.y1:f.x1;

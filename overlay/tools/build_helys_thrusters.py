@@ -7,14 +7,20 @@ colors=[(0,0,0),(19,29,44),(40,62,81),(105,128,148),(175,206,222),(11,88,123),(0
 rgb=colors+[(0,0,0)]*(256-len(colors))
 palette=bytes(v for p in rgb for v in p)
 indices={c:i for i,c in enumerate(colors) if i}
+out.mkdir(parents=True,exist_ok=True)
 frames=[]
 for facing in range(8):
-    im=Image.new("RGBA",(36,32))
-    d=ImageDraw.Draw(im)
-    sep=[10,8,4,8,10,8,4,8][facing]
-    offset=[0,-2,-4,-2,0,2,4,2][facing]
+    # Stable, body-centered canvas. Side views expose the near pod rather
+    # than pushing BOTH pods behind the body. Back views expose both.
+    layers=[Image.new("RGBA",(48,32)) for _ in range(2)]
+    sep=[12,10,7,10,12,10,7,10][facing]
+    offset=[0,3,7,3,0,-3,-7,-3][facing]
     for side in (-1,1):
-        cx=18+side*sep+offset
+        foreground=(facing in (3,4,5) or
+                    (facing in (1,2) and side==1) or
+                    (facing in (6,7) and side==-1))
+        d=ImageDraw.Draw(layers[int(foreground)])
+        cx=24+side*sep+offset
         y=2+side*(1 if facing in (1,5) else -1 if facing in (3,7) else 0)
         def poly(points,c):d.polygon([(cx+x,y+yy) for x,yy in points],fill=colors[c]+(255,))
         poly([(-4,1),(-2,0),(2,0),(4,2),(4,14),(2,17),(-2,17),(-4,14)],1)
@@ -24,7 +30,11 @@ for facing in range(8):
         poly([(-2,13),(2,13),(2,16),(-2,16)],4)
         poly([(-2,17),(2,17),(1,24),(0,28),(-1,24)],5)
         poly([(-1,17),(1,17),(0,24)],7)
-    frames.append(im)
+    for layer in layers:
+        box=layer.getbbox()
+        assert box is None or (box[0]>0 and box[2]<layer.width and box[3]<=layer.height)
+    assert any(layer.getbbox() for layer in layers)
+    frames.extend(layers)
 (out/"thrusters.clx").write_bytes(pack(frames,indices,palette))
 (out/"thrusters.rgb").write_bytes(palette)
-print("8 independent original thruster projections; CLX round-trip PASS")
+print("8 original thruster directions, far/near layers (16 frames); CLX round-trip PASS")

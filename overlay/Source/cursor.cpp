@@ -5,6 +5,7 @@
  */
 #include "cursor.h"
 #include "two_fronts/horizon.hpp"
+#include "two_fronts/thruster_visual.hpp"
 
 #include <cmath>
 #include <cstdint>
@@ -466,7 +467,7 @@ void InitCursor()
     SonoViewModels = LoadClx("two_fronts\\sono_laser\\viewmodels.clx");
     two_fronts::TranslateSonoLaser(*SonoViewModels);
     HelysThrusterSprites=LoadClx("two_fronts\\resonance\\thrusters.clx");
-    if(HelysThrusterSprites->numSprites()!=8)app_fatal("Invalid Helys thruster art");
+    if(HelysThrusterSprites->numSprites()!=16)app_fatal("Invalid Helys thruster art");
     two_fronts::TranslateHelysPalette(*HelysThrusterSprites,"two_fronts\\resonance\\thrusters.rgb");
     DefenseArmorSprites=LoadClx("two_fronts\\unique_armor\\inventory.clx");
     DefenseAmuletSprite=LoadClx("two_fronts\\amulet\\inventory.clx");
@@ -507,7 +508,7 @@ void FreeCursor()
 }
 
 ClxSprite GetSonoViewModel(int index) { return (*SonoViewModels)[index]; }
-ClxSprite GetHelysThrusters(unsigned facing) {return (*HelysThrusterSprites)[facing%8];}
+ClxSprite GetHelysThrusters(unsigned facing,bool foreground) {return (*HelysThrusterSprites)[two_fronts::HelysThrusterFrame(facing,foreground)];}
 const uint8_t *GetHelysArmorTint()
 {
     static std::array<uint8_t,256> result{};

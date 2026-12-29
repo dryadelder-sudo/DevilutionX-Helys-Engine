@@ -33,6 +33,7 @@
 #include "controls/plrctrls.h"
 #include "cursor.h"
 #include "two_fronts/horizon.hpp"
+#include "two_fronts/thruster_visual.hpp"
 #include "dead.h"
 #include "diablo_msg.hpp"
 #include "doom.h"
@@ -555,9 +556,9 @@ void DrawPlayer(const Surface &out, const Player &player, Point tilePosition, Po
     };
     const bool eternal=player.EquippedDefense(INVLOC_CHEST)==two_fronts::DefenseKind::Eternal&&!player.hasNoLife()&&!player.IsTwoFrontsMarine();
     const auto drawThrusters=[&](bool back){
-        if(!eternal||back==rear)return;
-        const auto pack=GetHelysThrusters(facing);
-        ClxDraw(out,{spriteBufferPosition.x+sprite.width()/2-pack.width()/2,spriteBufferPosition.y-sprite.height()/4},pack);
+        if(!eternal)return;
+        const auto pack=GetHelysThrusters(facing,!back);
+        ClxDraw(out,{spriteBufferPosition.x+sprite.width()/2-pack.width()/2,spriteBufferPosition.y-two_fronts::HelysThrusterBottomOffset(sprite.height())},pack);
     };
     drawThrusters(true);
     drawHorizon(true);

@@ -195,7 +195,10 @@ struct WorldMaterialData {
             words[base+4]=bits(field.phase);words[base+5]=uint32_t(field.lamps.size());
             for(size_t i=0;i<field.grid.size();++i)words[base+SourceLightHeader+i]=field.grid[i];
             size_t addr=base+SourceLightHeader+SourceLightGridWords;
-            for(const auto& l:field.lamps)for(float v:{l.x,l.y,l.z,l.power,l.reach})words[addr++]=bits(v);
+            for(const auto& l:field.lamps) {
+                for(float v:{l.x,l.y,l.z,l.power,l.reach,l.normalX,l.normalY,l.visibilityReady?1.f:0.f})words[addr++]=bits(v);
+                for(float distance:l.visibility)words[addr++]=bits(distance);
+            }
             addr=base+SourceLightHeader+SourceLightGridWords+SourceLampLimit*SourceLampStride;
             for(size_t row=0;row<4;++row)for(size_t i=0;i<256;++i)
                 words[addr+row*256+i]=field.warmReady?field.warm[row][i]:uint32_t(i);

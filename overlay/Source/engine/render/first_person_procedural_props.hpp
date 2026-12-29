@@ -296,12 +296,10 @@ inline void BuildTownLampProbes(PropVolume& mesh)
     const auto size=hi-lo;
     if(size.x<.5||size.y<.5||size.z<.5)return;
     const TownVolumePoint center{(lo.x+hi.x)*.5,(lo.y+hi.y)*.5,lo.z+std::min(1.45,size.z*.45)};
-    const auto lamp=[&](TownVolumePoint p,float power,float reach) {
-        mesh.townLampProbes.push_back({float(p.x),float(p.y),float(p.z),power,reach});
-    };
-    lamp(center,3.8f,float(std::clamp(std::min(size.x,size.y)*.55,1.3,4.0)));
-    const auto open=[&](TownVolumePoint from,TownVolumePoint to) {
-        const auto ray=to-from;
+    // Geometry is immutable at admission; cache a coarse spherical distance
+    // mask once per light. No per-fragment triangle traversal.
+    const auto nearest=[&](TownVolumePoint from,TownVolumePoint ray,double limit) {
+        double closest=limit;
         for(const auto& f:mesh.faces) {
             const auto v=[](const MeshVertex& p){return TownVolumePoint{p.position.x,p.position.y,p.height};};
             const auto a=v(f.vertices[0]),b=v(f.vertices[1]),c=v(f.vertices[2]);
@@ -310,18 +308,44 @@ inline void BuildTownLampProbes(PropVolume& mesh)
             if(std::abs(det)<1e-10)continue;
             const auto d=from-a,q=VolumeCross(d,e1);
             const double u=VolumeDot(d,h)/det,w=VolumeDot(ray,q)/det,t=VolumeDot(e2,q)/det;
-            if(u>=0&&w>=0&&u+w<=1&&t>.001&&t<.999)return false;
+            if(u>=0&&w>=0&&u+w<=1&&t>.001&&t<closest)closest=t;
         }
-        return true;
+        return closest;
+    };
+    const auto lamp=[&](TownVolumePoint p,float power,float reach,float nx=0,float ny=0) {
+        SourceLamp source{float(p.x),float(p.y),float(p.z),power,reach};
+        source.normalX=nx;source.normalY=ny;source.visibilityReady=true;
+        for(size_t e=0;e<SourceLampElevation;++e) {
+            const double z=-Pi*.5+Pi*e/(SourceLampElevation-1);
+            for(size_t a=0;a<SourceLampAzimuth;++a) {
+                const double angle=2*Pi*a/SourceLampAzimuth;
+                const TownVolumePoint ray{std::cos(z)*std::cos(angle),std::cos(z)*std::sin(angle),std::sin(z)};
+                source.visibility[e*SourceLampAzimuth+a]=float(nearest(p,ray,reach));
+            }
+        }
+        mesh.townLampProbes.push_back(std::move(source));
+    };
+    lamp(center,3.8f,float(std::clamp(std::min(size.x,size.y)*.55,1.3,4.0)));
+    const auto open=[&](TownVolumePoint from,TownVolumePoint to) {
+        const auto delta=to-from;
+        const double distance=std::sqrt(VolumeDot(delta,delta));
+        if(distance<.001)return false;
+        const TownVolumePoint ray{delta.x/distance,delta.y/distance,delta.z/distance};
+        return nearest(from,ray,distance)>=distance-.005;
     };
     for(int axis:{0,1})for(int sign:{-1,1}) {
-        // Test a handful of rays at the normal aperture height, using the
-        // actual triangles as blockers. Emit at most one spill per facade.
-        for(double offset:{0.,-.23,.23}) {
-            TownVolumePoint start=center,end=center;
-            if(axis==0) {start.y+=size.y*offset;end.y=start.y;end.x=sign<0?lo.x-.1:hi.x+.1;}
-            else {start.x+=size.x*offset;end.x=start.x;end.y=sign<0?lo.y-.1:hi.y+.1;}
-            if(open(start,end)){lamp(end,2.4f,2.8f);break;}
+        // Find an actual unobstructed aperture at several plausible heights.
+        // Leave opaque geometry opaque (no guessed emissive glass).
+        bool found=false;
+        for(double h:{.45,.32,.60}) {
+            if(found)break;
+            for(double offset:{0.,-.23,.23,-.38,.38}) {
+                TownVolumePoint start=center,end=center;
+                start.z=end.z=lo.z+std::min(2.4,size.z*h);
+                if(axis==0) {start.y+=size.y*offset;end.y=start.y;end.x=sign<0?lo.x-.1:hi.x+.1;}
+                else {start.x+=size.x*offset;end.x=start.x;end.y=sign<0?lo.y-.1:hi.y+.1;}
+                if(open(start,end)){lamp(end,2.4f,2.8f,axis==0?float(sign):0.f,axis==1?float(sign):0.f);found=true;break;}
+            }
         }
     }
 }
