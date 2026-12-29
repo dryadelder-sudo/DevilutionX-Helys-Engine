@@ -199,6 +199,8 @@ struct CleanQuad {
 	int16_t sprite = -1; // instead of the surface: an art cut-out (fp_hell.hpp's HellSpriteAt), u and v 0..1 over it, clear where it has no art
 	float spriteWidth = 0; // the cut-out's whole width on its card (tiles), for its detail level
     int runtimeMaterial = -1; // optional live material handle; never asset bytes
+    bool sourceShore = false; // per-fragment wet bank
+    bool sourceLiquid = false; // animate texture only; never move collision
 };
 /**
  * @brief The level's pillars, arches and stairs as quads; `stands` gets the tiles to give the kept torch stand, and

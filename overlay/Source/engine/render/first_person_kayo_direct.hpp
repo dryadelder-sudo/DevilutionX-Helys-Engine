@@ -22,6 +22,7 @@ struct KayoDirectQuad {
     float darkness=0;
     bool triangle=false;
     bool sky=false; // always excluded, Helys retains its own sky
+    bool sourceLiquid=false,sourceShore=false;
 };
 struct KayoDirectScene {
     std::vector<KayoDirectMaterial> materials;
@@ -70,7 +71,10 @@ inline int KayoFaceLight(const TownVolumeFace& face,int levels,Sample sample)
 template<class Quad>
 inline KayoDirectQuad AdaptKayoQuad(const Quad& q,uint16_t material)
 {
-    return {q.p,q.uv,material,q.darkness,q.triangle,false};
+    KayoDirectQuad result{q.p,q.uv,material,q.darkness,q.triangle,false};
+    if constexpr(requires { q.sourceLiquid; })result.sourceLiquid=q.sourceLiquid;
+    if constexpr(requires { q.sourceShore; })result.sourceShore=q.sourceShore;
+    return result;
 }
 
 // A generic adapter for Kayo's CleanSampler: use its existing palette/light
@@ -148,7 +152,7 @@ inline bool BuildKayoDirectScene(const KayoDirectScene& scene,std::vector<KayoWo
             if(VolumeDot(cross,cross)<1e-14)return true; // harmless degenerate split
             if(triangles>=65000)return false;
             TownVolumeFace face{{v[a],v[b],v[c]},0,false,bases[q.material]};
-            face.bakedLightRows=rows[q.material];face.kayoFiltered=m.filtered;
+            face.bakedLightRows=rows[q.material];face.kayoFiltered=m.filtered;face.sourceLiquid=q.sourceLiquid;face.sourceShore=q.sourceShore;
             face.lightBias=int8_t(std::lround(q.darkness));
             mesh.faces.push_back(face);++triangles;
             for(unsigned i:{a,b,c})mesh.radius=std::max(mesh.radius,std::hypot(v[i].position.x-mesh.center.x,v[i].position.y-mesh.center.y));

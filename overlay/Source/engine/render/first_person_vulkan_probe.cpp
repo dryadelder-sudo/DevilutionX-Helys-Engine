@@ -654,8 +654,9 @@ struct Probe {
         VkVertexInputAttributeDescription indexedAttributes[]{{0,0,VK_FORMAT_R32G32B32A32_SFLOAT,offsetof(WorldProbeVertex,x)},
             {1,0,VK_FORMAT_R32G32_SFLOAT,offsetof(WorldProbeVertex,u)},
             {2,0,VK_FORMAT_R32G32B32A32_UINT,offsetof(WorldProbeVertex,image)},
-            {3,0,VK_FORMAT_R32_SINT,offsetof(WorldProbeVertex,light)}};
-        if(world){vi.vertexBindingDescriptionCount=1;vi.pVertexBindingDescriptions=&binding;vi.vertexAttributeDescriptionCount=textured?4:2;vi.pVertexAttributeDescriptions=textured?indexedAttributes:attributes;}
+            {3,0,VK_FORMAT_R32_SINT,offsetof(WorldProbeVertex,light)},
+            {4,0,VK_FORMAT_R32G32B32_SFLOAT,offsetof(WorldProbeVertex,r)}};
+        if(world){vi.vertexBindingDescriptionCount=1;vi.pVertexBindingDescriptions=&binding;vi.vertexAttributeDescriptionCount=textured?5:2;vi.pVertexAttributeDescriptions=textured?indexedAttributes:attributes;}
         VkPipelineInputAssemblyStateCreateInfo ia {};
         ia.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
         ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
@@ -717,8 +718,8 @@ struct Probe {
         if (direct && world->lab.geometry && !labPipeline) {
             VkVertexInputBindingDescription labBinding{0,sizeof(LabVertex),VK_VERTEX_INPUT_RATE_VERTEX};
             vi.pVertexBindingDescriptions=&labBinding;
-            auto labAttributes=std::array<VkVertexInputAttributeDescription,4>{
-                indexedAttributes[0],indexedAttributes[1],indexedAttributes[2],indexedAttributes[3]};
+            auto labAttributes=std::array<VkVertexInputAttributeDescription,5>{
+                indexedAttributes[0],indexedAttributes[1],indexedAttributes[2],indexedAttributes[3],indexedAttributes[4]};
             for (auto &attribute : labAttributes) attribute.offset=0;
             labAttributes[3].offset=offsetof(LabVertex,normal);
             vi.pVertexAttributeDescriptions=labAttributes.data();

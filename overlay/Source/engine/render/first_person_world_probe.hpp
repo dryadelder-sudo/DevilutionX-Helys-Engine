@@ -447,15 +447,19 @@ public:
             const auto &mesh = scene.triangles[i];
             if (replacements && replacements->Contains(mesh.visualKey)) continue;
             const auto image = material.Add(scene, mesh.image);
+            const auto rowAddress=material.AddSourceRows(scene,mesh.sourceRowSet);
+            const uint32_t flags=4U|ModelSpaceTerrain|(mesh.kayoFiltered?KayoFilteredFlag:0U)
+                |(mesh.sourceLit?SourceLightFlag:0U)|(mesh.sourceLiquid?SourceLiquidFlag:0U)|(mesh.sourceShore?SourceShoreFlag:0U)
+                |(rowAddress!=NoMaterial?SourceRowsFlag:0U);
             auto &entry = entries_[i];
             const auto sameVertex = [](const MeshVertex &a, const MeshVertex &b) {
                 return a.position.x == b.position.x && a.position.y == b.position.y
                     && a.height == b.height && a.u == b.u && a.v == b.v;
             };
-            if (entry.image != image || entry.light != mesh.light
+            if (entry.image != image || entry.light != mesh.light || entry.flags!=flags || entry.rows!=rowAddress
                     || !std::equal(mesh.vertices.begin(), mesh.vertices.end(), entry.model.begin(), sameVertex)) {
                 entry.image = image;
-                entry.light = mesh.light;
+                entry.light = mesh.light;entry.flags=flags;entry.rows=rowAddress;
                 entry.model = mesh.vertices;
                 entry.degenerate = WorldProbeDegenerateForMesh(mesh.vertices);
                 for (size_t j = 0; j < mesh.vertices.size(); ++j) {
@@ -466,7 +470,7 @@ public:
                     auto &p = entry.vertices[j];
                     p = { float(v.position.x), float(v.position.y), float(v.height), 1, 0, 0, 0 };
                     p.u = float(v.u); p.v = float(v.v); p.image = image; p.kind = 5;
-                    p.flags = 4 | ModelSpaceTerrain; p.light = mesh.light;
+                    p.flags=flags;p.fallback=rowAddress;p.light=mesh.light;
                 }
                 ++revised;
             } else {
@@ -482,6 +486,7 @@ private:
     static bool WorldProbeDegenerateForMesh(const std::array<MeshVertex,3> &v);
     struct Entry {
         MaterialId image = NoMaterial;
+        uint32_t flags=0,rows=NoMaterial;
         int light = 0;
         bool degenerate = false;
         std::array<MeshVertex,3> model {};
@@ -759,7 +764,7 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
         if(result.vertices.size()>999999-3)throw std::runtime_error("World vertex budget");
         if(textured) {
             const auto image = result.material.Add(scene,tri.image,images);
-            const auto fallback = result.material.Add(scene,tri.fallback,images);
+            const auto fallback = tri.sourceRowSet==NoMaterial?result.material.Add(scene,tri.fallback,images):result.material.AddSourceRows(scene,tri.sourceRowSet);
             for(size_t i=0;i<clip.size();++i) {
                 auto &p=clip[i];const auto &v=tri.vertices[i];
                 double u=v.u, vv=v.v;
@@ -773,9 +778,12 @@ inline WorldProbeGeometry BuildWorldProbeGeometry(const SceneFrame &scene,bool t
                 }
                 p.u=float(u);p.v=float(vv);p.image=image;p.fallback=fallback;
                 p.kind=kind;p.light=tri.light;
+                if(tri.sourceLit){p.r=float(v.position.x);p.g=float(v.position.y);p.b=float(v.height);}
                 p.flags=(tri.side?1U:0U)|(tri.kind==WorldSurfaceKind::Ceiling?2U:0U)|
                     (tri.kind==WorldSurfaceKind::Mesh?4U:0U) | (modelSpace ? ModelSpaceTerrain : 0U)
-                    | ((tri.kayoFiltered || (tri.kind!=WorldSurfaceKind::Mesh&&scene.IsKayoFiltered(tri.image))) ? KayoFilteredFlag : 0U);
+                    | ((tri.kayoFiltered || (tri.kind!=WorldSurfaceKind::Mesh&&scene.IsKayoFiltered(tri.image))) ? KayoFilteredFlag : 0U)
+                    | (tri.sourceLit?SourceLightFlag:0U)|(tri.sourceLiquid?SourceLiquidFlag:0U)|(tri.sourceShore?SourceShoreFlag:0U)
+                    | (tri.sourceRowSet!=NoMaterial?SourceRowsFlag:0U);
             }
         }
         result.vertices.insert(result.vertices.end(),clip.begin(),clip.end());

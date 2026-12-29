@@ -18,6 +18,8 @@ struct WorldSurfaceTriangle {
     // inside the same prism rather than crossing into a transparent neighbor.
     std::array<double,4> sampleBounds{};
     bool kayoFiltered=false;
+    bool sourceLit=false,sourceLiquid=false,sourceShore=false;
+    uint32_t sourceRowSet=NoMaterial;
 };
 
 // Each nonzero texel in the legacy panel represents an occupied vertical
@@ -147,7 +149,7 @@ void EmitSceneWorld(const SceneFrame &scene,Submit &&submit,PanelVisible &&panel
     }
     if (includeMeshes) for(const auto &mesh:scene.triangles) {
         material(mesh.image);
-        submit(WorldSurfaceTriangle{mesh.vertices,WorldSurfaceKind::Mesh,mesh.image,NoMaterial,0,0,mesh.light,false,{},mesh.kayoFiltered});
+        submit(WorldSurfaceTriangle{mesh.vertices,WorldSurfaceKind::Mesh,mesh.image,NoMaterial,0,0,mesh.light,false,{},mesh.kayoFiltered,mesh.sourceLit,mesh.sourceLiquid,mesh.sourceShore,mesh.sourceRowSet});
     }
     for(const auto &panel:scene.panels)
         if(panelVisible(panel))EmitScenePanelGeometry(scene,panel,submit);

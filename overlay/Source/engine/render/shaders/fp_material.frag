@@ -3,6 +3,7 @@ layout(set=0,binding=0,std430) readonly buffer IndexedData { uint words[]; } dat
 layout(location=0) in vec2 uv;
 layout(location=1) flat in uvec4 meta; // image, fallback or sprite TRN, kind, flags
 layout(location=2) flat in int light;
+layout(location=3) in vec3 worldPosition;
 layout(location=0) out vec4 outputColor;
 
 uint sampleIndex(uint id,vec2 coord,bool repeatUv) {
@@ -48,6 +49,46 @@ void emitColor(uint index,uint kind) {
     // offscreen target has blending disabled; index zero is tested first.
     outputColor=vec4(float(rgb&255u),float((rgb>>8u)&255u),float((rgb>>16u)&255u),float(data.words[3]==2u?255u:kind))/255.0;
 }
+// The fixed light block precedes the material table in both buffer layouts.
+const uint sourceHeader=6u,sourceGrid=16384u,sourceLampStride=5u,sourceLightWords=17534u;
+uint sourceBase(){return data.words[1]-sourceLightWords;}
+float gridLight(uint base,ivec2 p) {
+    ivec2 size=ivec2(data.words[base],data.words[base+1u]);
+    if(any(lessThan(p,ivec2(0)))||any(greaterThanEqual(p,size)))return float(data.words[base+2u]-1u);
+    return float(data.words[base+sourceHeader+uint(p.y*size.x+p.x)]);
+}
+float sourceDarkness(vec3 p) {
+    uint base=sourceBase();
+    float value=0.0;
+    if(data.words[base+3u]!=0u) {
+        value=3.0;
+        ivec2 tile=ivec2(floor(p.xy)),size=ivec2(data.words[base],data.words[base+1u]);
+        uint mask=0u;
+        if(all(greaterThanEqual(tile,ivec2(0)))&&all(lessThan(tile,size)))
+            mask=data.words[base+sourceHeader+uint(tile.y*size.x+tile.x)];
+        while(mask!=0u) {
+            uint i=uint(findLSB(mask));mask&=mask-1u;
+            uint a=base+sourceHeader+sourceGrid+i*sourceLampStride;
+            vec3 q=vec3(uintBitsToFloat(data.words[a]),uintBitsToFloat(data.words[a+1u]),uintBitsToFloat(data.words[a+2u]));
+            float reach=uintBitsToFloat(data.words[a+4u]);
+            vec3 delta=p-q;
+            float t=clamp(1.0-dot(delta,delta)/max(reach*reach,0.0001),0.0,1.0);
+            value-=uintBitsToFloat(data.words[a+3u])*t*t;
+        }
+        value=clamp(value,0.0,float(data.words[base+2u]-1u));
+    } else {
+        vec2 xy=p.xy-0.5;ivec2 tile=ivec2(floor(xy));vec2 f=fract(xy);
+        value=mix(mix(gridLight(base,tile),gridLight(base,tile+ivec2(1,0)),f.x),
+                  mix(gridLight(base,tile+ivec2(0,1)),gridLight(base,tile+ivec2(1,1)),f.x),f.y);
+    }
+    return value;
+}
+int sourceLevel(float value,int bias) {
+    uint base=sourceBase();
+    const int bayer[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
+    ivec2 pix=ivec2(gl_FragCoord.xy);
+    return int(clamp(floor(value+float(bias)+(float(bayer[(pix.y&3)*4+(pix.x&3)])+0.5)/16.0),0.0,float(data.words[base+2u]-1u)));
+}
 void main() {
     uint kind=meta.z,flags=meta.w;
     if((flags&256u)!=0u) {
@@ -91,22 +132,41 @@ void main() {
     if((flags&8u)!=0u){emitColor(meta.x,0u);return;}
     bool mesh=(flags&4u)!=0u;
     vec2 coord=uv;
+    bool sourceLit=mesh&&(flags&16u)==0u&&(flags&65536u)!=0u;
+    int bias=light;
+    if(sourceLit&&(flags&524288u)!=0u) {
+        float phase=uintBitsToFloat(data.words[sourceBase()+4u]);
+        if(worldPosition.z<-.065+.018*sin(7.0*worldPosition.x+5.0*worldPosition.y+phase))bias+=2;
+    }
+    float sourceValue=sourceLit?sourceDarkness(worldPosition):3.0;
+    int fragmentLight=sourceLit?sourceLevel(sourceValue,bias):light;
+    uint image=meta.x;
+    if(sourceLit&&(flags&131072u)!=0u) {
+        uint count=data.words[meta.y];
+        image=data.words[meta.y+1u+uint(clamp(fragmentLight,0,int(count)-1))];
+        fragmentLight=0; // source rows already contain the complete lighting
+    }
+    if(sourceLit&&(flags&262144u)!=0u) {
+        float phase=uintBitsToFloat(data.words[sourceBase()+4u]);
+        coord+=vec2(.045*sin(worldPosition.y*2.7+phase)+.025*cos(worldPosition.x*3.1-phase),
+                    .045*cos(worldPosition.x*2.3-phase)+.025*sin(worldPosition.y*3.3+phase));
+    }
     // Evaluate derivatives in uniform control flow, before any transparency discard.
     float footprint=max(length(dFdx(coord)),length(dFdy(coord)));
-    if((flags&32768u)!=0u)footprint*=float(data.words[data.words[1]+meta.x*3u+1u]);
-    uint index=(flags&32768u)!=0u?sampleKayoMip(meta.x,coord,footprint,mesh):sampleIndex(meta.x,coord,mesh);
+    if((flags&32768u)!=0u)footprint*=float(data.words[data.words[1]+image*3u+1u]);
+    uint index=(flags&32768u)!=0u?sampleKayoMip(image,coord,footprint,mesh):sampleIndex(image,coord,mesh);
     bool sprite=(flags&16u)!=0u;
     if(sprite) {
         if((flags&1024u)!=0u && (uint(gl_FragCoord.x)+2u*uint(gl_FragCoord.y))%3u!=0u)discard;
         if(index==0u)discard; // native transparency precedes TRN and lighting
         if(meta.y!=0xffffffffu)
             index=sampleIndex(meta.y,vec2((float(index)+0.5)/256.0,0.5),false);
-    } else if(index==0u) {
-        if(meta.y==0xffffffffu)discard;
+    } else if(index==0u&&!(sourceLit&&(flags&131072u)!=0u)) {
+        if(meta.y==0xffffffffu||(flags&131072u)!=0u)discard;
         index=sampleIndex(meta.y,coord,false); // terrain remains opaque even if fallback is zero
     }
     int levels=int(data.words[0]);
-    int l=light;
+    int l=fragmentLight;
     if(!mesh&&!sprite) {
         float depth=1.0/gl_FragCoord.w;
         int side=(flags&1u)!=0u?1:0;
@@ -122,6 +182,10 @@ void main() {
         edge=min(edge,abs(cell.x-cell.y)*0.70710678);
         emitColor(edge<0.075?(flags>>16u)&255u:(flags>>24u)&255u,kind);
         return;
+    }
+    if(sourceLit&&data.words[sourceBase()+3u]!=0u) {
+        uint row=uint(clamp(floor(3.0-sourceValue+0.5),0.0,3.0));
+        shaded=data.words[sourceBase()+sourceHeader+sourceGrid+24u*sourceLampStride+row*256u+shaded];
     }
     emitColor(shaded,kind);
 }

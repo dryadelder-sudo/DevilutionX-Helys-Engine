@@ -19,6 +19,9 @@
 #include <fstream>
 #include <iterator>
 #include "engine/render/first_person_indexed_material.hpp"
+#include "engine/render/first_person_software_mesh.hpp"
+#include "engine/render/first_person_scene_world.hpp"
+#include "engine/render/first_person_world_probe.hpp"
 #include <cstdio>
 #include "engine/render/first_person_capture_material.hpp"
 #include "engine/render/first_person_retro_material.hpp"
@@ -74,6 +77,77 @@ static void VerifyGeneratedMaterial(PropVolume &mesh,const PropSourceImage &sour
 
 int main()
 {
+    { // Shared live fragment light: a triangle spans multiple light cells.
+        SourceLightField f;f.width=3;f.height=3;f.levels=3;
+        f.grid={0,0,0,1,1,1,2,2,2};
+        assert(f.Valid()&&f.Sample(1.5,.5,1)==0&&f.Sample(1.5,2.5,1)==2);
+        assert(std::abs(f.Sample(1.5,1.,1)-.5)<1e-8);
+        assert(f.Sample(-10.,-10.,1)==2);
+        const uint8_t a=10,b=20,c=0;
+        IndexedMaterialView m{&a,1,1,0};m.sourceLight=&f;m.sourceRowCount=3;
+        m.sourceRows[0]=&a;m.sourceRows[1]=&b;m.sourceRows[2]=&c;
+        const WorldTriangle t{{{{{1.5,.5},1.75,0,0},{{1.5,2.5},1.75,1,0},{{1.5,2.5},.25,1,1}}},m};
+        struct Target {
+            mutable std::vector<uint8_t> pixels=std::vector<uint8_t>(64*64,255);
+            int w()const{return 64;}
+            uint8_t& operator[](std::array<int,2> p)const{return pixels[size_t(p[1])*64+p[0]];}
+        } target;
+        std::vector<float> depths(64*64,1000.f);
+        RasterizeWorldTriangle(target,depths,{{0,1.5},0,1,32,40,64},t,[](uint8_t v,int){return v;});
+        assert(std::count(target.pixels.begin(),target.pixels.end(),a)>0);
+        assert(std::count(target.pixels.begin(),target.pixels.end(),b)>0);
+        assert(std::count(target.pixels.begin(),target.pixels.end(),c)>0);
+        for(size_t i=0;i<depths.size();++i)if(target.pixels[i]==0)assert(depths[i]<1000.f); // opaque black
+        SceneFrame scene;scene.sourceLight=f;scene.lighting.resize(3);
+        scene.AddTriangle(t);scene.AddTriangle(t);
+        assert(scene.sourceRowSets.size()==1&&scene.triangles[0].sourceLit);
+        WorldMaterialData material;material.Init(scene);
+        const auto address=material.AddSourceRows(scene,0);
+        assert(address==material.AddSourceRows(scene,0)&&material.words[address]==3);
+        assert(material.Texel(material.words[address+1],0,0)==a);
+        assert(material.Texel(material.words[address+2],0,0)==b);
+        assert(material.Texel(material.words[address+3],0,0)==c);
+        const auto base=material.words[1]-SourceLightWords;
+        assert(material.words[base]==3&&material.words[base+SourceLightHeader+6]==2);
+        ResidentWorldMaterials atlas;WorldMaterialData resident;resident.Init(scene,&atlas);
+        const auto ra=resident.AddSourceRows(scene,0);resident.FinishResident();
+        assert(atlas.raw[ra-ResidentWorldMaterials::RawBase]==3);
+        assert(resident.Texel(atlas.raw[ra-ResidentWorldMaterials::RawBase+2],0,0)==b);
+        scene.view={{0,1.5},0,0,1,3,1,40,32,32,64,64};
+        const auto gpu=BuildWorldProbeGeometry(scene,true);
+        assert(gpu.meshes==2);
+        assert((gpu.vertices[0].flags&(SourceLightFlag|SourceRowsFlag))==(SourceLightFlag|SourceRowsFlag));
+        assert(gpu.vertices[0].r==1.5f&&gpu.vertices[0].g==.5f);
+        assert(gpu.material.words[gpu.vertices[0].fallback]==3);
+        ResidentWorldMaterials liveAtlas;ResidentMeshes meshes;
+        auto live=BuildWorldProbeGeometry(scene,true,true,nullptr,nullptr,true,&liveAtlas,nullptr,nullptr,&meshes);
+        assert(live.meshes==2&&meshes.revised==2);
+        assert((live.vertices[0].flags&(SourceLightFlag|SourceRowsFlag|ModelSpaceTerrain))==(SourceLightFlag|SourceRowsFlag|ModelSpaceTerrain));
+        scene.sourceLight.grid[0]=2;
+        live=BuildWorldProbeGeometry(scene,true,true,nullptr,nullptr,true,&liveAtlas,nullptr,nullptr,&meshes);
+        assert(meshes.reused==2); // lighting changes do not rebuild geometry
+        assert(live.material.words[live.material.words[1]-SourceLightWords+SourceLightHeader]==2);
+
+        assert(SourceLightLevel(.5,3,0,0)==0&&SourceLightLevel(.5,3,1,0)==1);
+        assert(SourceLiquidUv({0,0},{3,2},0).x!=SourceLiquidUv({0,0},{3,2},1).x);
+        assert(SourceShoreDarkness(0,0,-.065,0)!=SourceShoreDarkness(0,0,-.065,1));
+        f.town=true;f.lamps.push_back({1,1,1,3,2});f.IndexTownLamps();
+        assert(f.Sample(1,1,1)==0&&f.Sample(1,1,4)==2&&f.Sample(1,1,2)>0);
+        // A self-contained room fixture, not a game building or map.
+        PropVolume room;room.townLampAnchor=true;
+        const auto v=[](double x,double y,double z){return MeshVertex{{x,y},z,0,0};};
+        const auto wall=[&](MeshVertex a,MeshVertex b,MeshVertex c,MeshVertex d) {
+            room.faces.push_back({{a,b,c},0,false});
+            room.faces.push_back({{a,c,d},0,false});
+        };
+        wall(v(0,0,0),v(0,2,0),v(0,2,3),v(0,0,3));
+        wall(v(2,0,0),v(2,2,0),v(2,2,3),v(2,0,3));
+        wall(v(0,0,0),v(2,0,0),v(2,0,3),v(0,0,3));
+        wall(v(0,2,0),v(2,2,0),v(2,2,3),v(0,2,3));
+        BuildTownLampProbes(room);assert(room.townLampProbes.size()==1);
+        room.faces.resize(6);BuildTownLampProbes(room);assert(room.townLampProbes.size()==2);
+    }
+
     {
         // Original synthetic standalone prism triangle fixture; parser does not
         // trust input counts, coordinates, indices, world position or material.

@@ -3,9 +3,11 @@ layout(location=0) in vec4 clipPosition;
 layout(location=1) in vec2 texCoord;
 layout(location=2) in uvec4 surface;
 layout(location=3) in int nativeLight;
+layout(location=4) in vec3 sourcePosition;
 layout(location=0) out vec2 uv;
 layout(location=1) flat out uvec4 meta;
 layout(location=2) flat out int light;
+layout(location=3) out vec3 worldPosition;
 layout(set=0, binding=0, std430) readonly buffer VertexScene { uint words[]; } sceneData;
 layout(push_constant) uniform WorldCamera {
     vec4 axis;
@@ -23,6 +25,7 @@ layout(push_constant) uniform WorldCamera {
 void main() {
     vec4 position = clipPosition;
     uv=texCoord;meta=surface;light=nativeLight;
+    worldPosition=(surface.w&2048u)!=0u?position.xyz:sourcePosition;
     if (camera.geometryMode != 0u) {
         uv = vec2(0.0);
         light = 0;

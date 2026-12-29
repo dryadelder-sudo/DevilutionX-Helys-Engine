@@ -2478,6 +2478,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
                 flat(fx,fy,-depth,true,CleanSurface::Floor);
                 q.back().runtimeMaterial=c.runtimeFloorMaterial;
                 q.back().darkness=c.transition?0:-c.liquidGlow;
+                q.back().sourceLiquid=depth>0;
                 // The source pool noise distorts only UVs, not collision or
                 // shoreline ownership. Shared world-space vertices use the
                 // same offset across adjacent liquid cells and both renderers.
@@ -2497,6 +2498,7 @@ bool BuildHelysTerrainGeometry(int width, int height,
                         a[2]=b[2]=-depth;auto upperA=a,upperB=b;
                         upperA[2]=upperB[2]=-adjacent;
                         face(a,b,upperB,upperA,n,CleanSurface::Stone,axis);
+                        q.back().darkness=PoolCrustDarkness;q.back().sourceShore=true;
                     };
                     bank(x-1,y,{fx,fy,0},{fx,fy+1,0},{1,0,0},1);
                     bank(x+1,y,{fx+1,fy+1,0},{fx+1,fy,0},{-1,0,0},1);
@@ -2620,8 +2622,13 @@ bool BuildHelysTransitionFlight(const HelysFlight& f,std::vector<CleanQuad>& out
         const float outer=r*1.08f;
         for(int i=0;i<Sides;++i) {
             const float a=entrance-Pi+2*Pi*i/Sides,b=entrance-Pi+2*Pi*(i+1)/Sides;
-            const float lower=std::abs((a+b)*.5f-entrance)<.55f?2.0f:0.f;
-            add(p(a,outer,lower),p(b,outer,lower),p(b,outer,2.4f),p(a,outer,2.4f),CleanSurface::Wall,1,false);
+            const float bottom=std::min(0.f,rise),top=f.up?rise:.45f;
+            const bool opening=std::abs((a+b)*.5f-entrance)<.55f;
+            // Keep the mouth open at the native floor datum, but close the
+            // lower circular shaft when the flight goes below that floor.
+            if(opening&&f.up)continue;
+            const float upper=opening?0.f:top;
+            add(p(a,outer,bottom),p(b,outer,bottom),p(b,outer,upper),p(a,outer,upper),CleanSurface::Wall,1,false);
         }
         for(int i=0;i<Steps;++i) {
             const float a=entrance+2*Pi*i/Steps,b=entrance+2*Pi*(i+1)/Steps;

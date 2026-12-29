@@ -240,6 +240,8 @@ struct PropVolume {
     std::array<double,3> architectureScale{1,1,1};
     std::shared_ptr<const PropTextureTable> meshTextures{};
     bool directWorld=false;
+    bool townLampAnchor=false;
+    std::vector<SourceLamp> townLampProbes;
     IndexedMaterialView MaterialForFace(const TownVolumeFace &face,int light) const
     {
         if(meshTextures&&face.texture<meshTextures->size()) {
@@ -253,12 +255,76 @@ struct PropVolume {
         if(material.Valid())return {material.pixels.data(),material.width,material.height,light};
         return {patches[face.foliage?1:0].data(),8,8,light};
     }
+    IndexedMaterialView LiveMaterialForFace(const TownVolumeFace &face,int fallback,const SourceLightField* field) const
+    {
+        if(!field||!field->Valid())return MaterialForFace(face,fallback);
+        auto view=MaterialForFace(face,0);
+        view.light=face.lightBias;
+        view.sourceLight=field;
+        view.sourceLiquid=face.sourceLiquid;view.sourceShore=face.sourceShore;
+        if(meshTextures&&face.bakedLightRows&&face.bakedLightRows<=view.sourceRows.size()
+            &&size_t(face.texture)+face.bakedLightRows<=meshTextures->size()) {
+            bool valid=true;
+            for(unsigned i=0;i<face.bakedLightRows;++i) {
+                const auto& row=(*meshTextures)[size_t(face.texture)+i];
+                if(!row.Valid()||row.width!=view.width||row.height!=view.height){valid=false;break;}
+                view.sourceRows[i]=row.pixels.data();
+            }
+            if(valid)view.sourceRowCount=face.bakedLightRows;
+        }
+        return view;
+    }
     bool Visible(Projection projection,double planeScale,double farClip) const
     {
         return !faces.empty() && projection.depth+radius>=.04 && projection.depth-radius<=farClip
             && std::abs(projection.lateral)<=std::max(0.0,projection.depth)*planeScale+radius*(1+planeScale);
     }
 };
+
+// A room probe and light spilling through actual geometric openings.
+// This deliberately does not pretend that opaque textured panels are glass.
+// A producer with explicit window/room metadata can replace these probes.
+inline void BuildTownLampProbes(PropVolume& mesh)
+{
+    mesh.townLampProbes.clear();
+    if(!mesh.townLampAnchor||mesh.faces.empty())return;
+    TownVolumePoint lo{1e6,1e6,1e6},hi{-1e6,-1e6,-1e6};
+    for(const auto& f:mesh.faces)for(const auto& v:f.vertices) {
+        lo={std::min(lo.x,v.position.x),std::min(lo.y,v.position.y),std::min(lo.z,v.height)};
+        hi={std::max(hi.x,v.position.x),std::max(hi.y,v.position.y),std::max(hi.z,v.height)};
+    }
+    const auto size=hi-lo;
+    if(size.x<.5||size.y<.5||size.z<.5)return;
+    const TownVolumePoint center{(lo.x+hi.x)*.5,(lo.y+hi.y)*.5,lo.z+std::min(1.45,size.z*.45)};
+    const auto lamp=[&](TownVolumePoint p,float power,float reach) {
+        mesh.townLampProbes.push_back({float(p.x),float(p.y),float(p.z),power,reach});
+    };
+    lamp(center,3.8f,float(std::clamp(std::min(size.x,size.y)*.55,1.3,4.0)));
+    const auto open=[&](TownVolumePoint from,TownVolumePoint to) {
+        const auto ray=to-from;
+        for(const auto& f:mesh.faces) {
+            const auto v=[](const MeshVertex& p){return TownVolumePoint{p.position.x,p.position.y,p.height};};
+            const auto a=v(f.vertices[0]),b=v(f.vertices[1]),c=v(f.vertices[2]);
+            const auto e1=b-a,e2=c-a,h=VolumeCross(ray,e2);
+            const double det=VolumeDot(e1,h);
+            if(std::abs(det)<1e-10)continue;
+            const auto d=from-a,q=VolumeCross(d,e1);
+            const double u=VolumeDot(d,h)/det,w=VolumeDot(ray,q)/det,t=VolumeDot(e2,q)/det;
+            if(u>=0&&w>=0&&u+w<=1&&t>.001&&t<.999)return false;
+        }
+        return true;
+    };
+    for(int axis:{0,1})for(int sign:{-1,1}) {
+        // Test a handful of rays at the normal aperture height, using the
+        // actual triangles as blockers. Emit at most one spill per facade.
+        for(double offset:{0.,-.23,.23}) {
+            TownVolumePoint start=center,end=center;
+            if(axis==0) {start.y+=size.y*offset;end.y=start.y;end.x=sign<0?lo.x-.1:hi.x+.1;}
+            else {start.x+=size.x*offset;end.x=start.x;end.y=sign<0?lo.y-.1:hi.y+.1;}
+            if(open(start,end)){lamp(end,2.4f,2.8f);break;}
+        }
+    }
+}
 
 inline uint32_t PropMix(uint32_t x)
 {

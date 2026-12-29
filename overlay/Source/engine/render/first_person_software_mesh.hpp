@@ -34,12 +34,13 @@ inline void RasterizeWorldTriangle(const SurfaceType &out,
     const int textureWidth=triangle.material.width;
     const int textureHeight=triangle.material.height;
     const int light=triangle.material.light;
+    const auto* field=triangle.material.sourceLight;
     const bool repeatKayo=triangle.material.kayoFiltered;
 const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
     const auto basis=PerspectiveBasis::FromSlope(view.pitchSlope);
     const auto polygon = ClipNearPlane(vertices,view.camera,forward,.04,view.eyeHeight,view.pitchSlope);
-	for (size_t triangle = 1; triangle + 1 < polygon.size(); ++triangle) {
-		vertices = { polygon[0], polygon[triangle], polygon[triangle + 1] };
+	for (size_t fan = 1; fan + 1 < polygon.size(); ++fan) {
+		vertices = { polygon[0], polygon[fan], polygon[fan + 1] };
 		struct ScreenVertex { double x, y, reciprocal, u, v; };
 		std::array<ScreenVertex, 3> screen;
 		for (int i = 0; i < 3; ++i) {
@@ -66,11 +67,26 @@ const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
 				if (reciprocal <= 0) continue;
 				const double depth = 1 / reciprocal;
 				if (depth > FarPlane || depth > depths[y * out.w() + x] + 0.001) continue;
-				const double u = (a * screen[0].u + b * screen[1].u + c * screen[2].u) * depth;
-				const double v = (a * screen[0].v + b * screen[1].v + c * screen[2].v) * depth;
+				double u = (a * screen[0].u + b * screen[1].u + c * screen[2].u) * depth;
+				double v = (a * screen[0].v + b * screen[1].v + c * screen[2].v) * depth;
+                int pixelLight=light;
+                double sourceDarkness=3.;
+                const uint8_t* pixelTexture=texture;
+                if(field&&field->Valid()) {
+                    const double wa=a*screen[0].reciprocal*depth,wb=b*screen[1].reciprocal*depth,wc=c*screen[2].reciprocal*depth;
+                    const Vec2 world=vertices[0].position*wa+vertices[1].position*wb+vertices[2].position*wc;
+                    const double z=vertices[0].height*wa+vertices[1].height*wb+vertices[2].height*wc;
+                    sourceDarkness=field->Sample(world.x,world.y,z);
+                    pixelLight=SourceLightLevel(sourceDarkness+light+(triangle.material.sourceShore?SourceShoreDarkness(world.x,world.y,z,field->phase):0.),field->levels,x,y);
+                    if(triangle.material.sourceRowCount) {
+                        pixelTexture=triangle.material.sourceRows[std::min(pixelLight,int(triangle.material.sourceRowCount)-1)];
+                        pixelLight=0;
+                    }
+                    if(triangle.material.sourceLiquid) {const auto q=SourceLiquidUv({u,v},world,field->phase);u=q.x;v=q.y;}
+                }
 				const auto texel=[&](double t,int n){return sprite||fallback?std::clamp(Tile(t*n),0,n-1):(Tile(t*n)%n+n)%n;};
                 const int sx=texel(u,textureWidth),sy=texel(v,textureHeight);
-                uint8_t color=texture[sy*textureWidth+sx];
+                uint8_t color=pixelTexture[sy*textureWidth+sx];
                 if((kayoFiltered||repeatKayo)&&!sprite&&IsKayoMipAtlas(textureWidth,textureHeight)) {
                     // Perspective-correct neighboring UVs match the shader's footprint convention.
                     const auto neighbor=[&](double x1,double y1) {
@@ -78,18 +94,25 @@ const auto forward=Forward(view.yaw),rightAxis=Right(view.yaw);
                         const double bb=edge(screen[2],screen[0],x1,y1)/area,cc=1-aa-bb;
                         const double rr=aa*screen[0].reciprocal+bb*screen[1].reciprocal+cc*screen[2].reciprocal;
                         if(rr<=1e-12)return Vec2{u,v};
-                        return Vec2{(aa*screen[0].u+bb*screen[1].u+cc*screen[2].u)/rr,
+                        const Vec2 uv{(aa*screen[0].u+bb*screen[1].u+cc*screen[2].u)/rr,
                             (aa*screen[0].v+bb*screen[1].v+cc*screen[2].v)/rr};
+                        if(field&&triangle.material.sourceLiquid) {
+                            const Vec2 p=vertices[0].position*(aa*screen[0].reciprocal/rr)
+                                +vertices[1].position*(bb*screen[1].reciprocal/rr)
+                                +vertices[2].position*(cc*screen[2].reciprocal/rr);
+                            return SourceLiquidUv(uv,p,field->phase);
+                        }
+                        return uv;
                     };
                     const auto dx=neighbor(x+1.5,y+.5),dy=neighbor(x+.5,y+1.5);
                     const double footprint=textureWidth*std::max(std::hypot(dx.x-u,dx.y-v),std::hypot(dy.x-u,dy.y-v));
-                    color=SampleKayoMip(texture,u,v,footprint,x,y,textureWidth,repeatKayo);
+                    color=SampleKayoMip(pixelTexture,u,v,footprint,x,y,textureWidth,repeatKayo);
                 }
                 if(!color&&fallback)color=fallback->pixels[texel(v,fallback->height)*fallback->width+texel(u,fallback->width)];
-                else if(!color)continue;
+                else if(!color&&!(field&&triangle.material.sourceRowCount))continue;
                 if(translation)color=translation[color];
                 if(energy&&((x+y*2)%3)!=0)continue;
-				out[{ x, y }] = shade(color, light);
+				out[{ x, y }] = field?field->Warm(shade(color,pixelLight),sourceDarkness):shade(color,pixelLight);
 				depths[y * out.w() + x] = static_cast<float>(depth);
 			}
 	}

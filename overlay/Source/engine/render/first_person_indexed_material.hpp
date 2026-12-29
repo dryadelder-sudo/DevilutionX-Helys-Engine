@@ -1,5 +1,6 @@
 #pragma once
 #include "engine/render/first_person_scene.hpp"
+#include <cstring>
 namespace devilution::first_person {
 
 class PackedImageCache {
@@ -56,7 +57,7 @@ public:
 class ResidentWorldMaterials {
 public:
     static constexpr size_t Slots = 4096;
-    static constexpr size_t Table = 260 + 256 * 256;
+    static constexpr size_t Table = 260 + 256 * 256 + SourceLightWords;
     static constexpr size_t Pixels = Table + Slots * 3;
     static constexpr size_t MaxIndexWords = 3U * 1024U * 1024U;
     static constexpr size_t RawBase = Pixels + MaxIndexWords;
@@ -156,6 +157,7 @@ struct WorldMaterialData {
     size_t uploaded=0;
     ResidentWorldMaterials *resident = nullptr;
     std::vector<MaterialId> frameIds;
+    std::map<uint32_t,uint32_t> frameRowAddresses;
     static constexpr uint32_t Palette=4, Light=260;
     static constexpr size_t MaxWords=20U*1024U*1024U;
     void Init(const SceneFrame &scene, ResidentWorldMaterials *atlas = nullptr)
@@ -163,7 +165,7 @@ struct WorldMaterialData {
         if(scene.lighting.empty()||scene.lighting.size()>256||scene.materials.Images().size()>65536)
             throw std::runtime_error("Invalid indexed material tables");
         resident = atlas;
-        const size_t table = resident ? ResidentWorldMaterials::Table : Light + scene.lighting.size() * 256;
+        const size_t table = resident ? ResidentWorldMaterials::Table : Light + scene.lighting.size() * 256 + SourceLightWords;
         words.assign(resident ? ResidentWorldMaterials::Pixels : table + scene.materials.Images().size() * 3, 0);
         if (resident) {
             if (scene.materialGeneration != 0) {
@@ -176,7 +178,7 @@ struct WorldMaterialData {
                 frameIds.assign(scene.materials.Images().size(), NoMaterial);
             }
         }
-        uploaded=0;
+        uploaded=0;frameRowAddresses.clear();
         words[0]=uint32_t(scene.lighting.size());words[1]=uint32_t(table);words[2]=scene.skyColor;
         for(size_t i=0;i<256;++i) {
             const auto &rgb=scene.palette[i];
@@ -184,6 +186,20 @@ struct WorldMaterialData {
         }
         for(size_t l=0;l<scene.lighting.size();++l)
             for(size_t i=0;i<256;++i)words[Light+l*256+i]=scene.lighting[l][i];
+        const auto& field=scene.sourceLight;
+        if(field.Valid()) {
+            const size_t base=table-SourceLightWords;
+            const auto bits=[](float f){uint32_t v;std::memcpy(&v,&f,4);return v;};
+            words[base]=uint32_t(field.width);words[base+1]=uint32_t(field.height);
+            words[base+2]=uint32_t(field.levels);words[base+3]=field.town?1U:0U;
+            words[base+4]=bits(field.phase);words[base+5]=uint32_t(field.lamps.size());
+            for(size_t i=0;i<field.grid.size();++i)words[base+SourceLightHeader+i]=field.grid[i];
+            size_t addr=base+SourceLightHeader+SourceLightGridWords;
+            for(const auto& l:field.lamps)for(float v:{l.x,l.y,l.z,l.power,l.reach})words[addr++]=bits(v);
+            addr=base+SourceLightHeader+SourceLightGridWords+SourceLampLimit*SourceLampStride;
+            for(size_t row=0;row<4;++row)for(size_t i=0;i<256;++i)
+                words[addr+row*256+i]=field.warmReady?field.warm[row][i]:uint32_t(i);
+        }
     }
     MaterialId Add(const SceneFrame &scene,MaterialId id, PackedImageCache *cache = nullptr)
     {
@@ -214,6 +230,24 @@ struct WorldMaterialData {
         return id;
     }
 
+    uint32_t AddSourceRows(const SceneFrame& scene,uint32_t rowSet)
+    {
+        if(rowSet==NoMaterial)return NoMaterial;
+        const auto found=frameRowAddresses.find(rowSet);
+        if(found!=frameRowAddresses.end())return found->second;
+        const auto& ids=scene.sourceRowSets.at(rowSet);
+        if(ids.empty()||ids.size()>32)throw std::runtime_error("Invalid source row set");
+        std::vector<uint32_t> record{uint32_t(ids.size())};
+        for(auto id:ids)record.push_back(Add(scene,id));
+        uint32_t address;
+        if(resident)address=AppendRaw(record.data(),record.size());
+        else {
+            if(record.size()>MaxWords-words.size())throw std::runtime_error("Source row table budget");
+            address=uint32_t(words.size());words.insert(words.end(),record.begin(),record.end());
+        }
+        frameRowAddresses.emplace(rowSet,address);
+        return address;
+    }
     void FinishResident()
     {
         if (!resident) return;

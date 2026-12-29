@@ -259,6 +259,8 @@ inline bool BuildKayoTownLandmarks(const std::vector<fp::BuildingFootprintCell>&
             {(place.right-place.left)/m.width,(place.bottom-place.top)/m.depth,1},PropPrimitive::Authored,materials);
         if(mesh.faces.empty())continue;
         mesh.architectureModel=-1;
+        mesh.townLampAnchor=it->name=="ogden"||it->name=="smithy"||it->name=="church";
+        BuildTownLampProbes(mesh);
         for(auto p:owned){claimed[size_t(p.x)*height+p.y]=1;cells.push_back(p);}
         staged.push_back({std::move(mesh),{}});
         if(report) {

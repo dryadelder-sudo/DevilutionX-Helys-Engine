@@ -573,6 +573,7 @@ struct StaticProp {
 };
 std::vector<StaticProp> TerrainProps;
 bool KayoWholeWorld=false, KayoSourceTerrain=false, KayoSourceStructures=false, KayoSourceAttempted=false, KayoTownTerrain=false;
+SourceLightField FrameSourceLighting;
 std::vector<KayoWorldInstance> KayoTownGroundBatches;
 ArchitectureCatalog KayoRuntimeKit;
 std::shared_ptr<const ArchitectureMaterials> KayoRuntimeKitMaterials;
@@ -2339,7 +2340,8 @@ bool BuildKayoTownGround(std::vector<KayoWorldInstance>& output)
         const auto surface=TownSurfaceAt(q.owner.x,q.owner.y);
         const int key=surface==SurfaceType::Water?-1:surface==SurfaceType::Bridge?-2:
             ResolveFloorArt(q.owner.x,q.owner.y);
-        groups[key].push_back(q.quad);
+        auto quad=q.quad;quad.sourceLiquid=surface==SurfaceType::Water&&quad.normal[2]>.9f;
+        groups[key].push_back(quad);
     }
     return BuildKayoRuntimeBatches(groups,ResolveKayoRuntimeMaterial,output);
 }
@@ -3353,6 +3355,61 @@ const std::vector<PropVolume>* KayoObjectGeometry(const Object& object,unsigned 
     return &cached.meshes;
 }
 
+// Only render-side light positions: accepted model geometry remains the owner.
+void PrepareSourceLighting()
+{
+    auto& field=FrameSourceLighting;
+    field={};
+    if(RecipePreviewActive||!KayoTerrainOwnedActive())return;
+    if(MAXDUNX>int(SourceLightSide)||MAXDUNY>int(SourceLightSide))return;
+    field.width=MAXDUNX;field.height=MAXDUNY;field.levels=NumLightingLevels;
+    field.town=leveltype==DTYPE_TOWN;
+    field.phase=float((SDL_GetTicks()%6000U)*(2.*Pi/6000.));
+    field.grid.resize(size_t(MAXDUNX)*MAXDUNY);
+    if(!field.town) {
+        for(int y=0;y<MAXDUNY;++y)for(int x=0;x<MAXDUNX;++x)
+            field.grid[size_t(y)*MAXDUNX+x]=uint8_t(std::clamp(int(dLight[x][y]),0,int(NumLightingLevels)-1));
+    } else {
+        // Palette-space warmth is local to the source scene, never the global
+        // lighting table. Recompute only when the actual palette changes.
+        static TownVolumePalette lastPalette{};
+        static std::array<std::array<uint8_t,256>,4> warm{};
+        static bool ready=false;
+        TownVolumePalette palette{};
+        for(size_t i=0;i<256;++i)palette[i]={system_palette[i].r,system_palette[i].g,system_palette[i].b};
+        if(!ready||palette!=lastPalette) {
+            for(int i=0;i<256;++i)warm[0][i]=uint8_t(i);
+            for(int row=1;row<=3;++row)for(int i=0;i<256;++i) {
+                if(!i){warm[row][i]=0;continue;}
+                const double amount=row/3.;
+                const int red=std::min(255,int(palette[i][0]+34*amount));
+                const int green=std::min(255,int(palette[i][1]+11*amount));
+                const int blue=int(palette[i][2]*(1.-.25*amount));
+                int distance=std::numeric_limits<int>::max(),best=i;
+                for(int j=1;j<256;++j) {
+                    if(j>=112&&j<=127)continue;
+                    const int dr=int(palette[j][0])-red,dg=int(palette[j][1])-green,db=int(palette[j][2])-blue;
+                    const int d=3*dr*dr+6*dg*dg+db*db;if(d<distance){distance=d;best=j;}
+                }
+                warm[row][i]=uint8_t(best);
+            }
+            lastPalette=palette;ready=true;
+        }
+        field.warm=warm;field.warmReady=true;
+        for(const auto& prop:TerrainProps) {
+            if(prop.suppressed||!prop.procedural.townLampAnchor)continue;
+            const auto& mesh=prop.procedural;
+            for(auto lamp:mesh.townLampProbes) {
+                if(field.lamps.size()>=SourceLampLimit)break;
+                const float flicker=1.f+.07f*std::sin(field.phase*3.f+lamp.x*.37f+lamp.y*.53f);
+                lamp.power*=flicker;field.lamps.push_back(lamp);
+            }
+        }
+        field.IndexTownLamps();
+    }
+    RecordScene("source light",[&](SceneFrame& scene){scene.sourceLight=field;});
+}
+
 int KayoMeshFaceLight(const PropVolume& mesh,const TownVolumeFace& face,int fallback)
 {
     if(RecipePreviewActive)return 0;
@@ -3364,10 +3421,19 @@ int KayoMeshFaceLight(const PropVolume& mesh,const TownVolumeFace& face,int fall
     return std::clamp(fallback+int(face.lightBias),0,int(NumLightingLevels)-1);
 }
 
+IndexedMaterialView KayoMeshMaterial(const PropVolume& mesh,const TownVolumeFace& face,int fallback)
+{
+    if(FrameSourceLighting.Valid())
+        return mesh.LiveMaterialForFace(face,fallback,&FrameSourceLighting);
+    return mesh.MaterialForFace(face,KayoMeshFaceLight(mesh,face,fallback));
+}
+
 void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double horizon, double focal, int height)
 {
+    FrameSourceLighting={};
     if(NativeBenchActive())return;
     if(!RecipePreviewActive)BuildTerrainProps();
+    PrepareSourceLighting();
     const bool sourceLighting=KayoSourceTerrain&&KayoTerrainOwnedActive();
     if(sourceLighting)fp::BeginHelysLightFrame();
     const bool editing=!KayoWholeWorldActive()&&leveltype==DTYPE_TOWN&&!gbIsMultiplayer&&!QaSandboxSession&&!AutoQaSession
@@ -3378,8 +3444,7 @@ void DrawTerrainProps(const Surface &out, std::vector<float> &depths, double hor
         const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
         const int light=RecipePreviewActive?0:LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.0,p.depth));
         for(const auto &face:mesh.faces) {
-            const int faceLight=KayoMeshFaceLight(mesh,face,light);
-            const WorldTriangle triangle{face.vertices,mesh.MaterialForFace(face,faceLight)};
+            const WorldTriangle triangle{face.vertices,KayoMeshMaterial(mesh,face,light)};
             SubmitSceneTriangle(out,depths,view,triangle);
         }
     };
@@ -3525,7 +3590,7 @@ void DrawStairways(const Surface &out, std::vector<float> &depths, double horizo
             if(!it->second.empty()) {
                 const SoftwareMeshView view{Camera,Yaw,ViewEyeHeight(),horizon,focal,height};
                 for(const auto& mesh:it->second)for(const auto& face:mesh.faces)
-                    SubmitSceneTriangle(out,depths,view,{face.vertices,mesh.MaterialForFace(face,KayoMeshFaceLight(mesh,face,light))});
+                    SubmitSceneTriangle(out,depths,view,{face.vertices,KayoMeshMaterial(mesh,face,light)});
                 continue;
             }
         }
@@ -9578,7 +9643,7 @@ void VisitSceneObjects(const Surface &out,std::vector<float> &pixelDepths,double
                     const auto projection=Project(Camera,Yaw,mesh.center,width);
                     if(IsoCapture?!IsoCaptureNear(mesh.center,mesh.radius):CollectOnly?std::hypot(mesh.center.x-Camera.x,mesh.center.y-Camera.y)>FarPlane+mesh.radius:!mesh.Visible(projection,PlaneScale,FarPlane))continue;
                     const int light=LightAt(Tile(mesh.center.x),Tile(mesh.center.y),std::max(0.,projection.depth));
-                    for(const auto& face:mesh.faces)SubmitSceneTriangle(out,pixelDepths,view,{face.vertices,mesh.MaterialForFace(face,KayoMeshFaceLight(mesh,face,light))});
+                    for(const auto& face:mesh.faces)SubmitSceneTriangle(out,pixelDepths,view,{face.vertices,KayoMeshMaterial(mesh,face,light)});
                 }
                 continue;
             }
@@ -9735,7 +9800,16 @@ bool DrawCpuPitchWorld(const Surface& out,std::vector<float>& depths,double hori
                 +(face.kind==WorldSurfaceKind::Ceiling?1:0);
             IndexedMaterialView fallback{};
             if(face.fallback!=NoMaterial){const auto& f=scene.materials.Get(face.fallback);fallback={f.pixels.data(),f.width,f.height,light};}
-            RasterizeWorldTriangle(out,depths,view,{face.vertices,{im.pixels.data(),im.width,im.height,light,face.kayoFiltered}},shade,
+            IndexedMaterialView material{im.pixels.data(),im.width,im.height,light,face.kayoFiltered};
+            if(face.sourceLit&&scene.sourceLight.Valid()) {
+                material.sourceLight=&scene.sourceLight;material.sourceLiquid=face.sourceLiquid;material.sourceShore=face.sourceShore;
+                if(face.sourceRowSet!=NoMaterial) {
+                    const auto& rows=scene.sourceRowSets.at(face.sourceRowSet);
+                    material.sourceRowCount=uint8_t(rows.size());
+                    for(size_t i=0;i<rows.size();++i)material.sourceRows[i]=scene.materials.Get(rows[i]).pixels.data();
+                }
+            }
+            RasterizeWorldTriangle(out,depths,view,{face.vertices,material},shade,
                 face.fallback==NoMaterial?nullptr:&fallback,nullptr,false,false,face.kayoFiltered||(face.kind!=WorldSurfaceKind::Mesh&&scene.IsKayoFiltered(face.image)));
         },[](const ScenePanel&){return true;});
         const auto right=Right(Yaw);

@@ -103,6 +103,8 @@ struct SceneTriangle {
     int light;
     uint32_t visualKey=0;
     bool kayoFiltered=false;
+    bool sourceLit=false,sourceLiquid=false,sourceShore=false;
+    uint32_t sourceRowSet=NoMaterial;
 };
 struct SceneCell {
     int x,y;
@@ -164,6 +166,7 @@ struct SceneFrame {
         reliefEvidence = {};
         materials.BeginLiveFrame();
         triangles.clear();
+        sourceLight={};sourceRowSets.clear();sourceRowLookup.clear();
         billboards.clear();
         draws.clear();
         invalidMeshTriangles = 0;
@@ -181,6 +184,9 @@ struct SceneFrame {
     std::array<std::array<uint8_t,3>,256> palette {};
     std::vector<std::array<uint8_t,256>> lighting;
     SceneMaterials materials;
+    SourceLightField sourceLight;
+    std::vector<std::vector<MaterialId>> sourceRowSets;
+    std::map<std::tuple<uintptr_t,int,int,unsigned>,uint32_t> sourceRowLookup;
     std::vector<SceneCell> cells; // x-major, y-minor
     std::vector<ScenePanel> panels;
     std::vector<SceneTriangle> triangles;
@@ -201,7 +207,22 @@ struct SceneFrame {
         const auto id=materials.Intern(t.material.pixels,t.material.width,t.material.height,
             t.material.width*t.material.height>1);
         draws.push_back({SceneDrawKind::Triangle,triangles.size()});
-        triangles.push_back({t.vertices,id,t.material.light,visualKey,t.material.kayoFiltered});
+        uint32_t rowSet=NoMaterial;
+        if(t.material.sourceLight&&t.material.sourceRowCount) {
+            const auto key=std::make_tuple(reinterpret_cast<uintptr_t>(t.material.sourceRows[0]),t.material.width,t.material.height,unsigned(t.material.sourceRowCount));
+            auto found=sourceRowLookup.find(key);
+            if(found!=sourceRowLookup.end())rowSet=found->second;
+            else {
+                if(t.material.sourceRowCount>t.material.sourceRows.size())throw std::runtime_error("Invalid source light rows");
+                rowSet=uint32_t(sourceRowSets.size());
+                std::vector<MaterialId> ids;
+                for(unsigned i=0;i<t.material.sourceRowCount;++i)
+                    ids.push_back(materials.Intern(t.material.sourceRows[i],t.material.width,t.material.height,true));
+                sourceRowSets.push_back(std::move(ids));sourceRowLookup.emplace(key,rowSet);
+            }
+        }
+        triangles.push_back({t.vertices,id,t.material.light,visualKey,t.material.kayoFiltered,
+            t.material.sourceLight!=nullptr,t.material.sourceLiquid,t.material.sourceShore,rowSet});
     }
     void AddBillboard(SceneBillboard b)
     {

@@ -35,6 +35,7 @@ struct TownVolumeFace {
     int8_t lightBias=0; // direct scene producer optional additional darkness
     uint8_t bakedLightRows=0; // consecutive already-lit upstream textures
     bool kayoFiltered=false;
+    bool sourceLiquid=false,sourceShore=false;
 };
 using TownVolumePalette=std::array<std::array<uint8_t,3>,256>;
 enum class TownVolumeKind { None, Bare, Leafy };
