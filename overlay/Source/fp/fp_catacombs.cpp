@@ -1187,9 +1187,9 @@ void AddCatacombsGeometry(std::vector<CleanQuad> &quads, std::vector<std::array<
 			for (int i = 0; i < numtrigs; i++) {
 				const int dx = static_cast<int>(trigs[i].position.x) - x;
 				const int dy = static_cast<int>(trigs[i].position.y) - y;
-				const int far = std::abs(dx) + std::abs(dy);
-				if (far > 0 && far < best) {
-					best = far;
+				const int distance = std::abs(dx) + std::abs(dy);
+				if (distance > 0 && distance < best) {
+					best = distance;
 					start = std::atan2(static_cast<float>(dy), static_cast<float>(dx));
 				}
 			}

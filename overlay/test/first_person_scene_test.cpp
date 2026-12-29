@@ -6,7 +6,16 @@
 #include "engine/render/first_person_douglas_vegetation.hpp"
 #include "engine/render/first_person_prop_material.hpp"
 #include "engine/render/first_person_architecture_catalog.hpp"
+// Check legacy Windows SDK identifiers even on non-Windows test hosts.
+#pragma push_macro("near")
+#pragma push_macro("far")
+#undef near
+#undef far
+#define near
+#define far
 #include "engine/render/first_person_architecture_editor.hpp"
+#pragma pop_macro("far")
+#pragma pop_macro("near")
 #include <fstream>
 #include <iterator>
 #include "engine/render/first_person_indexed_material.hpp"

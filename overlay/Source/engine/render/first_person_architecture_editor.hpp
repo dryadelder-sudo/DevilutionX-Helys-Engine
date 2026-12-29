@@ -243,14 +243,14 @@ inline double ArchitecturePickDistance(const ArchitectureEdit &e,const Architect
     const double a=e.yaw*Pi/180.,c=std::cos(a),s=std::sin(a);
     const auto local=[&](Vec2 p){return Vec2{p.x*c+p.y*s,-p.x*s+p.y*c};};
     const auto o=local(origin-e.root),d=local(Forward(yaw));
-    double near=0,far=64;
+    double entryDistance=0,exitDistance=64;
     const auto clip=[&](double pos,double dir,double h) {
         if(std::abs(dir)<1e-10)return std::abs(pos)<=h;
         double l=(-h-pos)/dir,r=(h-pos)/dir;
         if(l>r)std::swap(l,r);
-        near=std::max(near,l);far=std::min(far,r);return near<=far;
+        entryDistance=std::max(entryDistance,l);exitDistance=std::min(exitDistance,r);return entryDistance<=exitDistance;
     };
-    return clip(o.x,d.x,m.width*e.scale[0]*.5)&&clip(o.y,d.y,m.depth*e.scale[1]*.5)?near:1e9;
+    return clip(o.x,d.x,m.width*e.scale[0]*.5)&&clip(o.y,d.y,m.depth*e.scale[1]*.5)?entryDistance:1e9;
 }
 
 } // namespace devilution::first_person

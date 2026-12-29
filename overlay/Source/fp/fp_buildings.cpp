@@ -1540,8 +1540,8 @@ void MakeProjective(Building &b, bool mirroredPlacement)
 				const float w2 = 1.0F - w0 - w1;
 				if (w0 < 0 || w1 < 0 || w2 < 0)
 					continue;
-				float &near = b.isoNear[static_cast<size_t>(y) * w + x];
-				near = std::max(near, w0 * n[0] + w1 * n[1] + w2 * n[2]);
+				float &nearestDepth = b.isoNear[static_cast<size_t>(y) * w + x];
+				nearestDepth = std::max(nearestDepth, w0 * n[0] + w1 * n[1] + w2 * n[2]);
 			}
 		}
 	}
@@ -2352,7 +2352,7 @@ std::vector<WindowOpening> FindWindows(const Building &b, const LitRoom &room)
 		const float zLo = room.z0 + 0.1F;
 		const float zHi = room.top;
 		// The triangles that can be in the way: in the slab just outside this side.
-		std::vector<const WorldTriangle *> near;
+		std::vector<const WorldTriangle *> nearbyTriangles;
 		for (const WorldTriangle &tri : b.mesh) {
 			if (tri.mapping == MeshInterior)
 				continue;
@@ -2372,7 +2372,7 @@ std::vector<WindowOpening> FindWindows(const Building &b, const LitRoom &room)
 				z1 = std::max(z1, p.z);
 			}
 			if (a1 >= -0.05F && a0 <= Reach && l1 >= lo - FitReach && l0 <= hi + FitReach && z1 >= zLo - FitReach && z0 <= zHi + FitReach)
-				near.push_back(&tri);
+				nearbyTriangles.push_back(&tri);
 		}
 		const int na = static_cast<int>((hi - lo) / Step);
 		const int nz = static_cast<int>((zHi - zLo) / Step);
@@ -2390,7 +2390,7 @@ std::vector<WindowOpening> FindWindows(const Building &b, const LitRoom &room)
 				if (z > RoomCeiling(room, x, y) - 0.05F)
 					continue;
 				float t;
-				if (RayHitsTriangles(near, { x - out.x * 0.02F, y - out.y * 0.02F, z }, out, Reach, t)) {
+				if (RayHitsTriangles(nearbyTriangles, { x - out.x * 0.02F, y - out.y * 0.02F, z }, out, Reach, t)) {
 					walls.push_back(t - 0.02F);
 					if ((i + k) % 7 == 0)
 						closed.emplace_back(along, z);
@@ -2409,7 +2409,7 @@ std::vector<WindowOpening> FindWindows(const Building &b, const LitRoom &room)
 			const float x = axis == 0 ? at + sign * (inner + 0.8F) : along;
 			const float y = axis == 0 ? along : at + sign * (inner + 0.8F);
 			float t;
-			if (RayHitsTriangles(near, { x, y, z }, { -out.x, -out.y, 0 }, 0.8F, t))
+			if (RayHitsTriangles(nearbyTriangles, { x, y, z }, { -out.x, -out.y, 0 }, 0.8F, t))
 				outers.push_back(inner + 0.8F - t);
 		}
 		float outer = inner + 0.3F;
@@ -2471,7 +2471,7 @@ std::vector<WindowOpening> FindWindows(const Building &b, const LitRoom &room)
 				const float x = axis == 0 ? at : along;
 				const float y = axis == 0 ? along : at;
 				float t;
-				return !RayHitsTriangles(near, { x - out.x * 0.02F, y - out.y * 0.02F, z }, out, Reach, t);
+				return !RayHitsTriangles(nearbyTriangles, { x - out.x * 0.02F, y - out.y * 0.02F, z }, out, Reach, t);
 			};
 			auto openRow = [&](bool alongEdge, float edge) {
 				int got = 0;
@@ -4595,9 +4595,9 @@ std::vector<ColumnSlice> ColumnProfile(const PieceTextures &textures, int &axisT
 	// Median of three rows against single stray pixels.
 	std::vector<float> smooth(widths.size());
 	for (size_t i = 0; i < widths.size(); i++) {
-		std::array<float, 3> near { widths[i > 0 ? i - 1 : i].second, widths[i].second, widths[i + 1 < widths.size() ? i + 1 : i].second };
-		std::sort(near.begin(), near.end());
-		smooth[i] = near[1];
+		std::array<float, 3> neighborWidths { widths[i > 0 ? i - 1 : i].second, widths[i].second, widths[i + 1 < widths.size() ? i + 1 : i].second };
+		std::sort(neighborWidths.begin(), neighborWidths.end());
+		smooth[i] = neighborWidths[1];
 	}
 	// Rows where the width falls off fast away from a wider part show that part's top or underside (a flat face
 	// seen from above lies across rows), not its sides: they take the width of the narrower part beyond, and at the
@@ -6654,8 +6654,8 @@ struct PropHull {
 };
 /** @brief A piece's hulls: for near, and coarser for far away. */
 struct PropHullPair {
-	PropHull near;
-	PropHull far;
+	PropHull detailed;
+	PropHull coarse;
 };
 std::unordered_map<uint16_t, PropHullPair> PropHulls;
 
@@ -7117,10 +7117,10 @@ void BuildTrees(const std::vector<Point> &tiles, int &treeCount)
 						n++;
 					}
 				const float sx = static_cast<float>(sum) / static_cast<float>(n) + 0.5F + static_cast<float>(b.originX);
-				bool near = false;
+				bool nearby = false;
 				for (const Trunk &k : trunks)
-					near = near || std::abs(k.sx - sx) < 20.0F;
-				if (!near)
+					nearby = nearby || std::abs(k.sx - sx) < 20.0F;
+				if (!nearby)
 					trunks.push_back({ sx, static_cast<float>(footY + b.originY) });
 			}
 		}
@@ -7816,7 +7816,7 @@ constexpr float BoulderArtArea = 640.0F; // art pixels a boulder of the original
 constexpr float StoneFill = 1.1F;        // a stone's radius over that of a disc of its pixels' area: they overlap a little
 constexpr int StoneRounds = 6;           // k-means rounds
 
-void PackStones(const Building &b, const std::vector<std::pair<int, int>> &pixels, uint8_t fallback, std::vector<WorldTriangle> &near, std::vector<WorldTriangle> &far, int &stones)
+void PackStones(const Building &b, const std::vector<std::pair<int, int>> &pixels, uint8_t fallback, std::vector<WorldTriangle> &detailedMesh, std::vector<WorldTriangle> &coarseMesh, int &stones)
 {
 	ArtMask m(pixels, 2);
 	// The heap's foot: the lowest pixel of each column, evened out over the columns around it.
@@ -7948,8 +7948,8 @@ void PackStones(const Building &b, const std::vector<std::pair<int, int>> &pixel
 		placed.push_back({ middle, radius, height });
 		const uint32_t seed = static_cast<uint32_t>(std::lround(middle.x * 97.0F)) * 73856093U ^ static_cast<uint32_t>(std::lround(middle.y * 97.0F)) * 19349663U;
 		const float turn = static_cast<float>(seed % 628U) / 100.0F;
-		AddStone(near, middle, radius, height, turn, seed, 1, fallback);
-		AddStone(far, middle, radius, height, turn, seed, 0, fallback);
+		AddStone(detailedMesh, middle, radius, height, turn, seed, 1, fallback);
+		AddStone(coarseMesh, middle, radius, height, turn, seed, 0, fallback);
 		stones++;
 	}
 }
@@ -8478,7 +8478,7 @@ void BuildTownProps()
 				const int cells = PropCells(kind);
 				found = PropHulls.emplace(piece, PropHullPair { BuildPropHull(piece, kind, cells), BuildPropHull(piece, kind, (cells + 1) / 2) }).first;
 			}
-			const PropHull &hull = found->second.near;
+			const PropHull &hull = found->second.detailed;
 			if (hull.triangles.empty() && !straightWall)
 				continue;
 			const int key = (y / PropBlock) * 1000 + (x / PropBlock) * 10 + static_cast<int>(kind);
@@ -8521,7 +8521,7 @@ void BuildTownProps()
 				b.highestZ = std::max(b.highestZ, 1.4F);
 			} else {
 				place(hull, b.mesh);
-				place(found->second.far, prop.farMesh);
+				place(found->second.coarse, prop.farMesh);
 			}
 			hullTiles++;
 		}
@@ -9300,7 +9300,7 @@ void DrawTownProps(const Surface &out, const Projection &proj, std::vector<float
 	std::sort(order.begin(), order.end(), [](const auto &a, const auto &c) { return a.first < c.first; });
 	for (const auto &[distance, propPointer] : order) {
 		const TownProp &prop = *propPointer;
-		const bool far = distance > PropFarDistance && !prop.farMesh.empty();
+		const bool useCoarseMesh = distance > PropFarDistance && !prop.farMesh.empty();
 		int left;
 		int top;
 		int right;
@@ -9309,7 +9309,7 @@ void DrawTownProps(const Surface &out, const Projection &proj, std::vector<float
 			continue;
 		const PieceTextures *columnFor = nullptr;
 		Point columnTile { -1, -1 };
-		const std::vector<WorldTriangle> &mesh = far ? prop.farMesh : prop.art.mesh;
+		const std::vector<WorldTriangle> &mesh = useCoarseMesh ? prop.farMesh : prop.art.mesh;
 		// Big ones (heaps of boulders, the caves' mound) front to back too, so hidden pixels are turned away unshaded.
 		static std::vector<uint32_t> sorted;
 		const std::vector<uint32_t> *order = nullptr;
