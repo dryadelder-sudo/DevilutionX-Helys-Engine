@@ -1,5 +1,15 @@
 ## Windows MSVC compatibility repair — WIP 2026-12-29
 
+## 2026-12-29 — Vulkan source lighting and liquid integration (WIP, no release)
+
+- Parent: `11e792800989362f0d7350c140273cd016dce403`. Windows fork pin intentionally unchanged; no new Android/Windows build dispatched.
+- Fragment-level source light-grid sampling, palette-row selection, world position, ordered dithering and CPU reference path. Resident and nonresident geometry share the live field; light changes need not rebuild geometry.
+- Town: bounded warm local light probes from admitted building geometry (inn, smithy, church), actual triangle opening checks, indexed nearby lamps and subtle flicker. This is an approximation, not complete Kayo interior visibility, glass/emissive masks or dynamic occlusion.
+- Recessed liquid surfaces now animate UVs and bank wet bands, without changing collision. Generic downward spiral backing/shaft corrected; existing kit stair selection retained. Exact special-transition geometry/orientations and shoreline silhouettes remain to be verified across all themes.
+- Verification: standalone C++23 first_person_scene_test passed, including live CPU raster, opaque black, resident/nonresident host material packing, field interpolation, opening probes and liquid phase cases. Both material shaders compiled to SPIR-V with shaderc. No full native build, real Vulkan frame, Windows/Android runtime or device memory/performance validation; full source dependencies unavailable in local overlay. Drive mirror not verified.
+- Next: verify every theme/transition and town light against in-game reference, improve window-specific masks/interior occlusion, verify curved/agitated shore geometry; measure atlas and fragment cost on Windows and Android before release.
+
+
 Windows run `52390250440`, job `162052684523`, failed in the reference math target at `first_person_architecture_editor.hpp:246` (MSVC C2513), because the Windows SDK legacy `near`/`far` macros erased local identifiers. Rename the slab entry/exit values; also rename the same conflicting identifiers in `fp_buildings.cpp` and `fp_catacombs.cpp` without changing their calculations. The scene test now compiles the editor header with empty `near`/`far` macros on every platform, preserving any prior macros. On the recovered exact overlay headers, the old editor fails this regression and the repaired portable scene test passes. Full native/Java suite was not rerun (baseline dependencies unavailable in this workspace); native MSVC build, GPU/device validation and Drive mirror remain unverified. No assets, geometry functions, Android release version or sign identity changed. Next: repin the Windows WIP workflow to the corrected source and check its result only when requested. This is a narrow build repair, not a feature or release checkpoint.
 
 ## Transitions, live lighting and liquid surfaces — WIP 2026-12-28
