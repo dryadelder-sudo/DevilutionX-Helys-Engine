@@ -794,3 +794,8 @@ if(UWP_LIB)
   get_target_property(_linked_objects libdevilutionx LINKED_OBJECTS)
   target_sources(libdevilutionx PRIVATE ${_linked_objects})
 endif()
+
+# Large reference fixtures must not exhaust the default Windows 1 MiB stack.
+if(MSVC AND TARGET first_person_scene_test)
+  target_link_options(first_person_scene_test PRIVATE /STACK:8388608)
+endif()

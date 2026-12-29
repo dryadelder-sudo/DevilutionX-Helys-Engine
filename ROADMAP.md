@@ -1,5 +1,10 @@
 ## Transitions, live lighting and liquid surfaces — WIP 2026-12-28
 
+## 2026-12-29 — Win64 reference-test stack fix (WIP)
+
+Windows CI run 52451601696 compiled the reference executables and passed all 19 math checks plus world core, but failed in `first_person_scene_test` with Windows exception `0xC00000FD` (stack overflow), before compiling the full engine. Split independent fixture groups into non-inlined functions; preserve every assertion and the live light/shore tests. Set the MSVC scene-test-only linker stack reserve to 8 MiB; game executable stack and CI gates are unchanged. Windows fork will pin this source, including fragment lighting, town probes and liquid changes; native acceptance still pending. No Android CI requested.
+
+
 ## 2026-12-29 — Vulkan source lighting and liquid integration (WIP, no release)
 
 - Parent: `11e792800989362f0d7350c140273cd016dce403`. Windows fork pin intentionally unchanged; no new Android/Windows build dispatched.

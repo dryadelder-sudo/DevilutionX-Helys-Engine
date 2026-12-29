@@ -75,7 +75,17 @@ static void VerifyGeneratedMaterial(PropVolume &mesh,const PropSourceImage &sour
     assert(mesh.material.Valid());
 }
 
-int main()
+// Keep independent fixtures in separate, non-inlined stack frames.
+// MSVC may reserve every aggregate temporary in a monolithic main at entry.
+#if defined(_MSC_VER)
+#define FP_SCENE_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define FP_SCENE_NOINLINE __attribute__((noinline))
+#else
+#define FP_SCENE_NOINLINE
+#endif
+
+FP_SCENE_NOINLINE static void TestFragmentLighting()
 {
     { // Shared live fragment light: a triangle spans multiple light cells.
         SourceLightField f;f.width=3;f.height=3;f.levels=3;
@@ -147,7 +157,10 @@ int main()
         BuildTownLampProbes(room);assert(room.townLampProbes.size()==1);
         room.faces.resize(6);BuildTownLampProbes(room);assert(room.townLampProbes.size()==2);
     }
+}
 
+FP_SCENE_NOINLINE static void TestArchitectureCatalog()
+{
     {
         // Original synthetic standalone prism triangle fixture; parser does not
         // trust input counts, coordinates, indices, world position or material.
@@ -311,7 +324,10 @@ int main()
         assert(!pack && "Retired architecture must not ship");
         std::puts("ARC1 bounds and validation, shared indexed material, same-scene ownership and protected-cell fallback.");
     }
-    const auto materialSource=TestMaterialInput();
+}
+
+FP_SCENE_NOINLINE static void TestNativeMaterials(const PropSourceImage &materialSource)
+{
     {
         const std::array<uint8_t,4> opaqueBlack{{0,0,0,0}},allWritten{{1,1,1,1}},emptyMask{};
         auto black=ComposePropSource({{0,0,2,2,opaqueBlack.data(),allWritten.data(),2}});
@@ -340,6 +356,10 @@ int main()
         assert(packed.Add(*scene,scene->triangles.front().image)==id&&resident.records.size()==1);
         std::puts("Native material: compositing, opaque zero, transparent masks, source palette, UV, full packed resident byte equality.");
     }
+}
+
+FP_SCENE_NOINLINE static void TestIdentityCompatibility(const PropSourceImage &materialSource)
+{
     {
         // Use the entire real compatibility ID dictionary, placed on an
         // independently authored test grid (no source map or stencil offsets).
@@ -387,6 +407,10 @@ int main()
         assert(families==57&&built==57&&tokens==163&&!FindPropIdentity(0));
         std::printf("Identity compatibility: %u/%u families, %u actual token IDs mapped via the generic mesh path\n",built,families,tokens);
     }
+}
+
+FP_SCENE_NOINLINE static void TestIdentityPartition()
+{
     {
         std::vector<PropOwnershipCell> grid(36);
         auto set=[&](int x,int y,unsigned token) {
@@ -429,6 +453,10 @@ int main()
         assert(GenerateIdentifiedProp(comp.front(),grid,6,68,why,true).kind==PropPrimitive::Native);
         std::puts("Identity partition: adjacent exact instances recovered; ambiguous/protected groups retained.");
     }
+}
+
+FP_SCENE_NOINLINE static void TestVegetation(const PropSourceImage &materialSource)
+{
     {
         // Original test grid, not a native layout. Six technical anchor
         // families and independent adjacent support tokens.
@@ -490,6 +518,10 @@ int main()
         assert(v.groups.empty()&&v.unownedProtected==1);
         std::puts("Vegetation: 6/6 input families, exact special flags, independent roots and ambiguity protection.");
     }
+}
+
+FP_SCENE_NOINLINE static void TestAutomaticMapping()
+{
     {
         // Original synthetic scene: independently owned obstacles with
         // varying dimensions. Compare the same inputs before/after mapping.
@@ -600,6 +632,10 @@ int main()
         comps=FindPropOwnership(grid,7,7);
         assert(EvaluatePropOwnership(comps[0],true)==PropOwnershipGate::Special);
     }
+}
+
+FP_SCENE_NOINLINE static void TestLayoutRecipes()
+{
     {
         // Original synthetic catalog: exact owner + non-owning floor witness,
         // edge clipping, semantic scope, special/structural and overlap veto.
@@ -634,6 +670,10 @@ int main()
             assert(v.kind==PropPrimitive::Authored&&!v.faces.empty()&&v.faces.size()<=448&&v.radius<=1.8);
         }
     }
+}
+
+FP_SCENE_NOINLINE static void TestGenericPropVolumes()
+{
     {
     // Stage-2 generic generators: classify only an isolated rooted or
     // compact native group, preserve native fallback and sampled indexes.
@@ -825,6 +865,10 @@ int main()
     assert(GeneratePropVolume(opaqueButCycling,{4.5,5.5},5).kind==PropPrimitive::Native);
 
     }
+}
+
+FP_SCENE_NOINLINE static void TestTownAndModelMaterials()
+{
     const std::vector<TownRect> apertures{{1,2,0,2},{3,4,.8,1.8}};
     const auto solid=TownWallCells(5,3,apertures);
     const auto reliefs=TownLegacyReliefs(solid,{apertures[1]},5,3);
@@ -937,7 +981,10 @@ int main()
         for(const auto &v:t.vertices)assert(v.height>=0&&v.height<=1.3&&std::isfinite(v.u)&&std::isfinite(v.v));
     }
     assert(modelScene.Complete()&&modelScene.triangles.size()==116&&modelScene.materials.Images().size()==1);
+}
 
+FP_SCENE_NOINLINE static void TestSceneAndTerrain()
+{
     // Cold-cache CEL validation: accept complete raw frames and exactly
     // bounded RLE rows, reject bad lengths before invoking the old decoder.
     std::array<uint8_t, 512> raw {};
@@ -1074,6 +1121,22 @@ int main()
     const auto band=RetroArchBandRadius(.8,.9,1.4,.8,2.6);
     assert(band>.8 && band<=.9 && 1.4+.8*band/.8<=2.6);
     assert(RetroArchBandRadius(.8,.9,1.4,1.2,2.6)==.8);
-
 }
 
+int main()
+{
+    const auto materialSource=TestMaterialInput();
+    TestFragmentLighting();
+    TestArchitectureCatalog();
+    TestNativeMaterials(materialSource);
+    TestIdentityCompatibility(materialSource);
+    TestIdentityPartition();
+    TestVegetation(materialSource);
+    TestAutomaticMapping();
+    TestLayoutRecipes();
+    TestGenericPropVolumes();
+    TestTownAndModelMaterials();
+    TestSceneAndTerrain();
+}
+
+#undef FP_SCENE_NOINLINE
