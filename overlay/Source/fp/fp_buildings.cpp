@@ -1907,7 +1907,13 @@ float WindowFlicker(int lit, float t)
 	return 0.5F * std::sin(t * Tau * 0.47F * k + p) + 0.3F * std::sin(t * Tau * 1.13F * k + 2.1F * p + 1.0F) + 0.2F * std::sin(t * Tau * 2.29F * k + 0.7F * p + 2.0F);
 }
 
-float FlickerNow[LitLandmarks.size()] {};
+// std::array supports an intentionally empty legacy recipe catalog on MSVC.
+std::array<float, LitLandmarks.size()> FlickerNow {};
+
+float LandmarkFlicker(int lit)
+{
+	return lit >= 0 && static_cast<size_t>(lit) < FlickerNow.size() ? FlickerNow[static_cast<size_t>(lit)] : 0.0F;
+}
 
 /** @brief The nearest palette colour to a colour (leaving out the cycling colours, see PatchColor). */
 uint8_t NearestColor(float r, float g, float b)
@@ -2873,7 +2879,7 @@ float CrossLight(V3 p, V3 normal)
 		const float facing = std::abs(d.x * normal.x + d.y * normal.y + d.z * normal.z) / distance;
 		light += 2.2F * lamp.strength * (0.2F + 0.8F * facing) / (1.0F + d2 / (lamp.half * lamp.half * 0.25F));
 	}
-	return light * (1.0F + LampFlicker * FlickerNow[2]);
+	return light * (1.0F + LampFlicker * LandmarkFlicker(2));
 }
 
 /**
@@ -3051,7 +3057,7 @@ float RoomLight(int room, V3 p, V3 normal)
 		light += lamp.strength * (0.85F * facing + 0.15F) / (1.0F + d2 / (LampHalf * LampHalf * 0.5F));
 	}
 	// Dim: a few candles and a fire, not daylight.
-	return 0.75F * light * (1.0F + LampFlicker * FlickerNow[LitRooms[room].lit]);
+	return 0.75F * light * (1.0F + LampFlicker * LandmarkFlicker(LitRooms[room].lit));
 }
 
 /** @brief The light of a lit landmark's lamps at a point inside it (its model's own inside: the church's nave). */
@@ -3065,7 +3071,7 @@ float LandmarkInsideLight(int lit, V3 p)
 		const float d2 = d.x * d.x + d.y * d.y + d.z * d.z;
 		light += 0.45F * lamp.strength / (1.0F + d2 / (LampHalf * LampHalf * 0.35F));
 	}
-	return light * (1.0F + LampFlicker * FlickerNow[lit]);
+	return light * (1.0F + LampFlicker * LandmarkFlicker(lit));
 }
 
 uint32_t PointHash(float x, float y, float z, float perUnit);
@@ -3113,7 +3119,7 @@ int PaneColor(const WorldTriangle &tri, float wx, float wy, float wz)
 	const float lv = std::abs(v) * 2.0F - 1.0F;
 	const uint32_t quarter = PointHash(tri.mirrorX + (u < 0 ? 0.0F : 3.1F), tri.mirrorY + (v < 0 ? 0.0F : 5.3F), tri.downX, 13.0F);
 	const float own = (static_cast<float>(quarter & 0xFF) / 255.0F - 0.5F) * 0.14F;
-	const float glow = 0.9F - 0.18F * (lu * lu + lv * lv) - 0.12F * (u * u + v * v) + own + 0.08F * FlickerNow[tri.arch];
+	const float glow = 0.9F - 0.18F * (lu * lu + lv * lv) - 0.12F * (u * u + v * v) + own + 0.08F * LandmarkFlicker(tri.arch);
 	const float dither = static_cast<float>(PointHash(wx, wy, wz, 60.0F) & 0xFF) / 256.0F;
 	const int level = std::clamp(static_cast<int>(glow * static_cast<float>(PaneLevels24 - 1) + dither), 0, PaneLevels24 - 1);
 	return PaneRamp(tri.arch)[static_cast<size_t>(level)];
@@ -4288,9 +4294,9 @@ void DrawHouseMesh(const Surface &out, const Projection &proj, std::vector<float
 		wood = NearestColor(64.0F, 44.0F, 30.0F); // window frames: dark oak
 	}
 	RasterizeTriangles(out, proj, depthBuffer, b.mesh, [&](const WorldTriangle &tri, float wx, float wy, float wz) {
-		if (tri.mapping == MeshInterior)
+		if (!LitLandmarks.empty() && tri.mapping == MeshInterior && tri.arch >= 0 && static_cast<size_t>(tri.arch) < LitRooms.size())
 			return InteriorColor(tri, wx, wy, wz);
-		if (tri.mapping == MeshPane)
+		if (tri.mapping == MeshPane && tri.arch >= 0 && static_cast<size_t>(tri.arch) < LitLandmarks.size())
 			return PaneColor(tri, wx, wy, wz);
 		if (tri.mapping == MeshFrame) {
 			const int tx = std::clamp(static_cast<int>(std::floor(wx)), lightMin.x, lightMax.x);
@@ -4314,10 +4320,10 @@ void DrawHouseMesh(const Surface &out, const Projection &proj, std::vector<float
 			const uint8_t base = FpLightTable(level)[ShadeColor(color, textured ? tri.textureDarkness : tri.darkness)];
 			return static_cast<int>(GlowColors(lit, std::clamp(static_cast<int>(light * 10.0F), 0, GlowLevels - 1))[base]);
 		}
-		if (tri.texture == GlassTexture && GlassTexture >= 0 && WindowLightOn && ModelTexturesOn) {
+		if (!LitLandmarks.empty() && tri.texture == GlassTexture && GlassTexture >= 0 && WindowLightOn && ModelTexturesOn) {
 			// The church's stained glass, lit from inside: its own colours, brighter, flickering with the church's light.
 			const uint32_t hash = static_cast<uint32_t>(wx * 97.0F) * 2654435761U ^ static_cast<uint32_t>(wz * 89.0F) * 40503U ^ static_cast<uint32_t>(wy * 101.0F);
-			return static_cast<int>(GlassGlow(FlickerStep(FlickerNow[2], PaneFlicker, hash >> 8))[color]);
+			return static_cast<int>(GlassGlow(FlickerStep(LandmarkFlicker(2), PaneFlicker, hash >> 8))[color]);
 		}
 		const int tx = std::clamp(static_cast<int>(std::floor(wx)), lightMin.x, lightMax.x);
 		const int ty = std::clamp(static_cast<int>(std::floor(wy)), lightMin.y, lightMax.y);
@@ -9694,6 +9700,8 @@ void DrawBuildings(const Surface &out, const Projection &proj, const std::vector
 
 void ApplyWindowGlow(const Surface &out, const Projection &proj, const std::vector<float> &depthBuffer)
 {
+	if (LitLandmarks.empty())
+		return; // No legacy recipes; geometry-derived Vulkan light probes are independent.
 	if (leveltype != DTYPE_TOWN || !BuildingsEnabled() || !WindowLightOn)
 		return;
 	EnsureBuilt();
