@@ -33,7 +33,17 @@
 #include <cassert>
 #include <cmath>
 using namespace devilution::first_person;
-int main()
+
+// Keep independent synthetic fixture families in separate stack frames.
+#if defined(_MSC_VER)
+#define FP_PROBE_NOINLINE __declspec(noinline)
+#elif defined(__GNUC__) || defined(__clang__)
+#define FP_PROBE_NOINLINE __attribute__((noinline))
+#else
+#define FP_PROBE_NOINLINE
+#endif
+
+FP_PROBE_NOINLINE static void TestWorkshopAndActorFixtures()
 {
     { // Generic calibrated-input catalog and per-input recipe identity.
         const auto seed=WorkshopTestSeed();
@@ -294,6 +304,10 @@ int main()
         }
         assert(changed);
     }
+}
+
+FP_PROBE_NOINLINE static void TestSurfaceAndIndexedFixtures()
+{
     { // Render easing is independent of the authoritative support query.
         ArchitectureHeightPresentation smooth,fast,slow;
         smooth.Reset(0.);
@@ -694,6 +708,10 @@ int main()
         assert(output[0] == 9 && commands.commands.size() == 1 && commands.payload.size() == 1);
     }
 
+}
+
+FP_PROBE_NOINLINE static void TestPresentationAndUiFixtures()
+{
     // Pending direct SurfaceView must never select the legacy GPU readback.
     RendererFrameState render;
     auto route=render.Observe(RenderRequest::Vulkan,true,false);
@@ -981,6 +999,10 @@ int main()
     assert(!capture.frame.failed && capture.frame.commands.back().targetReadDepth == 2);
     capture.Reset();
     assert(!capture.Active());
+}
+
+FP_PROBE_NOINLINE static void TestDiagnosticsAndWorldFixtures()
+{
     // Passive diagnostics counts every frame but bounds detailed records.
     // Match production ownership: the bounded diagnostic sample ring is ~850 KiB.
     // Keeping it on the heap avoids exhausting the default Windows 1 MiB stack.
@@ -1157,7 +1179,8 @@ int main()
     assert(immutable.size() == 1 && immutable.front().offset == 8192);
     assert(diagnosticsText.str().find("schema=23 version=") != std::string::npos);
     { // Actor bench frames are separately reported; native operations survive rollover.
-        AutoDiagnostics bench;
+        auto benchStorage=std::make_unique<AutoDiagnostics>();
+        auto &bench=*benchStorage;
         DiagFrame sample{};sample.mask=uint64_t(1)<<20;sample.interval=31;
         sample.backend=DiagBackend::Direct;
         bench.Frame(sample);
@@ -1499,3 +1522,13 @@ int main()
     bool rejected=false;try{BuildWorldProbeGeometry(scene);}catch(const std::runtime_error&){rejected=true;}
     assert(rejected);
 }
+
+int main()
+{
+    TestWorkshopAndActorFixtures();
+    TestSurfaceAndIndexedFixtures();
+    TestPresentationAndUiFixtures();
+    TestDiagnosticsAndWorldFixtures();
+}
+
+#undef FP_PROBE_NOINLINE

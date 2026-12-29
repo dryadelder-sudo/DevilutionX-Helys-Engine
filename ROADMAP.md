@@ -1,3 +1,7 @@
+## 2026-12-29 — Win64 world-probe reference stack repair (WIP)
+
+Windows CI run 52456790751 passed the materializer, 19 math checks, world core and scene test; the world-probe reference executable failed with 0xC00000FD before the full engine build. Split independent fixtures into four non-inlined functions, allocate the remaining large AutoDiagnostics fixture on the heap, and retain every assertion (533 assertion-containing lines unchanged). Give only the scene and world-probe MSVC reference executables an 8 MiB stack reserve. The standalone changed world-probe compiled with GCC 14.2 and passed with a 1 MiB Linux stack; dependency headers were sourced from public upstream where not present in the overlay. Native MSVC and full-engine CI remain pending. Preserve parent 34fbb48 directional thrusters, geometry-sensitive lighting/opening spill, irregular liquid banks and spiral-flight geometry. No Android build requested.
+
 ## 2026-12-29 — Thruster visibility and environment refinements (WIP)
 
 - Compose the Eternal armour's original directional rear/front thruster layers with its actor sprite: native body scale and foot anchor, eight directions, normal actor depth/occlusion. Native 2D layers use the same anchor. Marine's existing integrated art is unchanged. Generated 16-frame CLX, same RGB palette.

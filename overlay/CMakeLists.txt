@@ -796,6 +796,11 @@ if(UWP_LIB)
 endif()
 
 # Large reference fixtures must not exhaust the default Windows 1 MiB stack.
-if(MSVC AND TARGET first_person_scene_test)
-  target_link_options(first_person_scene_test PRIVATE /STACK:8388608)
+# Limit the larger reserve to synthetic reference executables, not the game.
+if(MSVC)
+  foreach(reference_target first_person_scene_test first_person_world_probe_test)
+    if(TARGET ${reference_target})
+      target_link_options(${reference_target} PRIVATE /STACK:8388608)
+    endif()
+  endforeach()
 endif()
